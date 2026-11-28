@@ -358,7 +358,7 @@ const SHOTS = {
   drop:       { angles: [12, 18, 25, 32, 40], vmax: 15, name: 'Bỏ nhỏ' },
   net:        { angles: [30, 40, 50, 60, 68, 75], vmax: 11, name: 'Bỏ lưới' },
   serveHigh:  { angles: [56, 62, 50], vmax: 22, name: 'Giao cao' },
-  serveShort: { angles: [24, 30, 36, 44, 52], vmax: 13.5, name: 'Giao ngắn' },
+  serveShort: { angles: [24, 30, 36, 40, 44, 52], vmax: 13.5, name: 'Giao ngắn' },
 };
 
 for (const k in SHOTS) SHOTS[k].vmax *= PACE;
@@ -573,10 +573,16 @@ function startServe(m) {
   emit(m, { type: 'serve', server: m.serverIdx });
 }
 
+// serve stance (keep equal to game.js serveYawSide / serveYawCross): the server stands turned toward its racket side, less on the
+// court whose diagonal receiver is on the free-hand side (right court for a right-hander). SERVE_AT = where that drawn address
+// meets the shuttle, in the body frame [forward, toward the free hand, height] (m), measured on all characters (servefix/tools/geo.cjs).
+const SERVE_TURN = [1.10, 0.47], SERVE_AT = [[0.55, 0.17, 0.28], [0.43, 0.10, 0.29]];
 function holdShuttle(m) {
-  // held in the free (non-racket) paw, raised in front: matches what the client draws
+  // the serve is launched from the drawn serve address (the client draws the held shuttle in the free paw)
   const a = m.athletes[m.serverIdx], sg = sgn(a.team), hs = a.hand === 'L' ? -1 : 1;
-  m.shuttle.p.x = a.x - sg * hs * 0.36; m.shuttle.p.y = 0.56; m.shuttle.p.z = a.z - sg * 0.19;
+  const k = (m.score[a.team] % 2 === 0) === (hs > 0) ? 1 : 0, t = SERVE_TURN[k], b = SERVE_AT[k], c = Math.cos(t), n = Math.sin(t);
+  const f = b[0] * c + b[1] * n, side = b[1] * c - b[0] * n;   // forward (to the net) and toward the free-hand side, on court
+  m.shuttle.p.x = a.x - sg * hs * side; m.shuttle.p.y = b[2]; m.shuttle.p.z = a.z - sg * f;
 }
 
 const ASSIST_REACH = [1, 1.08, 1.2];
