@@ -166,6 +166,7 @@ select{width:100%;margin:6px 0}
 .set.col{flex-direction:column;align-items:stretch}
 .set input[type=checkbox]{width:20px;height:20px;accent-color:var(--accent)}
 .set input[type=range]{width:180px;accent-color:var(--accent)}
+@media (pointer:coarse){.set input[type=range]{min-height:44px}}
 .set input:not([type]){border:2px solid var(--line);border-radius:12px;padding:8px 10px;font:inherit}
 .key-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:6px;margin-bottom:10px}
 .key{display:flex;justify-content:space-between;align-items:center;background:#fff;border-radius:12px;padding:6px 6px 6px 12px;font-weight:700;font-size:14px}
@@ -957,8 +958,71 @@ body.tswap #tbtns .tb.dive{left:auto;right:calc(max(14px,env(safe-area-inset-rig
 #gearTabs{grid-template-columns:repeat(6,1fr)}#gearTabs button{font-size:12px;padding:8px 1px}
 .gem{display:inline-block;width:14px;height:14px;margin-right:5px;vertical-align:-2px;transform:rotate(45deg);border-radius:3px;background:linear-gradient(135deg,#d6fbff,#4fd6ff 45%,#2a7fe0);box-shadow:inset -2px -2px 0 rgba(0,0,0,.18)}
 .shard{display:inline-block;width:15px;height:18px;margin-right:5px;vertical-align:-4px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 28'%3E%3Cpath d='M12 1 22 9 17 27 5 24 1 11Z' fill='%237a5cff' stroke='%232a1d18' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M12 1 22 9 13 12Z' fill='%23d6c9ff'/%3E%3Cpath d='M12 1 13 12 1 11Z' fill='%23a58bff'/%3E%3Cpath d='M13 12 22 9 17 27Z' fill='%235a3fd6'/%3E%3Cpath d='M13 12 17 27 5 24Z' fill='%236f52ee'/%3E%3Cpath d='M13 12 5 24 1 11Z' fill='%238a6cff'/%3E%3Cpath d='M5.5 9 9 5.5' stroke='%23fff' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E") center/contain no-repeat}.shard.big{flex:none;width:54px;height:62px;margin:0 6px;filter:drop-shadow(0 4px 0 rgba(0,0,0,.3))}
-.pill.buy.shd{background:linear-gradient(180deg,#d9ccff,#8f73ff);color:#1c0f4a}.wd-up{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:2px 0 8px;font-size:13px}.wd-up small{flex-basis:100%;opacity:.75;font-size:12px}.wd-up em{font-style:normal;color:#7ff0a8;font-weight:800}
-.shard.sp{filter:hue-rotate(150deg) saturate(1.4)}.wd-sp{flex-basis:100%;display:flex;align-items:center;gap:6px;font-size:13px}.wd-sp .bar{flex:1;height:8px;border-radius:99px;background:rgba(0,0,0,.35);overflow:hidden;display:block}.wd-sp .bar u{display:block;height:100%;background:linear-gradient(90deg,#7ff0a8,#3ecf7a)}
+.pill.buy.shd{background:linear-gradient(180deg,#d9ccff,#8f73ff);color:#1c0f4a}
+.shard.sp{background:linear-gradient(135deg,#c8fff2 0 33%,#55d9bb 34% 65%,#218b7b 66%);clip-path:polygon(0 20%,38% 20%,38% 0,63% 0,63% 20%,100% 20%,100% 55%,78% 55%,78% 78%,100% 78%,100% 100%,0 100%);width:15px;height:15px;vertical-align:-2px}
+.wd-up{margin:10px 0;padding:12px 14px;border:1px solid #5e928e;border-radius:14px;background:#123e43;color:#fff9e8;font-size:13px;text-align:left}
+.wd-up .up-level{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px}
+.up-level b{font:800 16px var(--display)}.up-level span{color:#baf3d9;font-weight:800}
+.wd-up table{width:100%;margin:8px 0 5px;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.wd-up th,.wd-up td{padding:6px 0;text-align:right}.wd-up th:first-child{text-align:left}.wd-up thead th{font-size:11px;color:#c0d9d6}
+.wd-up tbody tr{border-top:1px solid #3d6468}.wd-up td:last-child{font-weight:900;color:#ffe1a3}.wd-up th+th,.wd-up td{padding-left:8px;white-space:nowrap}
+.wd-up p{margin:5px 0 9px;line-height:1.4;color:#e2ece8}.wd-up #wdUp{width:100%;min-height:42px}
+.wd-mode{display:flex;gap:4px;padding:4px;margin-bottom:10px;border-radius:14px;background:#10383c}
+.wd-mode button{flex:1;min-height:42px;border:0;border-radius:10px;background:transparent;color:#c9dfd9;font:800 14px var(--display);cursor:pointer}
+.wd-mode button[aria-pressed=true]{color:#283423;background:linear-gradient(#ffe7aa,#f4cc7f)}
+.set-status{margin:0 0 7px;padding:8px 11px;background:#174549;border:1px solid #527271;border-radius:11px;color:#e8eee2}
+.set-status>div:first-child{display:flex;align-items:baseline;justify-content:space-between;gap:8px}.set-status strong{white-space:nowrap;font-size:12px}
+.set-status.complete{background:linear-gradient(115deg,#184d43,#345b41);border-color:#dcba75}.set-status.complete strong{color:#ffe09c}
+.set-pieces{display:flex;gap:3px;margin:5px 0}.set-pieces i{flex:1;height:4px;border-radius:5px;background:#50706c}.set-pieces .worn{background:#9ad4c2}.complete .set-pieces .worn{background:#efc878}
+.set-status small{font:700 12px Nunito,sans-serif}
+.screen.lobby,.screen.stage{touch-action:pan-y;cursor:grab}.screen.stage .panel,.screen.lobby button{cursor:auto}.screen.stage button,.screen.lobby button{cursor:pointer}
+#s-gear.upgrading :is(.wd-title,#wdInv,.wd-hint,#wdDetail,.char-info),#s-gear.upgrading:not(.hidden)~#wdSlots{display:none}
+.up-picker{border-radius:16px;border:1px solid #bfab7c;background:linear-gradient(112deg,#fff3ce,#edce95);color:#343521;overflow:hidden}
+.up-picker summary,.up-options button{display:flex;align-items:center;gap:9px;padding:8px 10px;cursor:pointer;text-align:left}
+.up-picker summary{list-style:none}.up-picker summary::-webkit-details-marker{display:none}
+.pick-art{flex:none;display:grid;place-items:center;width:42px;height:42px;border-radius:11px;background:#32635d}.pick-art img{width:100%;height:100%;object-fit:contain}
+.pick-name{flex:1;min-width:0;font:800 15px var(--display)}.pick-name small{display:block;margin-top:2px;font:700 12px Nunito,sans-serif;opacity:.83}
+.pick-change{font:800 12px Nunito,sans-serif;color:#465444}.up-options{padding:5px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:4px;max-height:210px;overflow:auto;background:#163e40}
+.up-options button{border:1px solid #527570;background:#204c4d;color:#f6f2df;border-radius:9px}.up-options button[aria-pressed=true]{border-color:#e4bc6d;background:#355d53}.up-options button:hover{background:#3d6661}.up-options .pick-art{width:32px;height:32px}.up-options .pick-name{font-size:13px}
+.upgrade-power{margin:10px 0;padding:10px 12px;border-radius:10px;background:linear-gradient(115deg,#244f4b,#183f40);font:700 13px Nunito,sans-serif}
+.upgrade-power .power-title{margin:0 0 5px;color:#ffe4a6;font:800 15px var(--display)}
+.upgrade-power dl{margin:0}.upgrade-power dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px;padding:2px 0}.upgrade-power dd{margin:0;font-weight:900;font-variant-numeric:tabular-nums}
+.up-material{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #365e60}.up-material>div{flex:1}.up-material small{display:block;color:#c5d6cf;font-size:12px}.up-material>strong{color:#ffdfa5;white-space:nowrap}
+.up-material .item-shard-icon{margin:0}.up-universal{display:grid;place-items:center;width:36px;height:36px;border-radius:8px;background:#393857}.up-universal .shard{width:20px;height:24px;margin:0}
+.up-sources{margin-top:12px;border-top:1px solid #426667;padding-top:8px;font-family:Nunito,sans-serif}.wd-up .up-sources p{margin:3px 0;font-size:12px}.up-level strong{white-space:nowrap}
+.item-shard-icon{position:relative;display:inline-grid;place-items:center;width:36px;height:36px;background:#2f655f;border:1px solid #79c5af;border-radius:8px;margin-right:6px;vertical-align:middle}
+.item-shard-icon .gi-ic{width:32px;height:32px;object-fit:contain}.item-shard-icon .sp{position:absolute;bottom:-2px;right:-3px;width:12px;height:12px;margin:0}
+.wd-up #wdGetShards{margin-top:6px;width:100%;min-height:42px}
+#wdUpgradeView #wdUp:disabled{background:#315558!important;color:#e4eae6!important}
+.up-options{display:block;max-height:min(44vh,370px);padding:8px;overscroll-behavior:contain}
+.up-options section+section{border-top:1px solid #557674;margin-top:10px;padding-top:8px}
+.up-options h3{margin:4px 0 7px;font-size:14px;color:#f4e2af}
+.pick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,154px),1fr));gap:5px}
+.pick-grid>small{padding:4px;color:#e6eee1}.pick-grid button{min-height:44px}
+.wd-slot,.wd-item{position:relative}
+.wd-lv{position:absolute;left:2px;top:2px;line-height:1;background:#223b3e;color:#ffe7a4;border-radius:5px;padding:3px;font:800 11px/1 Nunito,sans-serif;pointer-events:none}
+.pick-filter{display:flow-root;margin:2px 0 8px}
+.pick-filter h3{float:left;min-height:42px;margin:0;display:flex;align-items:center;gap:6px}
+.bag-count{font:800 12px/1 Nunito,sans-serif;color:#d3ebe1}
+.bag-filter{display:block}
+.bag-filter summary{margin-left:auto;width:max-content;max-width:62%}
+.bag-filter summary{justify-self:end;min-height:42px;padding:6px 12px;border:1px solid #91afa2;border-radius:10px;background:#f5ecd3;color:#243e37;font:800 13px Nunito,sans-serif}
+.bag-filter summary::after{content:"";width:7px;height:7px;border-right:2px solid;border-bottom:2px solid;transform:rotate(45deg);margin:-3px 2px 0 5px}
+.bag-filter[open] summary::after{transform:rotate(225deg);margin-top:4px}
+.bag-filter-list{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:4px;padding:6px;margin-top:6px;border-radius:12px;background:#edf0df}
+.up-options .bag-filter-list button{justify-content:space-between;min-height:42px;padding:6px 9px;border:1px solid transparent;border-radius:7px;background:transparent;color:#29453f;font:800 13px Nunito,sans-serif}
+.up-options .bag-filter-list button:hover{background:#dbe7d8}
+.up-options .bag-filter-list button[aria-pressed=true]{background:#21554f;color:white}
+.bag-filter-list small{font:700 11px Nunito,sans-serif;font-variant-numeric:tabular-nums}
+.up-options .bag-items{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:1px;border-radius:10px;overflow:hidden;background:#456563}
+.bag-items button{min-height:50px;border:0;border-radius:0;padding:7px 10px}
+.bag-items button[aria-pressed=true]{box-shadow:inset 3px 0 #f1c76c}
+.bag-items .pick-art{background:#183e40;border-radius:8px}
+.bag-filter summary:focus-visible,.up-options button:focus-visible{outline:3px solid #ffd569;outline-offset:-3px}
+.up-options .pick-name{color:#fff9e9;font:800 14px/1.25 Nunito,sans-serif}
+.up-options .pick-name small{color:#d9eade;opacity:1;font:700 12px/1.35 Nunito,sans-serif}
+.up-options button[aria-pressed=true]{background:#34584c;border-color:#ffda86;box-shadow:inset 3px 0 #ffda86}
+.wd-up #wdUp:disabled{opacity:1;background:#315558;color:#e4eae6;box-shadow:none}.wd-up summary{cursor:pointer;color:#d6e8df;padding:8px 0 0;font-weight:700}
 .cp-dup{margin:8px 0 0;font-size:14px}.cp-dup b{color:#ffd76a}
 .gem-chip{margin-left:6px}.pill.buy.gemb{background:linear-gradient(180deg,#7fe3ff,#2f8fe8);color:#04233f}
 .chest{flex:none;position:relative;width:66px;height:54px;border-radius:9px 9px 7px 7px;border:3px solid #2a1d18;background:linear-gradient(180deg,var(--c1) 0 40%,#2a1d18 40% 46%,var(--c2) 46%);box-shadow:0 4px 0 rgba(0,0,0,.3)}
@@ -1217,6 +1281,14 @@ body.touchui .only-keys,body:not(.touchui) .only-touch{display:none}
 #toasts .t-amt{flex:none;display:inline-flex;align-items:center;gap:4px;margin-left:4px;font-style:normal;font-size:14px;color:#ffd9d0;background:rgba(0,0,0,.32);border-radius:999px;padding:3px 8px 3px 10px;white-space:nowrap}
 #toasts .t-amt.plus{color:#bff5d6}
 #toasts .t-amt .coin,#toasts .t-amt .gem,#toasts .t-amt .shard{width:15px;height:15px;margin:0}
+#toasts .purchase{box-sizing:border-box;width:min(330px,calc(100vw - 24px));padding:9px 12px;gap:10px;border-radius:15px;border:1px solid #83b6a9!important;box-shadow:0 3px 0 #143d40,0 7px 18px #163e4333}
+#toasts .purchase .t-ic{width:25px;height:25px;background:#bcead2;box-shadow:none}
+#toasts .purchase .t-ic .ico{width:15px;height:15px;color:#174e41}
+#toasts .purchase .t-tx{flex:1;gap:3px}
+#toasts .purchase .t-tx b{overflow-wrap:anywhere}
+#toasts .purchase .t-amt{gap:6px;margin:0;padding:6px 9px;border-radius:9px;background:#103c40;color:#fff4de;font-family:var(--display);font-variant-numeric:tabular-nums}
+#toasts .purchase .t-amt>span{color:#e1bfa5}
+#toasts .purchase .t-amt .gem{width:12px;height:12px;margin-inline:2px}
 @keyframes toastin{0%{opacity:0;transform:translateY(-14px) scale(.96)}7%{opacity:1;transform:none}88%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-8px)}}
 /* during a match the notices sit under the score and the round buttons */
 body:has(#hud:not(.hidden)) #toasts{top:calc(max(12px,env(safe-area-inset-top)) + 50px)}
@@ -1283,4 +1355,262 @@ body:not(.dev) .only-dev{display:none!important}
 #over .panel>h2,#over .over-btns,#over #rematchInfo{flex:none}
 #over .over-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;margin:0 calc(-1 * var(--px,22px));padding:0 var(--px,22px) 4px}
 #over #overAch{max-height:none;overflow:visible}
+.over-rewards{margin:8px 0;padding:9px 12px;border:1px solid rgba(127,227,196,.55);border-radius:12px;background:rgba(9,52,54,.8);color:#fff;text-align:left}
+.over-rewards b,.over-rewards small{display:block}
+.over-rewards p{margin:3px 0;color:#fff2bb;font-weight:700}
+.over-rewards small{color:#d5eee4}
 #over .over-btns{position:static!important;margin:10px 0 0!important;padding:0!important;background:none!important}
+
+/* ================= visual-ui-audit 2026-11-22: measured fixes (originals: review/visual-ui-audit/before/) ================= */
+/* wardrobe slot strip on a tall phone: nine equal columns (the empty "Kính" / "Cổ" slots used to shrink to 22-26 px wide) */
+@media (orientation:portrait), (max-width:820px) and (min-height:481px){
+  .wd-slots{grid-template-columns:repeat(9,minmax(0,1fr))}
+  .wd-slot{min-width:0}.wd-slot img{width:32px;height:32px}
+}
+/* touch screens: every choice button at least 36 px tall (were 29-35 px) */
+.touchui .seg button,.touchui .tabs button,.touchui #gearTabs button,.touchui .pill,.touchui .lobby-char button{min-height:36px}
+.touchui .pill.sm{min-height:0}
+/* lobby name chip on a narrow phone: the "character · level · power" line may use two lines instead of being cut at the level */
+@media (max-width:520px){
+  .lobby-top .profile-chip small{white-space:normal;line-height:1.12;font-size:11px}
+  .lobby-top .profile-chip b{font-size:15px}
+}
+/* set box: the perk sentence starts on its own line (it used to run into the bonus text: "Tầm vớiĐã kích hoạt") */
+.set-perk{display:block;margin-top:3px}
+/* two-option switches of the room form on a narrow phone: text no longer touches the rim */
+@media (max-width:520px){.opt-grid .seg button{padding-left:4px;padding-right:4px;font-size:13.5px}}
+/* 10 px captions on phones -> 11 px */
+@media (max-width:520px){.login-day small{font-size:11px}}
+.lvl-map{font-size:11px!important}
+#tbtns #hitBtn small{font-size:calc(11px*var(--tscale))}
+/* tournament list: locked rounds are dimmed through their text colour, not through a see-through row
+   (the see-through rows were drawn with ghost copies of their neighbours' text in the test browser, phone portrait) */
+.tour-row.lock{opacity:1}
+.tour-row.lock .tn b{color:rgba(255,255,255,.78)}.tour-row.lock .tn small{opacity:1;color:rgba(195,204,240,.72)}
+/* Online screen: the three tabs stay at the top of the scrolling box (they used to scroll away on a short landscape phone) */
+#s-online .panel-body>#onTabs{position:sticky;top:0;z-index:4;margin:0 calc(-1 * var(--px,22px)) 8px;padding:8px var(--px,22px) 6px;background:#123f43}
+/* desktop: the wardrobe / shop stage was 8 px taller than the window (panel shadow), so the wheel dragged the whole screen and its header */
+@media (min-width:901px) and (min-height:600px){#s-gear.screen.stage,#s-shop.screen.stage{overflow:hidden}}
+
+/* chest result: shards shown with the upgrade screen's shard icon, and an owned item turning into shards */
+.cp-shard{position:relative;width:132px;margin:8px auto}
+.cp-shard .item-shard-icon{width:120px;height:120px;border-radius:18px;margin:0;display:grid}
+.cp-shard .item-shard-icon .gi-ic{width:100px;height:100px}
+.cp-shard .item-shard-icon .sp{width:38px;height:38px;bottom:-6px;right:-10px}
+.cp-shard em{position:absolute;left:-8px;top:-8px;padding:2px 10px;border-radius:999px;background:#1d2440;color:#ffd76a;font:800 18px var(--display);font-style:normal}
+.cp-conv{display:flex;align-items:center;justify-content:center;gap:10px;margin:8px 0}.cp-conv>i{font-size:28px;font-style:normal;color:#ffd76a}.cp-conv .cp-shard{margin:0}
+.cp-had{position:relative;display:grid;place-items:center;width:84px;height:84px;border-radius:14px;background:var(--rar-bg);border:2px solid var(--rar);opacity:.75}
+.cp-had img{width:70px;height:70px;object-fit:contain}.cp-had u{position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);padding:1px 8px;border-radius:999px;background:#2f655f;color:#fff;font-size:12px;font-weight:800;text-decoration:none;white-space:nowrap}
+/* upgrade screen: buy ten shards of this item, one button per currency, clearly apart */
+.up-buy{margin-top:10px}.up-buy>b{display:block;font-size:13px;margin-bottom:6px}
+.up-buy-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.up-buy-row>span{font-size:12px;color:#c5d6cf}
+.up-buy-row .pill{margin:0;min-height:38px;padding:6px 16px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+/* set row: price buttons and the pin button stacked, clearly apart */
+.set-pay{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:112px}.set-pay .pill{margin:0;white-space:nowrap}
+.pinb{background:#2f4a6b;color:#fff}.pinb.on{background:#ffd76a;color:#3a2a00}
+.pin-tag{font-style:normal;font-size:11px;font-weight:800;padding:1px 8px;border-radius:999px;background:#ffd76a;color:#3a2a00;vertical-align:middle}
+/* weekly wish: three offered items, pick one */
+.wish-box{margin:0 0 12px;padding:10px 12px;border-radius:14px;background:#24324f;border:1px solid #4b6aa3}.wish-box>b{display:block;font-size:15px}.wish-box>small{display:block;margin:2px 0 8px;font-size:12px;color:#c9d6ee}
+.wish-row{display:flex;gap:8px;flex-wrap:wrap}.wish-card{flex:1 1 96px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 6px;border-radius:12px;border:2px solid var(--rar,#6b86b8);background:#1b2540;color:#fff;font:inherit;cursor:pointer;min-height:44px}
+.wish-card .item-shard-icon{margin:0}.wish-card b{font-size:13px;text-align:center}.wish-card small{font-size:11px;color:#c9d6ee}.wish-card:disabled{opacity:.45;cursor:default}.wish-card.picked{opacity:1;border-color:#ffd76a;background:#3a3320}
+/* ==== bag-outfits: wallet beside every price, the bag screen (Túi đồ), one outfit per character ==== */
+/* what is left after paying / how much is missing, under every button that spends gold or diamonds */
+.pay-cell{display:inline-flex;flex-direction:column;align-items:stretch;gap:3px;flex:none;min-width:0}
+.pay-cell>.pill{margin:0}
+.pay-after{display:block!important;margin:0!important;text-align:center;font:700 11px/1.25 Nunito,sans-serif;color:#bfe6d8;white-space:nowrap;opacity:1!important}
+.pay-after b{font-weight:900}.pay-after.short{color:#ffb9a6}
+.pay-after .coin,.pay-after .gem{width:10px!important;height:10px!important;margin:0 3px 0 2px!important;vertical-align:-1px}.pay-after .gem{margin-right:5px!important}
+.pay-opts{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-start}
+.pay-opts .pill{min-height:38px;padding:6px 16px;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;margin:0}
+.pay-opts .pill .coin,.pay-opts .pill .gem{margin:0}
+.up-cash{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 8px;padding:6px 10px;border-radius:10px;background:rgba(0,0,0,.22)}
+.up-cash small{font-size:12px;color:#c5d6cf}.up-cash span{display:inline-flex;align-items:center;font:900 14px/1 Nunito,sans-serif;color:#ffe1a3}.up-cash span .gem{margin-right:6px}
+.gear-item .pay-cell{align-self:center}.set-pay .pay-cell,.chest-pay .pay-cell{display:flex}
+#charsDone .pay-after{display:inline-block!important;margin-left:10px!important;font-size:12px;color:inherit;opacity:.9!important}#charsDone .pay-after .coin{width:12px!important;height:12px!important}
+/* top bars with the wallet */
+#s-gear header .gold-chip,#s-bag header .gold-chip{flex:none;padding:4px 10px;font-size:14px;margin-left:4px}
+#s-gear header h2,#s-bag header h2{white-space:nowrap;min-width:0}
+@media (max-width:520px){#s-gear header h2,#s-bag header h2{font-size:18px}#s-gear header .gold-chip,#s-bag header .gold-chip{padding:3px 7px;font-size:12px}#s-gear header .gold-chip .coin,#s-gear header .gold-chip .gem,#s-bag header .gold-chip .coin,#s-bag header .gold-chip .gem{width:12px;height:12px;margin-right:3px}}
+/* wardrobe: links beside the two modes, and the row of characters (each has its own outfit) */
+.wd-mode .wd-link{flex:0 0 auto;padding:0 12px;color:#fff;background:rgba(255,255,255,.12);font-size:13px;white-space:nowrap}
+.wd-mode .wd-link.shop{background:linear-gradient(180deg,var(--mint1),var(--mint2));color:#073b2a}
+.wd-chars{margin:0 0 10px}
+.wd-chars-row{display:flex;gap:6px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.wd-char{flex:none;width:54px;border:2px solid transparent;border-radius:12px;background:rgba(255,255,255,.08);padding:3px 2px;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:1px}
+.wd-char span{display:block;width:38px;height:38px;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.12)}
+.wd-char small{font:800 10px/1.15 Nunito,sans-serif;max-width:50px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wd-char.on{border-color:var(--cream2);background:rgba(243,207,134,.24)}
+.wd-chars-note{display:flex;align-items:center;justify-content:space-between;gap:6px 10px;flex-wrap:wrap}
+.wd-chars-note small{flex:1 1 180px;font-size:12px;line-height:1.3;color:#d6e8df}
+.wd-chars-note .pill.sm{flex:none;padding:5px 11px;font-size:12px;min-height:30px}.wd-chars-note .pill.warn{background:linear-gradient(180deg,#ffc9a8,#ff8f6b);color:#4a1500}
+/* lobby: number of entries with enough shards on the bag button */
+.lobby-char button{position:relative;white-space:nowrap}
+@media (orientation:landscape) and (max-height:480px){.lobby-char{gap:6px!important}.lobby-char button{padding:6px 10px!important;font-size:13px!important;gap:5px!important}}
+#bagDot{position:absolute;top:-7px;right:-5px;min-width:20px;height:20px;border-radius:10px;background:#ff4d6a;color:#fff;font:800 12px/20px Nunito,sans-serif;font-style:normal;text-align:center;padding:0 4px}#bagDot.hidden{display:none}
+@media (max-width:520px){.lobby-char{display:grid;grid-template-columns:repeat(2,minmax(0,150px));justify-content:center;gap:8px 10px}.lobby-char button{justify-content:center;padding:8px 10px!important;font-size:14px!important;gap:6px!important}}
+/* bag */
+.bag-tabs{display:flex;gap:6px;margin:0 0 10px;padding:4px;border-radius:14px;background:#10383c}
+.bag-tabs button{position:relative;flex:1;min-height:42px;border:0;border-radius:10px;background:transparent;color:#c9dfd9;font:800 15px var(--display);cursor:pointer}
+.bag-tabs button.on{color:#283423;background:linear-gradient(#ffe7aa,#f4cc7f)}
+.bag-tabs small{margin-left:7px;font:800 12px Nunito,sans-serif;opacity:.75}
+.bag-tabs em{display:inline-block;margin-left:7px;min-width:20px;height:20px;border-radius:10px;background:#2fb36c;color:#fff;font:800 12px/20px Nunito,sans-serif;font-style:normal;padding:0 5px;vertical-align:1px}
+.bag-chips{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;scrollbar-width:thin;overscroll-behavior-x:contain}
+.bag-chips button{flex:none;border:2px solid transparent;border-radius:999px;padding:5px 11px;min-height:32px;background:rgba(255,255,255,.1);color:#fff;font:800 12.5px Nunito,sans-serif;cursor:pointer;white-space:nowrap}
+.bag-chips button small{margin-left:5px;opacity:.7;font-weight:800}
+.bag-chips button.on{background:linear-gradient(180deg,var(--cream),var(--cream2));color:#3b2a12}
+.bag-chips button.r0,.bag-chips button.r1,.bag-chips button.r2,.bag-chips button.r3{border-color:var(--rar)}
+.bag-note{margin:0 0 10px!important;text-align:left;line-height:1.4}
+.bag-list{display:grid;grid-template-columns:1fr;gap:8px;align-items:start}
+.bag-row{display:grid;grid-template-columns:62px minmax(0,1fr) auto;align-items:center;gap:8px 10px;padding:9px 10px;border-radius:14px;background:rgba(255,255,255,.08);border:2px solid transparent;color:#fff;text-align:left}
+.bag-row.ready{border-color:rgba(127,240,168,.7);background:rgba(63,207,154,.13)}
+.bag-row.open{border-color:var(--cream2)}
+.bag-row>.ic{position:relative;display:block;width:62px;height:62px;border-radius:12px;background:var(--rar-bg);border:2px solid var(--rar);padding:2px}
+.bag-row>.ic .item-shard-icon{width:100%;height:100%;margin:0;border:0;background:transparent}.bag-row>.ic .item-shard-icon .gi-ic{width:100%;height:100%}.bag-row>.ic .item-shard-icon .sp{width:16px;height:16px;right:-4px;bottom:-4px}
+.bag-main{min-width:0}
+.bag-name{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px}
+.bag-name b{font:800 16px/1.2 var(--display)}
+.bag-name .rar{font-size:11px;font-weight:800;color:var(--rar);white-space:nowrap}
+.bag-has{font-size:11px;font-weight:800;color:#c5d6cf;white-space:nowrap}.bag-has.own{color:#7ff0a8}
+.bag-worn{font-style:normal;font-size:10.5px;font-weight:800;background:#3ecf7a;color:#053d1c;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.bag-row .mods{display:flex;flex-wrap:wrap;gap:3px 5px;margin:3px 0 0}.bag-row .mods em{font-style:normal;font-size:11.5px;font-weight:800;padding:1px 7px;border-radius:999px}
+.bag-prog{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:1px 8px;margin-top:4px}
+.bag-prog .q-bar{grid-column:1/-1;margin:0 0 2px}.bag-row.ready .q-bar i{background:#5fe08a}
+.bag-prog small{font-size:12px;color:#e2ece8}.bag-prog small b{color:#ffe1a3}
+.bag-prog em{font-style:normal;font-size:11px;font-weight:800;border-radius:999px;padding:1px 8px;white-space:nowrap}
+.bag-ok{background:#2fb36c;color:#fff}.bag-miss{background:rgba(0,0,0,.3);color:#ffb9a6}
+.bag-acts{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:118px}
+.bag-acts .pill{margin:0;min-height:36px;padding:6px 12px;text-align:center}.bag-acts .own{text-align:center;font-size:12px;font-weight:800;color:#7ff0a8;white-space:nowrap}
+.bag-buy{grid-column:1/-1;padding:10px 12px;border-radius:12px;background:#123e43;border:1px solid #5e928e}
+.bag-buy-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 12px;margin-bottom:8px}
+.bag-buy-head b{font-size:14px}.bag-buy-head small{font-size:12px;color:#c5d6cf}
+.bag-buy-note{display:block;margin-top:6px;font-size:11.5px;color:#c5d6cf}
+.bag-empty{padding:18px 6px;text-align:center}
+@media (min-width:1000px){#s-bag .panel.wide{width:min(980px,100%)}#s-bag .bag-list{grid-template-columns:1fr 1fr}}
+@media (max-width:560px){
+  .bag-row{grid-template-columns:54px minmax(0,1fr);padding:8px}.bag-row>.ic{width:54px;height:54px}
+  .bag-acts{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;min-width:0}.bag-acts>*{flex:1 1 auto;min-width:max-content}.bag-acts .own{align-self:center}
+  .bag-name b{font-size:15px}
+  .bag-acts .pill{font-size:14px;padding:6px 8px}
+}
+/* ==== daily-shop: Cửa hàng hôm nay ==== */
+.daily-head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 10px;margin:0 0 8px;color:#fff}
+.daily-head b{font:800 17px/1.2 var(--display)}.daily-head small{font-size:12px;color:#c5d6cf}.daily-head small span{font-weight:900;color:#ffe1a3}
+.daily-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 8px;margin:12px 0 10px}
+.daily-tile{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0;padding:12px 8px 10px;border-radius:14px;border:2px solid var(--rar);background:rgba(255,255,255,.08);color:#fff;text-align:center;cursor:pointer}
+.daily-tile.try{background:rgba(255,255,255,.18)}
+.daily-tile>.ic{display:block;width:64px;height:64px;border-radius:12px;background:var(--rar-bg);padding:2px}
+.daily-tile>b{font:800 14px/1.2 var(--display);max-width:100%;overflow-wrap:anywhere}
+.daily-tile .rar{font-size:11px;font-weight:800;color:var(--rar)}
+.daily-n{font-style:normal;font-weight:900;font-size:13px;color:#ffe1a3}.daily-n .shard{margin-right:4px}
+.daily-have,.daily-base{font-size:11.5px;line-height:1.3;color:#d6e8df}.daily-have b{color:#ffe1a3}.daily-base{margin-bottom:4px;opacity:.85}
+.daily-off{position:absolute;top:-8px;left:-5px;background:#ff4d6a;color:#fff;font:800 11px/1 Nunito,sans-serif;padding:4px 7px;border-radius:999px;box-shadow:0 2px 0 rgba(0,0,0,.25)}
+.daily-tile .pay-cell{margin-top:auto;min-width:104px}.daily-tile .pay-cell .pill{min-height:36px;padding:6px 12px}
+.daily-tile .own{margin-top:auto;padding:8px 0;font-size:12.5px;font-weight:800;color:#7ff0a8}
+.daily-tile.bought{background:rgba(0,0,0,.18)}.daily-tile.bought>.ic,.daily-tile.bought .daily-n{opacity:.6}
+.daily-tile.none{border-style:dashed;cursor:default;justify-content:center;min-height:170px}
+.daily-tile.none>.ic{display:grid;place-items:center;font:900 30px/1 var(--display);color:rgba(255,255,255,.55);background:rgba(0,0,0,.25)}
+.daily-tile.none small{font-size:11.5px;line-height:1.35;color:#d6e8df}
+.bag-daily{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-top:8px;padding-top:8px;border-top:1px solid #426667}
+.bag-daily small{flex:1 1 200px;font-size:12px;line-height:1.35;color:#d6e8df}.bag-daily small b{color:#ffe1a3}.bag-daily small .coin,.bag-daily small .gem{width:11px;height:11px;margin:0 3px 0 2px;vertical-align:-1px}
+.bag-daily .pill.sm{flex:none;padding:5px 11px;font-size:12px;min-height:30px}
+#gearTabs button[data-slot="daily"]{box-shadow:inset 0 0 0 2px rgba(255,215,106,.6)}
+/* ==== ui-polish: result dialog (ask before wearing), exact balances, compact daily shop on phones, shard purchase from shop cards, tidier bag ==== */
+/* result dialog after crafting / buying / a whole item from a chest */
+.got-card{width:min(360px,90vw)!important;max-height:calc(100vh - 24px);overflow-y:auto}
+.got-card>b{overflow-wrap:anywhere;line-height:1.2}
+.got-cost{margin:6px 0 0;font:800 13px/1.3 Nunito,sans-serif;color:#ffe1a3}.got-cost .coin,.got-cost .gem,.got-cost .shard{width:12px;height:12px;margin:0 4px 0 3px;vertical-align:-1px}
+.got-note{margin:8px 0 0;padding:8px 10px;border-radius:12px;background:rgba(0,0,0,.25);font:700 12.5px/1.45 Nunito,sans-serif;color:#e2ece8;text-align:left}
+.got-card .got-note b,.got-card .got-cost b,.got-card .got-foot b,.got-card .got-set-line b{display:inline;font:inherit;font-weight:900}.got-note b{color:#ffe1a3}.got-note.warn{background:rgba(255,122,89,.2);border:1px solid #ff9a76;color:#ffe9e0}.got-note.warn b{color:#ffd0bd}
+.got-set{justify-content:center;flex-wrap:wrap;margin:8px 0 6px}.got-set .ic{width:44px;height:44px;border:2px solid var(--rar);background:var(--rar-bg);padding:1px}
+.got-set-line{margin:4px 0 0;font:700 12px/1.4 Nunito,sans-serif;color:#d6e8df}
+.got-card .cp-btn{margin-top:12px}.got-card .cp-btn .cta{min-height:46px}.got-card .cp-btn .pill{flex:none;min-height:46px;padding:8px 18px;font-size:15px}
+.got-foot{margin:8px 0 0;font:700 11.5px/1.35 Nunito,sans-serif;color:#bcd2cb}
+/* top-bar balance chips: exact numbers, tap for a notice with both balances */
+.gold-chip{cursor:pointer;white-space:nowrap;font-variant-numeric:tabular-nums}
+#s-shop header h2,#s-gear header h2,#s-bag header h2,#s-chars header h2{min-width:0;overflow:hidden;white-space:nowrap}
+@media (max-width:520px){
+  #s-shop header h2{display:block!important;flex:1 1 auto!important;font-size:17px!important}#s-shop header{justify-content:flex-start!important}#s-shop header .gold-chip:first-of-type{margin-left:4px!important}
+  #s-shop header .gold-chip,#s-gear header .gold-chip,#s-bag header .gold-chip,#s-chars header .gold-chip{padding:4px 7px!important;font-size:12px!important;margin-left:3px!important}
+  #s-shop header,#s-gear header,#s-bag header,#s-chars header{gap:6px!important}
+}
+/* one size for the buttons that spend or act, on every screen that sells something */
+.pay-opts .pill,.bag-acts .pill,.shop-acts .pill,.daily-tile .pay-cell .pill,.gear-item .pay-cell>.pill,.chest-pay .pill,.set-pay .pill,.up-buy .pill{min-height:40px;padding:7px 14px;font-size:15px;line-height:1.1;display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap}
+.pay-opts .pill .coin,.pay-opts .pill .gem,.gear-item .pill .coin,.gear-item .pill .gem,.daily-tile .pill .coin,.daily-tile .pill .gem{margin:0}
+.wd-up #wdUp,.wd-up #wdGetShards{min-height:44px}
+.wd-chars-note .pill.sm,.bag-daily .pill.sm{min-height:40px;padding:7px 13px;font-size:13px}
+.bag-chips button{min-height:40px;padding:6px 13px;font-size:13px}
+.touchui #gearTabs button{min-height:40px}
+.bag-buy,.up-buy{text-align:left}.up-buy{margin-top:12px}.up-buy>b,.bag-buy-head b{font:800 14px/1.3 var(--display)}
+.up-cash{margin:6px 0 10px}
+/* shop item cards: the main action and "Mua mảnh" stacked on the right, the buy box under the card */
+.gear-item{flex-wrap:wrap}
+.gear-item .gi{flex:1 1 0}.gear-item .gi>b{overflow-wrap:anywhere}.gear-item .gi .rar{white-space:nowrap}
+.shop-acts{flex:none;display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:104px;text-align:center}
+.shop-acts .own{display:block;text-align:center}
+.shop-acts .shards-btn{background:rgba(255,255,255,.12)!important;color:#fff!important;font-size:13px!important;padding:6px 10px!important;min-height:40px!important}
+.touchui .lobby-char button{min-height:40px}.touchui .wd-chars-note .pill.sm,.touchui .bag-daily .pill.sm{min-height:40px}
+.shop-acts .shards-btn[aria-expanded=true]{background:linear-gradient(180deg,var(--cream),var(--cream2))!important;color:#3b2a12!important}
+.gear-item.open{border-color:var(--cream2)}
+.gear-item>.bag-buy{flex:1 1 100%;cursor:auto}
+/* bag: a maxed item gets a tag instead of a full bar; an open buy box takes the whole line */
+.bag-prog.max{display:flex;align-items:center;gap:8px;margin-top:5px}
+.bag-max{font-style:normal;font:800 11.5px/1 Nunito,sans-serif;background:linear-gradient(180deg,#ffe7aa,#f4cc7f);color:#3b2a12;border-radius:999px;padding:4px 9px;white-space:nowrap}
+.bag-acts:empty{display:none}
+.bag-name{row-gap:1px}.bag-name b{overflow-wrap:anywhere;min-width:0}.bag-name .rar{flex:none}
+@media (min-width:1000px){#s-bag .bag-list{grid-auto-flow:dense}#s-bag .bag-row.open{grid-column:1/-1}#s-bag .bag-row.open .bag-buy{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 24px;align-items:center}#s-bag .bag-row.open .bag-buy-head{margin:0;display:block}#s-bag .bag-row.open .bag-buy-head small{display:block}#s-bag .bag-row.open .bag-buy-note,#s-bag .bag-row.open .bag-daily{grid-column:1/-1}}
+/* daily shop */
+.daily-tile .rar i,.daily-have i{font-style:normal}
+.daily-tile>b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.daily-tile .pay-cell{width:100%;min-width:0;max-width:150px}.daily-tile .pay-cell .pill{min-width:0}.daily-tile .own{min-height:40px;display:flex;align-items:center;justify-content:center;padding:0}
+/* compact tiles, three across, on every size: the six offers are in view together (the top-bar chips already show the exact balances) */
+#s-shop.daily .up-cash{display:none}
+.daily-head{margin-bottom:4px}
+.daily-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;margin:12px 0 8px}
+.daily-tile{padding:10px 6px 8px;gap:2px;border-radius:12px}
+.daily-tile>.ic{width:54px;height:54px;border-radius:10px}
+.daily-tile>b{font-size:13px;line-height:1.15;min-height:30px}
+.daily-tile .rar{font-size:10.5px}.daily-tile .rar i{display:none}
+.daily-n{font-size:12px}.daily-n .shard{width:11px;height:11px;margin-right:3px}
+.daily-have,.daily-base{font-size:11px}.daily-have i:not(.pre){display:none}.daily-base{margin-bottom:3px}
+.daily-off{top:-8px;left:-4px;font-size:10.5px;padding:3px 6px}
+.daily-tile .pay-cell{max-width:none}.daily-tile .pay-cell .pill{padding:6px 4px;gap:4px}
+.daily-tile .pay-after{font-size:10.5px}
+.daily-tile .own{font-size:11.5px;line-height:1.15}
+.daily-tile.none{min-height:0;justify-content:flex-start}.daily-tile.none small{font-size:10.5px;line-height:1.3}.daily-tile.none>.ic{font-size:24px}
+@media (max-width:560px) and (orientation:portrait){
+  #s-shop.daily .panel.side{max-height:75vh!important}
+  #s-shop.daily .panel-body>.shop-hint{display:none}
+  .daily-head b{font-size:15px}
+  .daily-grid{gap:10px 6px;margin:10px 0 8px}
+  .daily-tile{padding:8px 4px 6px;flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-start;column-gap:5px}
+  .daily-tile>*{flex:0 0 100%}
+  .daily-tile>.ic{flex:0 0 42px;width:42px;height:42px;margin:0 calc(50% - 21px)}
+  .daily-tile>b{font-size:12px;min-height:28px}
+  .daily-n{font-size:11px}.daily-n .shard{display:none}
+  .daily-base,.daily-have i.pre{display:none}
+  .daily-tile .pay-cell .pill{font-size:14px;gap:3px}
+  .daily-tile .pay-after{font-size:10px;white-space:normal}
+  .shop-acts{min-width:92px}
+}
+@media (orientation:landscape) and (max-height:480px){
+  #s-shop.daily .panel-body>.shop-hint{display:none}.daily-base,.daily-have i.pre{display:none}.daily-tile>.ic{width:44px;height:44px}.daily-tile>b{min-height:0}
+  #s-shop #gearTabs button{min-width:46px}
+  #s-chars header h2,#s-gear header h2,#s-bag header h2{font-size:18px!important}
+  .got-card{width:min(540px,92vw)!important;padding:10px 16px 12px!important}
+  .got-card .cp-ic{width:72px;height:72px;margin:4px auto;border-radius:14px}.got-card>b{font-size:18px}.got-card .mods{margin:4px 0}
+  .got-set{margin:4px 0}.got-set .ic{width:36px;height:36px}.got-set-line{margin:2px 0 0}
+  .got-cost{margin-top:2px}.got-note{margin-top:6px;padding:6px 10px}.got-card .cp-btn{margin-top:8px}.got-card .cp-btn .cta,.got-card .cp-btn .pill{min-height:42px}
+  .got-foot{display:none}
+}
+@media (max-width:560px) and (orientation:portrait){.set-row>.set-pay{flex:1 1 100%;flex-direction:row;min-width:0;align-items:flex-start}.set-row>.set-pay>*{flex:1 1 0;min-width:0}.set-row .set-ics{flex-wrap:wrap}}
+@media (max-width:400px){
+  .gear-item:not(.set-row):not(.chest-row)>.ic{width:54px;height:54px}
+  .gear-item>.shop-acts{flex:1 1 100%;flex-direction:row;align-items:flex-start;min-width:0}.gear-item>.shop-acts>*{flex:1 1 0;min-width:0}.gear-item>.shop-acts>.own{align-self:center}
+}
+@media (max-width:380px){
+  #s-shop header h2,#s-gear header h2,#s-bag header h2,#s-chars header h2{font-size:15px!important;flex:0 1 auto!important}
+  #s-shop header .gold-chip,#s-gear header .gold-chip,#s-bag header .gold-chip,#s-chars header .gold-chip{padding:3px 6px!important;font-size:11.5px!important;gap:3px!important}
+  #s-shop header .gold-chip:first-of-type,#s-gear header .gold-chip:first-of-type,#s-bag header .gold-chip:first-of-type,#s-chars header .gold-chip:first-of-type{margin-left:auto!important}
+  #s-shop header .gold-chip .coin,#s-shop header .gold-chip .gem,#s-gear header .gold-chip .coin,#s-gear header .gold-chip .gem,#s-bag header .gold-chip .coin,#s-bag header .gold-chip .gem,#s-chars header .gold-chip .coin,#s-chars header .gold-chip .gem{width:11px!important;height:11px!important;margin-right:2px!important}
+}
+@media (max-width:380px){.bag-acts .pill{font-size:13px;padding:7px 8px}.bag-name b{font-size:14px}.wd-mode button{font-size:13px}.wd-mode .wd-link{padding:0 9px;font-size:12px}}

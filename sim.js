@@ -40,209 +40,209 @@ const CHARS = [
   { id: 'unicorn', name: 'Cầu Vồng', kind: 'Kỳ lân',     face: '🦄', ear: 'unicorn', body: 0xe9defa, belly: 0xffffff, earIn: 0xffa8d8, tail: 'puff', stats: { spd: 4, jmp: 5, pow: 2, rch: 2, ctl: 3, sta: 2 }, desc: 'Lướt trên sân như đang bay.', unlock: 'hardwin' },
   { id: 'dragon',  name: 'Bé Rồng',  kind: 'Rồng con',   face: '🐲', ear: 'dragon',body: 0x3f86b8, belly: 0xfde9c9, earIn: 0xff8a6b, tail: 'long',  stats: { spd: 2, jmp: 3, pow: 5, rch: 3, ctl: 2, sta: 3 }, desc: 'Nhân vật huyền thoại. Đập như phun lửa, hơi chậm chân.', unlock: 'master' },
 ];
-// ---- gear. Every item trades something for something (no pure buffs); rarer items trade on better terms.
+// Gear adds stat bonuses according to rarity.
 // mods are in character-stat points (the same 1..5 scale as CHARS.stats). Net value per item: common +0.25, rare +0.5, epic +0.75.
 const GEAR_SLOTS = [['racket', 'Vợt'], ['shoes', 'Giày'], ['shirt', 'Áo'], ['shorts', 'Quần'], ['wrist', 'Băng tay'], ['head', 'Đội đầu'], ['face', 'Kính'], ['neck', 'Cổ'], ['back', 'Lưng']];
 const GEAR_RARITY = ['Thường', 'Hiếm', 'Sử thi', 'Huyền thoại'];   // net value of an item: +0.25 / +0.5 / +0.75 / +1
 const GEAR = [
-  { id: 'r_light', slot: 'racket', rar: 0, price: 300,  col: 0x4fb8e8, name: 'Vợt nhẹ',            mods: { ctl: 0.75, pow: -0.5 }, desc: 'Vung nhanh, đặt cầu chuẩn hơn nhưng đập yếu đi.' },
-  { id: 'r_heavy', slot: 'racket', rar: 1, price: 900,  col: 0xd9483b, name: 'Vợt nặng đầu',       mods: { pow: 1, sta: -0.5 }, desc: 'Đập mạnh hẳn, đổi lại tốn sức hơn.' },
-  { id: 'r_pro',   slot: 'racket', rar: 2, price: 2200, col: 0xf2c230, name: 'Vợt carbon',         mods: { pow: 0.75, ctl: 0.5, sta: -0.5 }, desc: 'Mạnh và chuẩn, nhưng cứng nên mau mỏi tay.' },
-  { id: 's_run',   slot: 'shoes',  rar: 0, price: 300,  col: 0x53c27a, name: 'Giày chạy',          mods: { spd: 0.75, jmp: -0.5 }, desc: 'Đế mỏng: chạy nhanh hơn, bật nhảy kém đi.' },
-  { id: 's_spring',slot: 'shoes',  rar: 1, price: 900,  col: 0x8a5cf0, name: 'Giày đệm lò xo',     mods: { jmp: 1, spd: -0.5 }, desc: 'Bật cao, nhưng đế dày nên chạy chậm hơn.' },
-  { id: 's_pro',   slot: 'shoes',  rar: 2, price: 2200, col: 0xf2c230, name: 'Giày thi đấu',       mods: { spd: 1, jmp: 0.25, sta: -0.5 }, desc: 'Nhanh và nảy; bó chân nên xuống sức sớm hơn.' },
-  { id: 't_cool',  slot: 'shirt',  rar: 0, price: 300,  col: 0x7fd6e8, name: 'Áo lưới thoáng',     mods: { sta: 0.75, pow: -0.5 }, desc: 'Mát, đỡ mệt; vải mỏng nên thiếu lực tì.' },
-  { id: 't_comp',  slot: 'shirt',  rar: 1, price: 900,  col: 0x2b2f45, name: 'Áo bó cơ',           mods: { sta: 1, jmp: -0.5 }, desc: 'Giữ sức rất tốt, hơi gò khi bật nhảy.' },
-  { id: 't_pro',   slot: 'shirt',  rar: 2, price: 2200, col: 0xf2c230, name: 'Áo thi đấu',         mods: { sta: 1, spd: 0.25, pow: -0.5 }, desc: 'Bền sức và nhẹ; không hợp lối đánh lực.' },
-  { id: 'p_light', slot: 'shorts', rar: 0, price: 300,  col: 0xe86a9a, name: 'Quần ngắn nhẹ',      mods: { jmp: 0.75, sta: -0.5 }, desc: 'Dễ bật nhảy, nhưng hở nên mau mất sức.' },
-  { id: 'p_flex',  slot: 'shorts', rar: 1, price: 900,  col: 0x3f6fd9, name: 'Quần co giãn',       mods: { spd: 0.5, jmp: 0.5, pow: -0.5 }, desc: 'Di chuyển thoải mái, bớt lực trụ khi đập.' },
-  { id: 'p_pro',   slot: 'shorts', rar: 2, price: 2200, col: 0xf2c230, name: 'Quần thi đấu',       mods: { jmp: 1, spd: 0.25, ctl: -0.5 }, desc: 'Bật rất cao; tiếp đất mạnh nên kém khéo.' },
-  { id: 'w_band',  slot: 'wrist',  rar: 0, price: 300,  col: 0xffffff, name: 'Băng thấm mồ hôi',   mods: { ctl: 0.75, pow: -0.5 }, desc: 'Tay khô, cầm chắc; hơi cộm khi đập.' },
-  { id: 'w_weight',slot: 'wrist',  rar: 1, price: 900,  col: 0x3a3a46, name: 'Băng tạ',            mods: { pow: 1, ctl: -0.5 }, desc: 'Nặng tay: đập mạnh, khó đánh tinh tế.' },
-  { id: 'w_pro',   slot: 'wrist',  rar: 2, price: 2200, col: 0xf2c230, name: 'Bao tay thi đấu',    mods: { ctl: 1, rch: 0.25, sta: -0.5 }, desc: 'Cổ tay vững và với xa hơn; bó nên mau mỏi.' },
-  { id: 'h_band',  slot: 'head',   rar: 0, price: 300,  col: 0xe8503a, name: 'Khăn buộc đầu',      mods: { sta: 0.75, ctl: -0.5 }, desc: 'Mồ hôi không vào mắt, đỡ mệt; hơi vướng tầm nhìn.' },
-  { id: 'h_focus', slot: 'head',   rar: 1, price: 900,  col: 0x2f8f6a, name: 'Mũ lưỡi trai',       mods: { ctl: 1, jmp: -0.5 }, desc: 'Đánh chuẩn hơn; chặt nên ngại bật cao.' },
-  { id: 'h_pro',   slot: 'head',   rar: 2, price: 2200, col: 0xf2c230, name: 'Vương miện vô địch', mods: { rch: 0.75, ctl: 0.5, spd: -0.5 }, desc: 'Đọc cầu sớm, với xa; tự tin quá nên chậm chân.' },
-  { id: 'e_sport', slot: 'face',   rar: 0, price: 300,  col: 0x4fb8e8, name: 'Kính thể thao',      mods: { ctl: 0.75, rch: -0.5 }, desc: 'Nhìn cầu rõ, đánh chuẩn hơn; dây đeo vướng nên với kém.' },
-  { id: 'e_shade', slot: 'face',   rar: 1, price: 900,  col: 0x23262f, name: 'Kính râm',           mods: { spd: 0.5, pow: 0.5, ctl: -0.5 }, desc: 'Ngầu nên chạy hăng, đập hăng; tối nên kém chính xác.' },
-  { id: 'e_pro',   slot: 'face',   rar: 2, price: 2200, col: 0xf2c230, name: 'Kính phi công',      mods: { rch: 1, ctl: 0.25, sta: -0.5 }, desc: 'Thấy cầu từ xa, với sớm; căng mắt nên mau mệt.' },
-  { id: 'n_towel', slot: 'neck',   rar: 0, price: 300,  col: 0xffffff, name: 'Khăn lau mồ hôi',    mods: { sta: 0.75, spd: -0.5 }, desc: 'Lau khô nhanh, đỡ mệt; vướng cổ nên chạy chậm hơn.' },
-  { id: 'n_chain', slot: 'neck',   rar: 1, price: 900,  col: 0x4fd6e0, name: 'Dây chuyền may mắn', mods: { ctl: 0.5, rch: 0.5, pow: -0.5 }, desc: 'Bình tĩnh và với xa hơn; ngại đập hết lực.' },
-  { id: 'n_medal', slot: 'neck',   rar: 2, price: 2200, col: 0xf2c230, name: 'Huy chương vàng',    mods: { pow: 1, rch: 0.25, jmp: -0.5 }, desc: 'Khí thế nhà vô địch; nặng cổ nên bật kém hơn.' },
-  { id: 'n_bell',  slot: 'neck',   rar: 0, price: 300,  col: 0xe8503a, name: 'Vòng cổ chuông',     mods: { spd: 0.75, ctl: -0.5 }, desc: 'Chuông reo rộn ràng, chạy hăng; leng keng nên mất tập trung.' },
-  { id: 'n_bow',   slot: 'neck',   rar: 1, price: 900,  col: 0x8a5cf0, name: 'Nơ cổ',              mods: { ctl: 0.5, jmp: 0.5, pow: -0.5 }, desc: 'Lịch lãm: khéo và nhẹ chân; ngại đập mạnh.' },
-  { id: 'n_pearl', slot: 'neck',   rar: 2, price: 2200, col: 0xfff6ee, name: 'Vòng ngọc trai',     mods: { sta: 0.75, ctl: 0.5, pow: -0.5 }, desc: 'Thư thái, bền sức và khéo; quý quá nên không dám đập hết lực.' },
-  { id: 'b_pack',  slot: 'back',   rar: 0, price: 300,  col: 0x2fa8a0, name: 'Balo nước',          mods: { sta: 0.75, jmp: -0.5 }, desc: 'Luôn có nước uống; đeo balo nên khó bật cao.' },
-  { id: 'b_bag',   slot: 'back',   rar: 1, price: 900,  col: 0xd9483b, name: 'Túi vợt dự phòng',   mods: { pow: 1, spd: -0.5 }, desc: 'Vợt căng dây mới, đập mạnh; nặng lưng nên chậm chân.' },
-  { id: 'b_wings', slot: 'back',   rar: 2, price: 2200, col: 0xfff3c4, name: 'Đôi cánh nhỏ',       mods: { jmp: 1, spd: 0.25, ctl: -0.5 }, desc: 'Bật cao như bay; đà lớn nên khó đánh tinh tế.' },
-  { id: 'bc_head', slot: 'head', set: 'beach', rar: 0, price: 300, col: 0xf2d28a, name: 'Mũ rơm', mods: { sta: 0.75, jmp: -0.5 }, desc: 'Che nắng, đỡ mệt; vành rộng nên ngại bật cao.' },
-  { id: 'bc_shirt', slot: 'shirt', set: 'beach', rar: 0, price: 300, col: 0x2ec4b6, name: 'Áo hoa đi biển', mods: { spd: 0.75, pow: -0.5 }, desc: 'Mát và nhẹ, chạy nhanh; vải mỏng nên thiếu lực.' },
-  { id: 'bc_pants', slot: 'shorts', set: 'beach', rar: 0, price: 300, col: 0xff8a3d, name: 'Quần bơi', mods: { jmp: 0.75, ctl: -0.5 }, desc: 'Thoải mái bật nhảy; trơn nên kém khéo.' },
-  { id: 'bc_shoes', slot: 'shoes', set: 'beach', rar: 0, price: 300, col: 0xffd23f, name: 'Dép quai hậu', mods: { ctl: 0.75, spd: -0.5 }, desc: 'Bám sân, đứng vững; dép nên chạy chậm.' },
-  { id: 'bc_back', slot: 'back', set: 'beach', rar: 0, price: 300, col: 0xff5e7a, name: 'Phao bơi', mods: { sta: 0.75, spd: -0.5 }, desc: 'Vui là khỏe; vướng hông nên chậm chân.' },
-  { id: 'nj_head', slot: 'head', set: 'ninja', rar: 1, price: 900, col: 0x2b2f45, name: 'Khăn trùm ninja', mods: { spd: 1, sta: -0.5 }, desc: 'Nhẹ đầu, lướt nhanh; bí nên mau mệt.' },
-  { id: 'nj_shirt', slot: 'shirt', set: 'ninja', rar: 1, price: 900, col: 0x2b2f45, name: 'Áo ninja', mods: { ctl: 0.5, spd: 0.5, pow: -0.5 }, desc: 'Gọn gàng, nhanh và khéo; không hợp đập lực.' },
-  { id: 'nj_pants', slot: 'shorts', set: 'ninja', rar: 1, price: 900, col: 0x23263a, name: 'Quần ninja', mods: { spd: 0.5, jmp: 0.5, sta: -0.5 }, desc: 'Bó gọn, nhanh và bật tốt; bó nên mau mỏi.' },
-  { id: 'nj_shoes', slot: 'shoes', set: 'ninja', rar: 1, price: 900, col: 0x2b2f45, name: 'Giày ninja', mods: { spd: 1, pow: -0.5 }, desc: 'Êm như mèo, chạy rất nhanh; đế mềm nên trụ yếu.' },
-  { id: 'nj_back', slot: 'back', set: 'ninja', rar: 1, price: 900, col: 0x8a2f2f, name: 'Kiếm gỗ', mods: { pow: 1, ctl: -0.5 }, desc: 'Khí thế kiếm sĩ, đập mạnh; vướng lưng nên kém khéo.' },
-  { id: 'pr_head', slot: 'head', set: 'pirate', rar: 1, price: 900, col: 0x2a2430, name: 'Mũ thuyền trưởng', mods: { pow: 1, spd: -0.5 }, desc: 'Oai phong, đập mạnh; mũ to nên chậm chân.' },
-  { id: 'pr_shirt', slot: 'shirt', set: 'pirate', rar: 1, price: 900, col: 0xfff6e8, name: 'Áo sọc thủy thủ', mods: { sta: 1, ctl: -0.5 }, desc: 'Dẻo dai như dân đi biển; rộng nên kém khéo.' },
-  { id: 'pr_pants', slot: 'shorts', set: 'pirate', rar: 1, price: 900, col: 0x7a5230, name: 'Quần ống rộng', mods: { pow: 0.5, sta: 0.5, jmp: -0.5 }, desc: 'Trụ vững, bền sức; rộng nên khó bật.' },
-  { id: 'pr_shoes', slot: 'shoes', set: 'pirate', rar: 1, price: 900, col: 0x5a3d22, name: 'Bốt da', mods: { pow: 1, jmp: -0.5 }, desc: 'Trụ chắc, đập mạnh; nặng nên bật kém.' },
-  { id: 'pr_back', slot: 'back', set: 'pirate', rar: 1, price: 900, col: 0x8a5a2b, name: 'Rương kho báu', mods: { rch: 1, spd: -0.5 }, desc: 'Tham nên với rất xa; nặng lưng nên chậm chân.' },
-  { id: 'as_head', slot: 'head', set: 'astro', rar: 2, price: 2200, col: 0xf4f6fa, name: 'Mũ phi hành gia', mods: { jmp: 1, rch: 0.25, ctl: -0.5 }, desc: 'Bật như không trọng lực; kính dày nên kém khéo.' },
-  { id: 'as_shirt', slot: 'shirt', set: 'astro', rar: 2, price: 2200, col: 0xf4f6fa, name: 'Áo du hành', mods: { sta: 1, jmp: 0.25, pow: -0.5 }, desc: 'Có bình dưỡng khí, rất bền sức; cồng kềnh nên đập yếu.' },
-  { id: 'as_pants', slot: 'shorts', set: 'astro', rar: 2, price: 2200, col: 0xf4f6fa, name: 'Quần du hành', mods: { jmp: 1, sta: 0.25, spd: -0.5 }, desc: 'Bật cao; dày nên chạy chậm.' },
-  { id: 'as_shoes', slot: 'shoes', set: 'astro', rar: 2, price: 2200, col: 0xdfe5ee, name: 'Giày mặt trăng', mods: { jmp: 1, ctl: 0.25, spd: -0.5 }, desc: 'Đế nảy như trên mặt trăng; to nên chậm chân.' },
-  { id: 'as_back', slot: 'back', set: 'astro', rar: 2, price: 2200, col: 0x4f8fe8, name: 'Ba lô phản lực', mods: { spd: 1, jmp: 0.25, ctl: -0.5 }, desc: 'Phóng vèo vèo; đà lớn nên khó đánh tinh tế.' },
-  { id: 'ry_head', slot: 'head', set: 'royal', rar: 2, price: 2200, col: 0xf2c230, name: 'Vương miện hoàng gia', mods: { ctl: 1, rch: 0.25, spd: -0.5 }, desc: 'Điềm tĩnh, chính xác; nặng đầu nên chậm chân.' },
-  { id: 'ry_shirt', slot: 'shirt', set: 'royal', rar: 2, price: 2200, col: 0x6a3fd0, name: 'Áo hoàng tộc', mods: { ctl: 1, sta: 0.25, pow: -0.5 }, desc: 'Thanh lịch, đánh rất khéo; không hợp đập lực.' },
-  { id: 'ry_pants', slot: 'shorts', set: 'royal', rar: 2, price: 2200, col: 0xfff6ee, name: 'Quần hoàng tộc', mods: { sta: 1, jmp: 0.25, pow: -0.5 }, desc: 'Ung dung cả trận không mỏi; không quen dùng sức.' },
-  { id: 'ry_shoes', slot: 'shoes', set: 'royal', rar: 2, price: 2200, col: 0xf2c230, name: 'Giày nạm vàng', mods: { spd: 1, ctl: 0.25, jmp: -0.5 }, desc: 'Bước đi nhẹ mà nhanh; đế cứng nên bật kém.' },
-  { id: 'ry_back', slot: 'back', set: 'royal', rar: 2, price: 2200, col: 0xc22a3a, name: 'Áo choàng đỏ', mods: { rch: 1, sta: 0.25, spd: -0.5 }, desc: 'Tung áo choàng, với thật xa; vướng nên chậm chân.' },
-  { id: 'hr_head', slot: 'head', set: 'hero', rar: 2, price: 2200, col: 0xe0303a, name: 'Mũ siêu nhân', mods: { pow: 1, jmp: 0.25, sta: -0.5 }, desc: 'Sức mạnh chính nghĩa; hăng quá nên mau mệt.' },
-  { id: 'hr_shirt', slot: 'shirt', set: 'hero', rar: 2, price: 2200, col: 0xe0303a, name: 'Áo siêu nhân', mods: { pow: 1, sta: 0.25, ctl: -0.5 }, desc: 'Đập như sấm; mạnh tay nên kém tinh tế.' },
-  { id: 'hr_pants', slot: 'shorts', set: 'hero', rar: 2, price: 2200, col: 0x2f5fd9, name: 'Quần siêu nhân', mods: { jmp: 1, pow: 0.25, sta: -0.5 }, desc: 'Bật lên như bay; tốn sức.' },
-  { id: 'hr_shoes', slot: 'shoes', set: 'hero', rar: 2, price: 2200, col: 0xffd23f, name: 'Bốt siêu nhân', mods: { jmp: 1, spd: 0.25, ctl: -0.5 }, desc: 'Nảy cao, nhanh hơn một chút; đà lớn nên khó dừng chuẩn.' },
-  { id: 'hr_back', slot: 'back', set: 'hero', rar: 2, price: 2200, col: 0x2f5fd9, name: 'Áo choàng xanh', mods: { pow: 1, spd: 0.25, ctl: -0.5 }, desc: 'Bay vào đập cầu; áo bay phần phật nên kém khéo.' },
-  { id: 'wn_head', slot: 'head', set: 'winter', rar: 0, price: 300, col: 0xd9483b, name: 'Mũ len', mods: { ctl: 0.75, jmp: -0.5 }, desc: 'Ấm đầu, tỉnh táo; dày nên ngại bật cao.' },
-  { id: 'wn_shirt', slot: 'shirt', set: 'winter', rar: 0, price: 300, col: 0x2f8f6a, name: 'Áo len', mods: { sta: 0.75, spd: -0.5 }, desc: 'Ấm người, bền sức; dày nên chạy chậm.' },
-  { id: 'wn_pants', slot: 'shorts', set: 'winter', rar: 0, price: 300, col: 0x4a5578, name: 'Quần nỉ', mods: { ctl: 0.75, pow: -0.5 }, desc: 'Ôm chân, bước chuẩn; mềm nên thiếu lực trụ.' },
-  { id: 'wn_shoes', slot: 'shoes', set: 'winter', rar: 0, price: 300, col: 0xffffff, name: 'Giày tuyết', mods: { jmp: 0.75, spd: -0.5 }, desc: 'Đế dày nảy tốt; nặng nên chậm chân.' },
-  { id: 'wn_back', slot: 'back', set: 'winter', rar: 0, price: 300, col: 0x4fb8e8, name: 'Ván trượt tuyết', mods: { spd: 0.75, ctl: -0.5 }, desc: 'Máu tốc độ; vướng lưng nên kém khéo.' },
-  { id: 'cb_head', slot: 'head', set: 'cowboy', rar: 1, price: 900, col: 0x9a6a3a, name: 'Mũ cao bồi', mods: { rch: 1, jmp: -0.5 }, desc: 'Mắt tinh, với xa; vành to nên ngại bật.' },
-  { id: 'cb_shirt', slot: 'shirt', set: 'cowboy', rar: 1, price: 900, col: 0xc94f3a, name: 'Áo ghi-lê', mods: { sta: 0.5, pow: 0.5, ctl: -0.5 }, desc: 'Dẻo dai và khỏe; phóng khoáng nên kém tỉ mỉ.' },
-  { id: 'cb_pants', slot: 'shorts', set: 'cowboy', rar: 1, price: 900, col: 0x3f6fd9, name: 'Quần bò', mods: { sta: 1, jmp: -0.5 }, desc: 'Bền bỉ; vải cứng nên khó bật.' },
-  { id: 'cb_shoes', slot: 'shoes', set: 'cowboy', rar: 1, price: 900, col: 0x7a5230, name: 'Bốt cao bồi', mods: { pow: 1, spd: -0.5 }, desc: 'Trụ chắc, đập mạnh; gót cao nên chạy chậm.' },
-  { id: 'cb_back', slot: 'back', set: 'cowboy', rar: 1, price: 900, col: 0xd9b36a, name: 'Cuộn dây thừng', mods: { rch: 1, pow: -0.5 }, desc: 'Quăng dây quen tay nên với xa; nhẹ tay khi đập.' },
-  { id: 'ch_head', slot: 'head', set: 'chef', rar: 1, price: 900, col: 0xffffff, name: 'Mũ đầu bếp', mods: { ctl: 1, spd: -0.5 }, desc: 'Tỉ mỉ từng li; mũ cao nên chậm chân.' },
-  { id: 'ch_shirt', slot: 'shirt', set: 'chef', rar: 1, price: 900, col: 0xffffff, name: 'Áo bếp', mods: { ctl: 0.5, sta: 0.5, pow: -0.5 }, desc: 'Khéo tay và quen đứng lâu; không quen đập mạnh.' },
-  { id: 'ch_pants', slot: 'shorts', set: 'chef', rar: 1, price: 900, col: 0x3a3a46, name: 'Quần ca rô', mods: { sta: 1, jmp: -0.5 }, desc: 'Đứng bếp cả ngày không mỏi; rộng nên khó bật.' },
-  { id: 'ch_shoes', slot: 'shoes', set: 'chef', rar: 1, price: 900, col: 0x2b2f45, name: 'Giày bếp', mods: { ctl: 1, jmp: -0.5 }, desc: 'Chống trượt, đứng vững; đế bẹt nên bật kém.' },
-  { id: 'ch_back', slot: 'back', set: 'chef', rar: 1, price: 900, col: 0x3a3a46, name: 'Chảo rán', mods: { pow: 1, spd: -0.5 }, desc: 'Vung chảo quen tay nên đập mạnh; nặng lưng.' },
-  { id: 'wz_head', slot: 'head', set: 'wizard', rar: 2, price: 2200, col: 0x4b2a9a, name: 'Mũ phù thủy', mods: { rch: 1, ctl: 0.25, jmp: -0.5 }, desc: 'Đoán trước đường cầu; mũ cao nên ngại bật.' },
-  { id: 'wz_shirt', slot: 'shirt', set: 'wizard', rar: 2, price: 2200, col: 0x4b2a9a, name: 'Áo sao đêm', mods: { ctl: 1, rch: 0.25, pow: -0.5 }, desc: 'Điều cầu như có phép; không hợp đập lực.' },
-  { id: 'wz_pants', slot: 'shorts', set: 'wizard', rar: 2, price: 2200, col: 0x2f2466, name: 'Quần pháp sư', mods: { sta: 1, ctl: 0.25, spd: -0.5 }, desc: 'Thong thả, bền sức; rộng nên chậm chân.' },
-  { id: 'wz_shoes', slot: 'shoes', set: 'wizard', rar: 2, price: 2200, col: 0x7a4fd6, name: 'Giày mũi cong', mods: { rch: 1, jmp: 0.25, spd: -0.5 }, desc: 'Bước dài kỳ lạ; mũi cong nên chạy chậm.' },
-  { id: 'wz_back', slot: 'back', set: 'wizard', rar: 2, price: 2200, col: 0x6a3fd0, name: 'Áo choàng tím', mods: { ctl: 1, sta: 0.25, jmp: -0.5 }, desc: 'Bình tĩnh tuyệt đối; áo dài nên khó bật.' },
-  { id: 'dv_head', slot: 'head', set: 'diver', rar: 0, price: 300, col: 0x23b5c9, name: 'Kính lặn ống thở', mods: { sta: 0.75, ctl: -0.5 }, desc: 'Thở đều, bền sức; kính trên trán hơi vướng.' },
-  { id: 'dv_shirt', slot: 'shirt', set: 'diver', rar: 0, price: 300, col: 0x1f4f6a, name: 'Áo lặn', mods: { spd: 0.75, pow: -0.5 }, desc: 'Trơn như cá, lướt nhanh; bó nên thiếu lực.' },
-  { id: 'dv_pants', slot: 'shorts', set: 'diver', rar: 0, price: 300, col: 0x1f4f6a, name: 'Quần lặn', mods: { sta: 0.75, jmp: -0.5 }, desc: 'Giữ ấm cơ, đỡ mỏi; bó nên khó bật.' },
-  { id: 'dv_shoes', slot: 'shoes', set: 'diver', rar: 0, price: 300, col: 0xffd23f, name: 'Giày lội nước', mods: { spd: 0.75, ctl: -0.5 }, desc: 'Lướt như cá trên sàn ướt; trơn nên kém chuẩn.' },
-  { id: 'dv_back', slot: 'back', set: 'diver', rar: 0, price: 300, col: 0xffc531, name: 'Bình dưỡng khí', mods: { sta: 0.75, spd: -0.5 }, desc: 'Không bao giờ hụt hơi; nặng lưng.' },
-  { id: 'rk_head', slot: 'head', set: 'rock', rar: 1, price: 900, col: 0xff3d9a, name: 'Tóc mào gà', mods: { pow: 1, ctl: -0.5 }, desc: 'Máu lửa, đập mạnh; bốc quá nên kém chuẩn.' },
-  { id: 'rk_shirt', slot: 'shirt', set: 'rock', rar: 1, price: 900, col: 0x23232b, name: 'Áo da đinh tán', mods: { pow: 0.5, spd: 0.5, sta: -0.5 }, desc: 'Ngầu và khỏe; da dày nên mau nóng người.' },
-  { id: 'rk_pants', slot: 'shorts', set: 'rock', rar: 1, price: 900, col: 0x2b2f45, name: 'Quần bó rách gối', mods: { spd: 1, jmp: -0.5 }, desc: 'Chạy như trên sân khấu; bó nên khó bật.' },
-  { id: 'rk_shoes', slot: 'shoes', set: 'rock', rar: 1, price: 900, col: 0x23232b, name: 'Bốt đế dày', mods: { pow: 1, spd: -0.5 }, desc: 'Dậm chân là rung sân; nặng nên chậm.' },
-  { id: 'rk_back', slot: 'back', set: 'rock', rar: 1, price: 900, col: 0xd9483b, name: 'Đàn ghi-ta điện', mods: { pow: 1, jmp: -0.5 }, desc: 'Vung vợt như vung đàn; vướng nên khó bật.' },
-  { id: 'dt_head', slot: 'head', set: 'detective', rar: 1, price: 900, col: 0xc9a66b, name: 'Mũ thám tử', mods: { ctl: 1, pow: -0.5 }, desc: 'Quan sát tinh tường, đặt cầu chuẩn; nhẹ tay.' },
-  { id: 'dt_shirt', slot: 'shirt', set: 'detective', rar: 1, price: 900, col: 0xc9a66b, name: 'Áo măng tô', mods: { rch: 0.5, ctl: 0.5, spd: -0.5 }, desc: 'Điềm đạm, với xa; áo dài nên chậm chân.' },
-  { id: 'dt_pants', slot: 'shorts', set: 'detective', rar: 1, price: 900, col: 0x5a4a3a, name: 'Quần tây', mods: { ctl: 1, jmp: -0.5 }, desc: 'Bước chuẩn từng li; cứng nên khó bật.' },
-  { id: 'dt_shoes', slot: 'shoes', set: 'detective', rar: 1, price: 900, col: 0x3a2a1a, name: 'Giày da êm', mods: { spd: 1, pow: -0.5 }, desc: 'Đi không tiếng động, nhanh; đế mỏng nên trụ yếu.' },
-  { id: 'dt_back', slot: 'back', set: 'detective', rar: 1, price: 900, col: 0xf2c230, name: 'Kính lúp', mods: { rch: 1, sta: -0.5 }, desc: 'Soi ra đường cầu từ xa; căng mắt nên mau mệt.' },
-  { id: 'rb_head', slot: 'head', set: 'robot', rar: 2, price: 2200, col: 0x9aa5b8, name: 'Mũ rô-bốt', mods: { ctl: 1, sta: 0.25, jmp: -0.5 }, desc: 'Tính toán chính xác; nặng đầu nên khó bật.' },
-  { id: 'rb_shirt', slot: 'shirt', set: 'robot', rar: 2, price: 2200, col: 0x8a93a6, name: 'Giáp rô-bốt', mods: { sta: 1, pow: 0.25, spd: -0.5 }, desc: 'Pin trâu, không biết mệt; nặng nên chậm.' },
-  { id: 'rb_pants', slot: 'shorts', set: 'robot', rar: 2, price: 2200, col: 0x6a7386, name: 'Chân máy', mods: { pow: 1, sta: 0.25, jmp: -0.5 }, desc: 'Trụ vững như cột thép; khớp cứng nên khó bật.' },
-  { id: 'rb_shoes', slot: 'shoes', set: 'robot', rar: 2, price: 2200, col: 0x5a6478, name: 'Giày lò xo máy', mods: { jmp: 1, pow: 0.25, ctl: -0.5 }, desc: 'Bật bằng pít-tông; mạnh quá nên khó kiểm soát.' },
-  { id: 'rb_back', slot: 'back', set: 'robot', rar: 2, price: 2200, col: 0x4a5568, name: 'Khối pin', mods: { sta: 1, spd: 0.25, ctl: -0.5 }, desc: 'Sạc đầy năng lượng; rung nên kém khéo.' },
-  { id: 'an_head', slot: 'head', set: 'angel', rar: 3, price: 5000, col: 0xffe18a, name: 'Vòng hào quang', mods: { ctl: 1, rch: 0.5, pow: -0.5 }, desc: 'Tâm tĩnh như nước, thấy trước mọi đường cầu; không nỡ đập mạnh.' },
-  { id: 'an_shirt', slot: 'shirt', set: 'angel', rar: 3, price: 5000, col: 0xfffaf0, name: 'Áo thiên sứ', mods: { sta: 1, ctl: 0.5, pow: -0.5 }, desc: 'Nhẹ như mây, không biết mệt; hiền nên đập nhẹ.' },
-  { id: 'an_pants', slot: 'shorts', set: 'angel', rar: 3, price: 5000, col: 0xfffaf0, name: 'Quần mây', mods: { jmp: 1, sta: 0.5, spd: -0.5 }, desc: 'Bật lên như bay; lơ lửng nên chạy chậm.' },
-  { id: 'an_shoes', slot: 'shoes', set: 'angel', rar: 3, price: 5000, col: 0xffe18a, name: 'Giày ánh sáng', mods: { spd: 1, jmp: 0.5, pow: -0.5 }, desc: 'Lướt như tia sáng; nhẹ quá nên trụ yếu.' },
-  { id: 'an_back', slot: 'back', set: 'angel', rar: 3, price: 5000, col: 0xffffff, name: 'Đôi cánh thiên thần', mods: { jmp: 1, rch: 0.5, ctl: -0.5 }, desc: 'Bay lên đón cầu; sải cánh rộng nên khó tinh tế.' },
-  { id: 'sm_head', slot: 'head', set: 'samurai', rar: 3, price: 5000, col: 0x8a1f2a, name: 'Mũ trụ samurai', mods: { pow: 1, ctl: 0.5, spd: -0.5 }, desc: 'Một nhát quyết định; mũ nặng nên chậm chân.' },
-  { id: 'sm_shirt', slot: 'shirt', set: 'samurai', rar: 3, price: 5000, col: 0xa3242f, name: 'Giáp samurai', mods: { pow: 1, sta: 0.5, jmp: -0.5 }, desc: 'Vững như thành; giáp nặng nên khó bật.' },
-  { id: 'sm_pants', slot: 'shorts', set: 'samurai', rar: 3, price: 5000, col: 0x2a2440, name: 'Quần hakama', mods: { ctl: 1, pow: 0.5, spd: -0.5 }, desc: 'Bước chân kiếm sĩ, chuẩn và chắc; rộng nên chậm.' },
-  { id: 'sm_shoes', slot: 'shoes', set: 'samurai', rar: 3, price: 5000, col: 0xd9b36a, name: 'Dép rơm', mods: { spd: 1, ctl: 0.5, jmp: -0.5 }, desc: 'Áp sát cực nhanh; đế phẳng nên bật kém.' },
-  { id: 'sm_back', slot: 'back', set: 'samurai', rar: 3, price: 5000, col: 0xc22a3a, name: 'Cờ hiệu', mods: { pow: 1, rch: 0.5, sta: -0.5 }, desc: 'Khí thế ra trận; vác cờ nên mau mệt.' },
-  { id: 'be_head', slot: 'head', set: 'bee', rar: 0, price: 300, col: 0x23232b, name: 'Râu ong', mods: { rch: 0.75, pow: -0.5 }, desc: 'Đánh hơi đường cầu từ xa; nhỏ con nên đập nhẹ.' },
-  { id: 'be_shirt', slot: 'shirt', set: 'bee', rar: 0, price: 300, col: 0xffd23f, name: 'Áo sọc ong', mods: { sta: 0.75, ctl: -0.5 }, desc: 'Chăm chỉ không biết mệt; vội nên kém khéo.' },
-  { id: 'be_pants', slot: 'shorts', set: 'bee', rar: 0, price: 300, col: 0x23232b, name: 'Quần ong', mods: { jmp: 0.75, sta: -0.5 }, desc: 'Bật như cất cánh; tốn sức.' },
-  { id: 'be_shoes', slot: 'shoes', set: 'bee', rar: 0, price: 300, col: 0xffd23f, name: 'Giày mật', mods: { jmp: 0.75, spd: -0.5 }, desc: 'Dính mật nên bật nảy tưng tưng; chạy hơi chậm.' },
-  { id: 'be_back', slot: 'back', set: 'bee', rar: 0, price: 300, col: 0xbfeaff, name: 'Cánh ong', mods: { jmp: 0.75, ctl: -0.5 }, desc: 'Vỗ cánh bật cao; rung nên kém chính xác.' },
-  { id: 'po_head', slot: 'head', set: 'police', rar: 1, price: 900, col: 0x1f3f8a, name: 'Mũ cảnh sát', mods: { ctl: 1, spd: -0.5 }, desc: 'Nghiêm túc, chuẩn xác; đứng nghiêm nên chậm.' },
-  { id: 'po_shirt', slot: 'shirt', set: 'police', rar: 1, price: 900, col: 0x2f5fd9, name: 'Áo cảnh phục', mods: { sta: 0.5, ctl: 0.5, jmp: -0.5 }, desc: 'Kỷ luật và bền bỉ; áo cứng nên khó bật.' },
-  { id: 'po_pants', slot: 'shorts', set: 'police', rar: 1, price: 900, col: 0x1f2f5a, name: 'Quần cảnh phục', mods: { sta: 1, spd: -0.5 }, desc: 'Tuần tra cả ngày không mỏi; không vội được.' },
-  { id: 'po_shoes', slot: 'shoes', set: 'police', rar: 1, price: 900, col: 0x23232b, name: 'Giày tuần tra', mods: { spd: 1, jmp: -0.5 }, desc: 'Đuổi kịp mọi đường cầu; đế cứng nên bật kém.' },
-  { id: 'po_back', slot: 'back', set: 'police', rar: 1, price: 900, col: 0x23232b, name: 'Dùi cui', mods: { pow: 1, ctl: -0.5 }, desc: 'Ra đòn dứt khoát; mạnh tay nên kém tinh tế.' },
-  { id: 'pk_head', slot: 'head', set: 'pumpkin', rar: 1, price: 900, col: 0xff8a1f, name: 'Mũ bí ngô', mods: { rch: 1, spd: -0.5 }, desc: 'Dọa đối thủ, với xa; đầu to nên chậm.' },
-  { id: 'pk_shirt', slot: 'shirt', set: 'pumpkin', rar: 1, price: 900, col: 0x23232b, name: 'Áo bộ xương', mods: { spd: 0.5, jmp: 0.5, pow: -0.5 }, desc: 'Nhẹ tênh, nhanh và bật tốt; toàn xương nên thiếu lực.' },
-  { id: 'pk_pants', slot: 'shorts', set: 'pumpkin', rar: 1, price: 900, col: 0x23232b, name: 'Quần bộ xương', mods: { spd: 1, sta: -0.5 }, desc: 'Chạy lạch cạch rất nhanh; mau rã rời.' },
-  { id: 'pk_shoes', slot: 'shoes', set: 'pumpkin', rar: 1, price: 900, col: 0xff8a1f, name: 'Giày bí ngô', mods: { jmp: 1, ctl: -0.5 }, desc: 'Nảy như quả bí lăn; khó kiểm soát.' },
-  { id: 'pk_back', slot: 'back', set: 'pumpkin', rar: 1, price: 900, col: 0x9a6a3a, name: 'Chổi phù thủy', mods: { rch: 1, pow: -0.5 }, desc: 'Quét được cầu ở xa; chổi nhẹ nên đập yếu.' },
-  { id: 'dn_head', slot: 'head', set: 'dino', rar: 2, price: 2200, col: 0x4caf50, name: 'Mũ khủng long', mods: { pow: 1, rch: 0.25, ctl: -0.5 }, desc: 'Gầm lên rồi đập; hung hăng nên kém khéo.' },
-  { id: 'dn_shirt', slot: 'shirt', set: 'dino', rar: 2, price: 2200, col: 0x4caf50, name: 'Áo khủng long', mods: { sta: 1, pow: 0.25, spd: -0.5 }, desc: 'Da dày, lì đòn; to xác nên chậm.' },
-  { id: 'dn_pants', slot: 'shorts', set: 'dino', rar: 2, price: 2200, col: 0x3d8f41, name: 'Quần khủng long', mods: { pow: 1, sta: 0.25, jmp: -0.5 }, desc: 'Chân trụ khổng lồ; nặng nên khó bật.' },
-  { id: 'dn_shoes', slot: 'shoes', set: 'dino', rar: 2, price: 2200, col: 0x3d8f41, name: 'Chân khủng long', mods: { pow: 1, jmp: 0.25, spd: -0.5 }, desc: 'Dậm một cái rung sân; bước nặng nề.' },
-  { id: 'dn_back', slot: 'back', set: 'dino', rar: 2, price: 2200, col: 0x4caf50, name: 'Đuôi khủng long', mods: { rch: 1, pow: 0.25, spd: -0.5 }, desc: 'Giữ thăng bằng khi với xa; đuôi dài vướng chân.' },
-  { id: 'fa_head', slot: 'head', set: 'fairy', rar: 2, price: 2200, col: 0xff9fd6, name: 'Vòng hoa', mods: { ctl: 1, sta: 0.25, pow: -0.5 }, desc: 'Dịu dàng, khéo léo; không quen đập mạnh.' },
-  { id: 'fa_shirt', slot: 'shirt', set: 'fairy', rar: 2, price: 2200, col: 0xff9fd6, name: 'Áo tiên hoa', mods: { jmp: 1, ctl: 0.25, pow: -0.5 }, desc: 'Nhẹ như cánh hoa; mỏng nên thiếu lực.' },
-  { id: 'fa_pants', slot: 'shorts', set: 'fairy', rar: 2, price: 2200, col: 0xc59bff, name: 'Váy cánh hoa', mods: { jmp: 1, spd: 0.25, sta: -0.5 }, desc: 'Xoay và bật nhẹ nhàng; múa nhiều nên mau mệt.' },
-  { id: 'fa_shoes', slot: 'shoes', set: 'fairy', rar: 2, price: 2200, col: 0xfff0a8, name: 'Giày phấn hoa', mods: { spd: 1, jmp: 0.25, pow: -0.5 }, desc: 'Lướt trên đầu ngón chân; nhẹ nên trụ yếu.' },
-  { id: 'fa_back', slot: 'back', set: 'fairy', rar: 2, price: 2200, col: 0x7fe3ff, name: 'Cánh bướm', mods: { jmp: 1, rch: 0.25, ctl: -0.5 }, desc: 'Bay lên đón cầu; chao liệng nên khó chuẩn.' },
-  { id: 'dm_head', slot: 'head', set: 'demon', rar: 3, price: 5000, col: 0x8a1020, name: 'Sừng ác quỷ', mods: { pow: 1, spd: 0.5, ctl: -0.5 }, desc: 'Hung hãn tột độ, đập như trời giáng; mất bình tĩnh.' },
-  { id: 'dm_shirt', slot: 'shirt', set: 'demon', rar: 3, price: 5000, col: 0x5a0c18, name: 'Áo lửa địa ngục', mods: { pow: 1, sta: 0.5, jmp: -0.5 }, desc: 'Sức nóng không tắt; áo nặng nên khó bật.' },
-  { id: 'dm_pants', slot: 'shorts', set: 'demon', rar: 3, price: 5000, col: 0x2a0a10, name: 'Quần bóng đêm', mods: { sta: 1, pow: 0.5, spd: -0.5 }, desc: 'Lì lợm, không biết mệt; nặng nề nên chậm chân.' },
-  { id: 'dm_shoes', slot: 'shoes', set: 'demon', rar: 3, price: 5000, col: 0x8a1020, name: 'Móng quỷ', mods: { jmp: 1, spd: 0.5, ctl: -0.5 }, desc: 'Bám sân rồi bật vọt lên; khó dừng chuẩn.' },
-  { id: 'dm_back', slot: 'back', set: 'demon', rar: 3, price: 5000, col: 0x5a1030, name: 'Cánh dơi', mods: { jmp: 1, pow: 0.5, sta: -0.5 }, desc: 'Vọt lên rồi bổ xuống; vỗ cánh nhiều nên mau mệt.' },
-  { id: 'bc_racket', slot: 'racket', set: 'beach', rar: 0, price: 300, col: 0xff8a3d, name: 'Vợt bãi biển', mods: { ctl: 0.75, pow: -0.5 }, desc: 'Nhẹ như đánh chơi trên cát; không dùng để đập mạnh.' },
-  { id: 'wn_racket', slot: 'racket', set: 'winter', rar: 0, price: 300, col: 0xd9483b, name: 'Vợt kẹo gậy', mods: { ctl: 0.75, spd: -0.5 }, desc: 'Ngọt tay, đặt cầu chuẩn; lạnh tay nên chậm.' },
-  { id: 'dv_racket', slot: 'racket', set: 'diver', rar: 0, price: 300, col: 0x23b5c9, name: 'Vợt san hô', mods: { rch: 0.75, pow: -0.5 }, desc: 'Dài tay như bơi sải; mảnh nên đập nhẹ.' },
-  { id: 'be_racket', slot: 'racket', set: 'bee', rar: 0, price: 300, col: 0xffd23f, name: 'Vợt tổ ong', mods: { ctl: 0.75, sta: -0.5 }, desc: 'Chích đúng chỗ hiểm; hăng nên mau mệt.' },
-  { id: 'nj_racket', slot: 'racket', set: 'ninja', rar: 1, price: 900, col: 0x2b2f45, name: 'Vợt bóng đêm', mods: { ctl: 1, pow: -0.5 }, desc: 'Ra đòn không tiếng động, cực chuẩn; nhẹ nên thiếu lực.' },
-  { id: 'pr_racket', slot: 'racket', set: 'pirate', rar: 1, price: 900, col: 0x7a5230, name: 'Vợt thuyền trưởng', mods: { pow: 1, ctl: -0.5 }, desc: 'Nặng như mái chèo, đập mạnh; khó tinh tế.' },
-  { id: 'cb_racket', slot: 'racket', set: 'cowboy', rar: 1, price: 900, col: 0x9a6a3a, name: 'Vợt cao bồi', mods: { rch: 1, ctl: -0.5 }, desc: 'Quăng như thòng lọng, với xa; hơi ẩu.' },
-  { id: 'ch_racket', slot: 'racket', set: 'chef', rar: 1, price: 900, col: 0x3a3a46, name: 'Vợt chảo gang', mods: { pow: 1, spd: -0.5 }, desc: 'Vung như lật chảo, rất lực; nặng tay.' },
-  { id: 'rk_racket', slot: 'racket', set: 'rock', rar: 1, price: 900, col: 0x23232b, name: 'Vợt đinh tán', mods: { pow: 1, ctl: -0.5 }, desc: 'Quẩy tới bến; đập bừa nên kém chuẩn.' },
-  { id: 'dt_racket', slot: 'racket', set: 'detective', rar: 1, price: 900, col: 0xc9a66b, name: 'Vợt suy luận', mods: { ctl: 1, pow: -0.5 }, desc: 'Tính trước từng đường cầu; không dùng sức.' },
-  { id: 'po_racket', slot: 'racket', set: 'police', rar: 1, price: 900, col: 0x2f5fd9, name: 'Vợt công lý', mods: { ctl: 1, jmp: -0.5 }, desc: 'Chuẩn mực từng cú đánh; nghiêm nên ít bật.' },
-  { id: 'pk_racket', slot: 'racket', set: 'pumpkin', rar: 1, price: 900, col: 0xff8a1f, name: 'Vợt bí ngô', mods: { rch: 1, sta: -0.5 }, desc: 'Dài và ma quái; cầm lâu mỏi tay.' },
-  { id: 'as_racket', slot: 'racket', set: 'astro', rar: 2, price: 2200, col: 0xf4f6fa, name: 'Vợt phản lực', mods: { pow: 1, jmp: 0.25, ctl: -0.5 }, desc: 'Có động cơ đẩy sau mỗi cú đập; khó điều khiển.' },
-  { id: 'ry_racket', slot: 'racket', set: 'royal', rar: 2, price: 2200, col: 0xf2c230, name: 'Quyền trượng hoàng gia', mods: { ctl: 1, rch: 0.25, spd: -0.5 }, desc: 'Uy nghi, chính xác; nặng nên chậm.' },
-  { id: 'hr_racket', slot: 'racket', set: 'hero', rar: 2, price: 2200, col: 0xe0303a, name: 'Vợt sấm sét', mods: { pow: 1, spd: 0.25, ctl: -0.5 }, desc: 'Giáng xuống như sét; mạnh quá khó kiểm soát.' },
-  { id: 'wz_racket', slot: 'racket', set: 'wizard', rar: 2, price: 2200, col: 0x6a3fd0, name: 'Gậy phép', mods: { ctl: 1, rch: 0.25, pow: -0.5 }, desc: 'Điều cầu bằng phép thuật; không cần sức.' },
-  { id: 'rb_racket', slot: 'racket', set: 'robot', rar: 2, price: 2200, col: 0x8a93a6, name: 'Vợt cơ khí', mods: { pow: 1, sta: 0.25, jmp: -0.5 }, desc: 'Pít-tông trợ lực mỗi cú đánh; nặng nên khó bật.' },
-  { id: 'dn_racket', slot: 'racket', set: 'dino', rar: 2, price: 2200, col: 0x4caf50, name: 'Vợt răng nanh', mods: { pow: 1, rch: 0.25, ctl: -0.5 }, desc: 'Ngoạm lấy cầu mà quật; thô bạo.' },
-  { id: 'fa_racket', slot: 'racket', set: 'fairy', rar: 2, price: 2200, col: 0xff9fd6, name: 'Vợt cánh hoa', mods: { ctl: 1, jmp: 0.25, pow: -0.5 }, desc: 'Nhẹ như cánh hoa, rất khéo; không có lực.' },
-  { id: 'an_racket', slot: 'racket', set: 'angel', rar: 3, price: 5000, col: 0xfffaf0, name: 'Vợt thiên sứ', mods: { ctl: 1, rch: 0.5, pow: -0.5 }, desc: 'Mỗi cú đánh đều được dẫn lối; không nỡ đập mạnh.' },
-  { id: 'sm_racket', slot: 'racket', set: 'samurai', rar: 3, price: 5000, col: 0xa3242f, name: 'Vợt katana', mods: { pow: 1, ctl: 0.5, sta: -0.5 }, desc: 'Một nhát dứt điểm, sắc và chuẩn; dồn sức nên mau mệt.' },
-  { id: 'dm_racket', slot: 'racket', set: 'demon', rar: 3, price: 5000, col: 0x8a1020, name: 'Vợt địa ngục', mods: { pow: 1, rch: 0.5, ctl: -0.5 }, desc: 'Rực lửa mỗi cú đập; hung bạo khó kiểm soát.' },
-  { id: 'fb_shirt', slot: 'shirt', set: 'football', rar: 0, price: 300, col: 0x2f8f6a, name: 'Áo đấu sọc', mods: { sta: 0.75, ctl: -0.5 }, desc: 'Chạy cả trận không mỏi; vội nên kém chuẩn.' },
-  { id: 'fb_pants', slot: 'shorts', set: 'football', rar: 0, price: 300, col: 0xffffff, name: 'Quần đá bóng', mods: { jmp: 0.75, sta: -0.5 }, desc: 'Bật đánh đầu rất cao; tốn sức.' },
-  { id: 'fb_shoes', slot: 'shoes', set: 'football', rar: 0, price: 300, col: 0x23232b, name: 'Giày đinh', mods: { spd: 0.75, jmp: -0.5 }, desc: 'Bám sân, bứt tốc; đinh cứng nên bật kém.' },
-  { id: 'st_face', slot: 'face', set: 'student', rar: 0, price: 300, col: 0x23232b, name: 'Kính cận', mods: { ctl: 0.75, rch: -0.5 }, desc: 'Nhìn rõ từng sợi lông cầu; ngại với xa.' },
-  { id: 'st_shirt', slot: 'shirt', set: 'student', rar: 0, price: 300, col: 0xffffff, name: 'Áo đồng phục', mods: { sta: 0.75, pow: -0.5 }, desc: 'Gọn gàng, bền bỉ; hiền nên đập nhẹ.' },
-  { id: 'st_neck', slot: 'neck', set: 'student', rar: 0, price: 300, col: 0xe0303a, name: 'Khăn quàng đỏ', mods: { spd: 0.75, pow: -0.5 }, desc: 'Tan học là chạy ùa ra sân; nhỏ con nên đập nhẹ.' },
-  { id: 'st_back', slot: 'back', set: 'student', rar: 0, price: 300, col: 0x3f6fd9, name: 'Cặp sách', mods: { sta: 0.75, jmp: -0.5 }, desc: 'Đeo quen nên lưng khỏe; nặng nên khó bật.' },
-  { id: 'th_face', slot: 'face', set: 'thief', rar: 1, price: 900, col: 0x23232b, name: 'Mặt nạ đạo chích', mods: { jmp: 1, ctl: -0.5 }, desc: 'Nhảy qua tường như chơi; che mắt nên kém chuẩn.' },
-  { id: 'th_shirt', slot: 'shirt', set: 'thief', rar: 1, price: 900, col: 0xf4f6fa, name: 'Áo sọc kẻ trộm', mods: { spd: 0.5, jmp: 0.5, pow: -0.5 }, desc: 'Nhẹ nhàng leo trèo; không quen dùng sức.' },
-  { id: 'th_back', slot: 'back', set: 'thief', rar: 1, price: 900, col: 0xc9a66b, name: 'Bao chiến lợi phẩm', mods: { rch: 1, spd: -0.5 }, desc: 'Tay dài quen với đồ; vác nặng nên chậm.' },
-  { id: 'dc_head', slot: 'head', set: 'doctor', rar: 1, price: 900, col: 0xc9d2e0, name: 'Gương khám bệnh', mods: { ctl: 1, pow: -0.5 }, desc: 'Soi kỹ từng đường cầu; nhẹ tay.' },
-  { id: 'dc_shirt', slot: 'shirt', set: 'doctor', rar: 1, price: 900, col: 0xffffff, name: 'Áo blouse', mods: { sta: 0.5, spd: 0.5, pow: -0.5 }, desc: 'Trực đêm quen rồi, bền và nhanh nhẹn; không dùng sức.' },
-  { id: 'dc_neck', slot: 'neck', set: 'doctor', rar: 1, price: 900, col: 0x3a4254, name: 'Ống nghe', mods: { ctl: 0.5, rch: 0.5, pow: -0.5 }, desc: 'Nghe được nhịp cầu; không dùng sức.' },
-  { id: 'dc_wrist', slot: 'wrist', set: 'doctor', rar: 1, price: 900, col: 0xffffff, name: 'Đồng hồ bác sĩ', mods: { ctl: 1, jmp: -0.5 }, desc: 'Đúng từng giây; cẩn thận nên ít bật.' },
-  { id: 'bx_head', slot: 'head', set: 'boxer', rar: 1, price: 900, col: 0xd9483b, name: 'Mũ bảo hộ quyền anh', mods: { sta: 1, ctl: -0.5 }, desc: 'Chịu đòn tốt; che tai mắt nên kém khéo.' },
-  { id: 'bx_wrist', slot: 'wrist', set: 'boxer', rar: 1, price: 900, col: 0xd9483b, name: 'Găng đấm bốc', mods: { pow: 1, ctl: -0.5 }, desc: 'Mỗi cú đập như một cú đấm; to nên vụng.' },
-  { id: 'bx_pants', slot: 'shorts', set: 'boxer', rar: 1, price: 900, col: 0xd9483b, name: 'Quần đấm bốc', mods: { pow: 0.5, spd: 0.5, jmp: -0.5 }, desc: 'Di chuyển lắt léo, trụ khỏe; rộng nên khó bật.' },
-  { id: 'hu_head', slot: 'head', set: 'hunter', rar: 1, price: 900, col: 0x3d7a3a, name: 'Mũ thợ săn', mods: { rch: 1, pow: -0.5 }, desc: 'Mắt tinh như cú, với xa; nhẹ tay.' },
-  { id: 'hu_back', slot: 'back', set: 'hunter', rar: 1, price: 900, col: 0x7a5230, name: 'Ống tên', mods: { rch: 0.5, ctl: 0.5, spd: -0.5 }, desc: 'Ngắm là trúng; vướng lưng nên chậm.' },
-  { id: 'hu_wrist', slot: 'wrist', set: 'hunter', rar: 1, price: 900, col: 0x7a5230, name: 'Bao tay da', mods: { ctl: 1, pow: -0.5 }, desc: 'Tay vững như kéo cung; không đập mạnh.' },
-  { id: 'kn_head', slot: 'head', set: 'knight', rar: 2, price: 2200, col: 0x8f9bb0, name: 'Mũ giáp hiệp sĩ', mods: { sta: 1, pow: 0.25, spd: -0.5 }, desc: 'Không gì làm nao núng; nặng nên chậm.' },
-  { id: 'kn_shirt', slot: 'shirt', set: 'knight', rar: 2, price: 2200, col: 0xb8c2d4, name: 'Giáp bạc', mods: { sta: 1, ctl: 0.25, jmp: -0.5 }, desc: 'Vững như thành; giáp nặng khó bật.' },
-  { id: 'kn_shoes', slot: 'shoes', set: 'knight', rar: 2, price: 2200, col: 0x9aa5b8, name: 'Giày sắt', mods: { pow: 1, sta: 0.25, spd: -0.5 }, desc: 'Trụ cực chắc; bước nặng nề.' },
-  { id: 'kn_back', slot: 'back', set: 'knight', rar: 2, price: 2200, col: 0x3f6fd9, name: 'Khiên tròn', mods: { sta: 1, rch: 0.25, spd: -0.5 }, desc: 'Che chắn phía sau; vác khiên nên chậm.' },
-  { id: 'kn_racket', slot: 'racket', set: 'knight', rar: 2, price: 2200, col: 0xc9d2e0, name: 'Vợt kiếm bạc', mods: { pow: 1, ctl: 0.25, sta: -0.5 }, desc: 'Chém cầu như chém gió; mau mỏi tay.' },
-  { id: 'tt_head', slot: 'head', set: 'tet', rar: 2, price: 2200, col: 0xc22a3a, name: 'Khăn đóng đỏ', mods: { ctl: 1, sta: 0.25, jmp: -0.5 }, desc: 'Trang trọng, điềm tĩnh; không tiện bật nhảy.' },
-  { id: 'tt_shirt', slot: 'shirt', set: 'tet', rar: 2, price: 2200, col: 0xc22a3a, name: 'Áo dài gấm', mods: { ctl: 1, rch: 0.25, pow: -0.5 }, desc: 'Thướt tha mà chuẩn xác; không dùng sức.' },
-  { id: 'tt_neck', slot: 'neck', set: 'tet', rar: 2, price: 2200, col: 0xc22a3a, name: 'Bao lì xì', mods: { sta: 1, ctl: 0.25, spd: -0.5 }, desc: 'Có lộc nên khỏe cả năm; giữ kỹ nên đi chậm.' },
-  { id: 'tt_back', slot: 'back', set: 'tet', rar: 2, price: 2200, col: 0xff9fb8, name: 'Cành đào', mods: { jmp: 1, ctl: 0.25, pow: -0.5 }, desc: 'Xuân về, lòng nhẹ bẫng; sợ rụng hoa nên đập nhẹ.' },
-  { id: 'id_face', slot: 'face', set: 'idol', rar: 2, price: 2200, col: 0xff3d9a, name: 'Kính ngôi sao', mods: { spd: 1, jmp: 0.25, ctl: -0.5 }, desc: 'Tỏa sáng trên sân; chói nên kém chuẩn.' },
-  { id: 'id_neck', slot: 'neck', set: 'idol', rar: 2, price: 2200, col: 0xff3d9a, name: 'Nơ sân khấu', mods: { jmp: 1, ctl: 0.25, pow: -0.5 }, desc: 'Nhảy như trên sân khấu; không quen đập mạnh.' },
-  { id: 'ic_head', slot: 'head', set: 'ice', rar: 3, price: 5000, col: 0x7fe3ff, name: 'Vương miện băng', mods: { ctl: 1, spd: 0.5, jmp: -0.5 }, desc: 'Lạnh lùng, chính xác, trượt nhanh trên băng; nặng nên bật kém.' },
-  { id: 'ic_shirt', slot: 'shirt', set: 'ice', rar: 3, price: 5000, col: 0xcfeeff, name: 'Áo băng tuyết', mods: { sta: 1, spd: 0.5, pow: -0.5 }, desc: 'Không bao giờ đổ mồ hôi, lướt nhẹ; giòn nên đập nhẹ.' },
-  { id: 'ic_neck', slot: 'neck', set: 'ice', rar: 3, price: 5000, col: 0xbfeaff, name: 'Mặt dây bông tuyết', mods: { rch: 1, ctl: 0.5, jmp: -0.5 }, desc: 'Đóng băng đường cầu từ xa; nặng nên bật kém.' },
-  { id: 'ic_back', slot: 'back', set: 'ice', rar: 3, price: 5000, col: 0x9fe0ff, name: 'Cánh pha lê băng', mods: { jmp: 1, sta: 0.5, pow: -0.5 }, desc: 'Lướt trên gió lạnh; mỏng nên thiếu lực.' },
-  { id: 'ic_racket', slot: 'racket', set: 'ice', rar: 3, price: 5000, col: 0x7fe3ff, name: 'Vợt băng', mods: { pow: 1, ctl: 0.5, sta: -0.5 }, desc: 'Sắc như băng nhọn, đập là dứt điểm; lạnh tay nên mau mỏi.' },
+  { id: 'r_light', slot: 'racket', rar: 0, price: 2100,  col: 0x4fb8e8, name: 'Vợt nhẹ',            mods: { ctl: 0.75 }, desc: 'Vung nhanh, đặt cầu chuẩn hơn.' },
+  { id: 'r_heavy', slot: 'racket', rar: 1, price: 7500,  col: 0xd9483b, name: 'Vợt nặng đầu',       mods: { pow: 1 }, desc: 'Đập mạnh hẳn.' },
+  { id: 'r_pro',   slot: 'racket', rar: 2, price: 24000, col: 0xf2c230, name: 'Vợt carbon',         mods: { pow: 0.75, ctl: 0.5 }, desc: 'Mạnh và chuẩn.' },
+  { id: 's_run',   slot: 'shoes',  rar: 0, price: 2100,  col: 0x53c27a, name: 'Giày chạy',          mods: { spd: 0.75 }, desc: 'Đế mỏng: chạy nhanh hơn.' },
+  { id: 's_spring',slot: 'shoes',  rar: 1, price: 7500,  col: 0x8a5cf0, name: 'Giày đệm lò xo',     mods: { jmp: 1 }, desc: 'Bật cao.' },
+  { id: 's_pro',   slot: 'shoes',  rar: 2, price: 24000, col: 0xf2c230, name: 'Giày thi đấu',       mods: { spd: 1, jmp: 0.25 }, desc: 'Nhanh và nảy.' },
+  { id: 't_cool',  slot: 'shirt',  rar: 0, price: 2100,  col: 0x7fd6e8, name: 'Áo lưới thoáng',     mods: { sta: 0.75 }, desc: 'Mát, đỡ mệt.' },
+  { id: 't_comp',  slot: 'shirt',  rar: 1, price: 7500,  col: 0x2b2f45, name: 'Áo bó cơ',           mods: { sta: 1 }, desc: 'Giữ sức rất tốt.' },
+  { id: 't_pro',   slot: 'shirt',  rar: 2, price: 24000, col: 0xf2c230, name: 'Áo thi đấu',         mods: { sta: 1, spd: 0.25 }, desc: 'Bền sức và nhẹ.' },
+  { id: 'p_light', slot: 'shorts', rar: 0, price: 2100,  col: 0xe86a9a, name: 'Quần ngắn nhẹ',      mods: { jmp: 0.75 }, desc: 'Dễ bật nhảy.' },
+  { id: 'p_flex',  slot: 'shorts', rar: 1, price: 7500,  col: 0x3f6fd9, name: 'Quần co giãn',       mods: { spd: 0.5, jmp: 0.5 }, desc: 'Di chuyển thoải mái.' },
+  { id: 'p_pro',   slot: 'shorts', rar: 2, price: 24000, col: 0xf2c230, name: 'Quần thi đấu',       mods: { jmp: 1, spd: 0.25 }, desc: 'Bật rất cao.' },
+  { id: 'w_band',  slot: 'wrist',  rar: 0, price: 2100,  col: 0xffffff, name: 'Băng thấm mồ hôi',   mods: { ctl: 0.75 }, desc: 'Tay khô, cầm chắc.' },
+  { id: 'w_weight',slot: 'wrist',  rar: 1, price: 7500,  col: 0x3a3a46, name: 'Băng tạ',            mods: { pow: 1 }, desc: 'Nặng tay: đập mạnh.' },
+  { id: 'w_pro',   slot: 'wrist',  rar: 2, price: 24000, col: 0xf2c230, name: 'Bao tay thi đấu',    mods: { ctl: 1, rch: 0.25 }, desc: 'Cổ tay vững và với xa hơn.' },
+  { id: 'h_band',  slot: 'head',   rar: 0, price: 2100,  col: 0xe8503a, name: 'Khăn buộc đầu',      mods: { sta: 0.75 }, desc: 'Mồ hôi không vào mắt, đỡ mệt.' },
+  { id: 'h_focus', slot: 'head',   rar: 1, price: 7500,  col: 0x2f8f6a, name: 'Mũ lưỡi trai',       mods: { ctl: 1 }, desc: 'Đánh chuẩn hơn.' },
+  { id: 'h_pro',   slot: 'head',   rar: 2, price: 24000, col: 0xf2c230, name: 'Vương miện vô địch', mods: { rch: 0.75, ctl: 0.5 }, desc: 'Đọc cầu sớm, với xa.' },
+  { id: 'e_sport', slot: 'face',   rar: 0, price: 2100,  col: 0x4fb8e8, name: 'Kính thể thao',      mods: { ctl: 0.75 }, desc: 'Nhìn cầu rõ, đánh chuẩn hơn.' },
+  { id: 'e_shade', slot: 'face',   rar: 1, price: 7500,  col: 0x23262f, name: 'Kính râm',           mods: { spd: 0.5, pow: 0.5 }, desc: 'Ngầu nên chạy hăng, đập hăng.' },
+  { id: 'e_pro',   slot: 'face',   rar: 2, price: 24000, col: 0xf2c230, name: 'Kính phi công',      mods: { rch: 1, ctl: 0.25 }, desc: 'Thấy cầu từ xa, với sớm.' },
+  { id: 'n_towel', slot: 'neck',   rar: 0, price: 2100,  col: 0xffffff, name: 'Khăn lau mồ hôi',    mods: { sta: 0.75 }, desc: 'Lau khô nhanh, đỡ mệt.' },
+  { id: 'n_chain', slot: 'neck',   rar: 1, price: 7500,  col: 0x4fd6e0, name: 'Dây chuyền may mắn', mods: { ctl: 0.5, rch: 0.5 }, desc: 'Bình tĩnh và với xa hơn.' },
+  { id: 'n_medal', slot: 'neck',   rar: 2, price: 24000, col: 0xf2c230, name: 'Huy chương vàng',    mods: { pow: 1, rch: 0.25 }, desc: 'Khí thế nhà vô địch.' },
+  { id: 'n_bell',  slot: 'neck',   rar: 0, price: 2100,  col: 0xe8503a, name: 'Vòng cổ chuông',     mods: { spd: 0.75 }, desc: 'Chuông reo rộn ràng, chạy hăng.' },
+  { id: 'n_bow',   slot: 'neck',   rar: 1, price: 7500,  col: 0x8a5cf0, name: 'Nơ cổ',              mods: { ctl: 0.5, jmp: 0.5 }, desc: 'Lịch lãm: khéo và nhẹ chân.' },
+  { id: 'n_pearl', slot: 'neck',   rar: 2, price: 24000, col: 0xfff6ee, name: 'Vòng ngọc trai',     mods: { sta: 0.75, ctl: 0.5 }, desc: 'Thư thái, bền sức và khéo.' },
+  { id: 'b_pack',  slot: 'back',   rar: 0, price: 2100,  col: 0x2fa8a0, name: 'Balo nước',          mods: { sta: 0.75 }, desc: 'Luôn có nước uống.' },
+  { id: 'b_bag',   slot: 'back',   rar: 1, price: 7500,  col: 0xd9483b, name: 'Túi vợt dự phòng',   mods: { pow: 1 }, desc: 'Vợt căng dây mới, đập mạnh.' },
+  { id: 'b_wings', slot: 'back',   rar: 2, price: 24000, col: 0xfff3c4, name: 'Đôi cánh nhỏ',       mods: { jmp: 1, spd: 0.25 }, desc: 'Bật cao như bay.' },
+  { id: 'bc_head', slot: 'head', set: 'beach', rar: 0, price: 2100, col: 0xf2d28a, name: 'Mũ rơm', mods: { sta: 0.75 }, desc: 'Che nắng, đỡ mệt.' },
+  { id: 'bc_shirt', slot: 'shirt', set: 'beach', rar: 0, price: 2100, col: 0x2ec4b6, name: 'Áo hoa đi biển', mods: { spd: 0.75 }, desc: 'Mát và nhẹ, chạy nhanh.' },
+  { id: 'bc_pants', slot: 'shorts', set: 'beach', rar: 0, price: 2100, col: 0xff8a3d, name: 'Quần bơi', mods: { jmp: 0.75 }, desc: 'Thoải mái bật nhảy.' },
+  { id: 'bc_shoes', slot: 'shoes', set: 'beach', rar: 0, price: 2100, col: 0xffd23f, name: 'Dép quai hậu', mods: { ctl: 0.75 }, desc: 'Bám sân, đứng vững.' },
+  { id: 'bc_back', slot: 'back', set: 'beach', rar: 0, price: 2100, col: 0xff5e7a, name: 'Phao bơi', mods: { sta: 0.75 }, desc: 'Vui là khỏe.' },
+  { id: 'nj_head', slot: 'head', set: 'ninja', rar: 1, price: 7500, col: 0x2b2f45, name: 'Khăn trùm ninja', mods: { spd: 1 }, desc: 'Nhẹ đầu, lướt nhanh.' },
+  { id: 'nj_shirt', slot: 'shirt', set: 'ninja', rar: 1, price: 7500, col: 0x2b2f45, name: 'Áo ninja', mods: { ctl: 0.5, spd: 0.5 }, desc: 'Gọn gàng, nhanh và khéo.' },
+  { id: 'nj_pants', slot: 'shorts', set: 'ninja', rar: 1, price: 7500, col: 0x23263a, name: 'Quần ninja', mods: { spd: 0.5, jmp: 0.5 }, desc: 'Bó gọn, nhanh và bật tốt.' },
+  { id: 'nj_shoes', slot: 'shoes', set: 'ninja', rar: 1, price: 7500, col: 0x2b2f45, name: 'Giày ninja', mods: { spd: 1 }, desc: 'Êm như mèo, chạy rất nhanh.' },
+  { id: 'nj_back', slot: 'back', set: 'ninja', rar: 1, price: 7500, col: 0x8a2f2f, name: 'Kiếm gỗ', mods: { pow: 1 }, desc: 'Khí thế kiếm sĩ, đập mạnh.' },
+  { id: 'pr_head', slot: 'head', set: 'pirate', rar: 1, price: 7500, col: 0x2a2430, name: 'Mũ thuyền trưởng', mods: { pow: 1 }, desc: 'Oai phong, đập mạnh.' },
+  { id: 'pr_shirt', slot: 'shirt', set: 'pirate', rar: 1, price: 7500, col: 0xfff6e8, name: 'Áo sọc thủy thủ', mods: { sta: 1 }, desc: 'Dẻo dai như dân đi biển.' },
+  { id: 'pr_pants', slot: 'shorts', set: 'pirate', rar: 1, price: 7500, col: 0x7a5230, name: 'Quần ống rộng', mods: { pow: 0.5, sta: 0.5 }, desc: 'Trụ vững, bền sức.' },
+  { id: 'pr_shoes', slot: 'shoes', set: 'pirate', rar: 1, price: 7500, col: 0x5a3d22, name: 'Bốt da', mods: { pow: 1 }, desc: 'Trụ chắc, đập mạnh.' },
+  { id: 'pr_back', slot: 'back', set: 'pirate', rar: 1, price: 7500, col: 0x8a5a2b, name: 'Rương kho báu', mods: { rch: 1 }, desc: 'Tham nên với rất xa.' },
+  { id: 'as_head', slot: 'head', set: 'astro', rar: 2, price: 24000, col: 0xf4f6fa, name: 'Mũ phi hành gia', mods: { jmp: 1, rch: 0.25 }, desc: 'Bật như không trọng lực.' },
+  { id: 'as_shirt', slot: 'shirt', set: 'astro', rar: 2, price: 24000, col: 0xf4f6fa, name: 'Áo du hành', mods: { sta: 1, jmp: 0.25 }, desc: 'Có bình dưỡng khí, rất bền sức.' },
+  { id: 'as_pants', slot: 'shorts', set: 'astro', rar: 2, price: 24000, col: 0xf4f6fa, name: 'Quần du hành', mods: { jmp: 1, sta: 0.25 }, desc: 'Bật cao.' },
+  { id: 'as_shoes', slot: 'shoes', set: 'astro', rar: 2, price: 24000, col: 0xdfe5ee, name: 'Giày mặt trăng', mods: { jmp: 1, ctl: 0.25 }, desc: 'Đế nảy như trên mặt trăng.' },
+  { id: 'as_back', slot: 'back', set: 'astro', rar: 2, price: 24000, col: 0x4f8fe8, name: 'Ba lô phản lực', mods: { spd: 1, jmp: 0.25 }, desc: 'Phóng vèo vèo.' },
+  { id: 'ry_head', slot: 'head', set: 'royal', rar: 2, price: 24000, col: 0xf2c230, name: 'Vương miện hoàng gia', mods: { ctl: 1, rch: 0.25 }, desc: 'Điềm tĩnh, chính xác.' },
+  { id: 'ry_shirt', slot: 'shirt', set: 'royal', rar: 2, price: 24000, col: 0x6a3fd0, name: 'Áo hoàng tộc', mods: { ctl: 1, sta: 0.25 }, desc: 'Thanh lịch, đánh rất khéo.' },
+  { id: 'ry_pants', slot: 'shorts', set: 'royal', rar: 2, price: 24000, col: 0xfff6ee, name: 'Quần hoàng tộc', mods: { sta: 1, jmp: 0.25 }, desc: 'Ung dung cả trận không mỏi.' },
+  { id: 'ry_shoes', slot: 'shoes', set: 'royal', rar: 2, price: 24000, col: 0xf2c230, name: 'Giày nạm vàng', mods: { spd: 1, ctl: 0.25 }, desc: 'Bước đi nhẹ mà nhanh.' },
+  { id: 'ry_back', slot: 'back', set: 'royal', rar: 2, price: 24000, col: 0xc22a3a, name: 'Áo choàng đỏ', mods: { rch: 1, sta: 0.25 }, desc: 'Tung áo choàng, với thật xa.' },
+  { id: 'hr_head', slot: 'head', set: 'hero', rar: 2, price: 24000, col: 0xe0303a, name: 'Mũ siêu nhân', mods: { pow: 1, jmp: 0.25 }, desc: 'Sức mạnh chính nghĩa.' },
+  { id: 'hr_shirt', slot: 'shirt', set: 'hero', rar: 2, price: 24000, col: 0xe0303a, name: 'Áo siêu nhân', mods: { pow: 1, sta: 0.25 }, desc: 'Đập như sấm.' },
+  { id: 'hr_pants', slot: 'shorts', set: 'hero', rar: 2, price: 24000, col: 0x2f5fd9, name: 'Quần siêu nhân', mods: { jmp: 1, pow: 0.25 }, desc: 'Bật lên như bay.' },
+  { id: 'hr_shoes', slot: 'shoes', set: 'hero', rar: 2, price: 24000, col: 0xffd23f, name: 'Bốt siêu nhân', mods: { jmp: 1, spd: 0.25 }, desc: 'Nảy cao, nhanh hơn một chút.' },
+  { id: 'hr_back', slot: 'back', set: 'hero', rar: 2, price: 24000, col: 0x2f5fd9, name: 'Áo choàng xanh', mods: { pow: 1, spd: 0.25 }, desc: 'Bay vào đập cầu.' },
+  { id: 'wn_head', slot: 'head', set: 'winter', rar: 0, price: 2100, col: 0xd9483b, name: 'Mũ len', mods: { ctl: 0.75 }, desc: 'Ấm đầu, tỉnh táo.' },
+  { id: 'wn_shirt', slot: 'shirt', set: 'winter', rar: 0, price: 2100, col: 0x2f8f6a, name: 'Áo len', mods: { sta: 0.75 }, desc: 'Ấm người, bền sức.' },
+  { id: 'wn_pants', slot: 'shorts', set: 'winter', rar: 0, price: 2100, col: 0x4a5578, name: 'Quần nỉ', mods: { ctl: 0.75 }, desc: 'Ôm chân, bước chuẩn.' },
+  { id: 'wn_shoes', slot: 'shoes', set: 'winter', rar: 0, price: 2100, col: 0xffffff, name: 'Giày tuyết', mods: { jmp: 0.75 }, desc: 'Đế dày nảy tốt.' },
+  { id: 'wn_back', slot: 'back', set: 'winter', rar: 0, price: 2100, col: 0x4fb8e8, name: 'Ván trượt tuyết', mods: { spd: 0.75 }, desc: 'Máu tốc độ.' },
+  { id: 'cb_head', slot: 'head', set: 'cowboy', rar: 1, price: 7500, col: 0x9a6a3a, name: 'Mũ cao bồi', mods: { rch: 1 }, desc: 'Mắt tinh, với xa.' },
+  { id: 'cb_shirt', slot: 'shirt', set: 'cowboy', rar: 1, price: 7500, col: 0xc94f3a, name: 'Áo ghi-lê', mods: { sta: 0.5, pow: 0.5 }, desc: 'Dẻo dai và khỏe.' },
+  { id: 'cb_pants', slot: 'shorts', set: 'cowboy', rar: 1, price: 7500, col: 0x3f6fd9, name: 'Quần bò', mods: { sta: 1 }, desc: 'Bền bỉ.' },
+  { id: 'cb_shoes', slot: 'shoes', set: 'cowboy', rar: 1, price: 7500, col: 0x7a5230, name: 'Bốt cao bồi', mods: { pow: 1 }, desc: 'Trụ chắc, đập mạnh.' },
+  { id: 'cb_back', slot: 'back', set: 'cowboy', rar: 1, price: 7500, col: 0xd9b36a, name: 'Cuộn dây thừng', mods: { rch: 1 }, desc: 'Quăng dây quen tay nên với xa.' },
+  { id: 'ch_head', slot: 'head', set: 'chef', rar: 1, price: 7500, col: 0xffffff, name: 'Mũ đầu bếp', mods: { ctl: 1 }, desc: 'Tỉ mỉ từng li.' },
+  { id: 'ch_shirt', slot: 'shirt', set: 'chef', rar: 1, price: 7500, col: 0xffffff, name: 'Áo bếp', mods: { ctl: 0.5, sta: 0.5 }, desc: 'Khéo tay và quen đứng lâu.' },
+  { id: 'ch_pants', slot: 'shorts', set: 'chef', rar: 1, price: 7500, col: 0x3a3a46, name: 'Quần ca rô', mods: { sta: 1 }, desc: 'Đứng bếp cả ngày không mỏi.' },
+  { id: 'ch_shoes', slot: 'shoes', set: 'chef', rar: 1, price: 7500, col: 0x2b2f45, name: 'Giày bếp', mods: { ctl: 1 }, desc: 'Chống trượt, đứng vững.' },
+  { id: 'ch_back', slot: 'back', set: 'chef', rar: 1, price: 7500, col: 0x3a3a46, name: 'Chảo rán', mods: { pow: 1 }, desc: 'Vung chảo quen tay nên đập mạnh.' },
+  { id: 'wz_head', slot: 'head', set: 'wizard', rar: 2, price: 24000, col: 0x4b2a9a, name: 'Mũ phù thủy', mods: { rch: 1, ctl: 0.25 }, desc: 'Đoán trước đường cầu.' },
+  { id: 'wz_shirt', slot: 'shirt', set: 'wizard', rar: 2, price: 24000, col: 0x4b2a9a, name: 'Áo sao đêm', mods: { ctl: 1, rch: 0.25 }, desc: 'Điều cầu như có phép.' },
+  { id: 'wz_pants', slot: 'shorts', set: 'wizard', rar: 2, price: 24000, col: 0x2f2466, name: 'Quần pháp sư', mods: { sta: 1, ctl: 0.25 }, desc: 'Thong thả, bền sức.' },
+  { id: 'wz_shoes', slot: 'shoes', set: 'wizard', rar: 2, price: 24000, col: 0x7a4fd6, name: 'Giày mũi cong', mods: { rch: 1, jmp: 0.25 }, desc: 'Bước dài kỳ lạ.' },
+  { id: 'wz_back', slot: 'back', set: 'wizard', rar: 2, price: 24000, col: 0x6a3fd0, name: 'Áo choàng tím', mods: { ctl: 1, sta: 0.25 }, desc: 'Bình tĩnh tuyệt đối.' },
+  { id: 'dv_head', slot: 'head', set: 'diver', rar: 0, price: 2100, col: 0x23b5c9, name: 'Kính lặn ống thở', mods: { sta: 0.75 }, desc: 'Thở đều, bền sức.' },
+  { id: 'dv_shirt', slot: 'shirt', set: 'diver', rar: 0, price: 2100, col: 0x1f4f6a, name: 'Áo lặn', mods: { spd: 0.75 }, desc: 'Trơn như cá, lướt nhanh.' },
+  { id: 'dv_pants', slot: 'shorts', set: 'diver', rar: 0, price: 2100, col: 0x1f4f6a, name: 'Quần lặn', mods: { sta: 0.75 }, desc: 'Giữ ấm cơ, đỡ mỏi.' },
+  { id: 'dv_shoes', slot: 'shoes', set: 'diver', rar: 0, price: 2100, col: 0xffd23f, name: 'Giày lội nước', mods: { spd: 0.75 }, desc: 'Lướt như cá trên sàn ướt.' },
+  { id: 'dv_back', slot: 'back', set: 'diver', rar: 0, price: 2100, col: 0xffc531, name: 'Bình dưỡng khí', mods: { sta: 0.75 }, desc: 'Không bao giờ hụt hơi.' },
+  { id: 'rk_head', slot: 'head', set: 'rock', rar: 1, price: 7500, col: 0xff3d9a, name: 'Tóc mào gà', mods: { pow: 1 }, desc: 'Máu lửa, đập mạnh.' },
+  { id: 'rk_shirt', slot: 'shirt', set: 'rock', rar: 1, price: 7500, col: 0x23232b, name: 'Áo da đinh tán', mods: { pow: 0.5, spd: 0.5 }, desc: 'Ngầu và khỏe.' },
+  { id: 'rk_pants', slot: 'shorts', set: 'rock', rar: 1, price: 7500, col: 0x2b2f45, name: 'Quần bó rách gối', mods: { spd: 1 }, desc: 'Chạy như trên sân khấu.' },
+  { id: 'rk_shoes', slot: 'shoes', set: 'rock', rar: 1, price: 7500, col: 0x23232b, name: 'Bốt đế dày', mods: { pow: 1 }, desc: 'Dậm chân là rung sân.' },
+  { id: 'rk_back', slot: 'back', set: 'rock', rar: 1, price: 7500, col: 0xd9483b, name: 'Đàn ghi-ta điện', mods: { pow: 1 }, desc: 'Vung vợt như vung đàn.' },
+  { id: 'dt_head', slot: 'head', set: 'detective', rar: 1, price: 7500, col: 0xc9a66b, name: 'Mũ thám tử', mods: { ctl: 1 }, desc: 'Quan sát tinh tường, đặt cầu chuẩn.' },
+  { id: 'dt_shirt', slot: 'shirt', set: 'detective', rar: 1, price: 7500, col: 0xc9a66b, name: 'Áo măng tô', mods: { rch: 0.5, ctl: 0.5 }, desc: 'Điềm đạm, với xa.' },
+  { id: 'dt_pants', slot: 'shorts', set: 'detective', rar: 1, price: 7500, col: 0x5a4a3a, name: 'Quần tây', mods: { ctl: 1 }, desc: 'Bước chuẩn từng li.' },
+  { id: 'dt_shoes', slot: 'shoes', set: 'detective', rar: 1, price: 7500, col: 0x3a2a1a, name: 'Giày da êm', mods: { spd: 1 }, desc: 'Đi không tiếng động, nhanh.' },
+  { id: 'dt_back', slot: 'back', set: 'detective', rar: 1, price: 7500, col: 0xf2c230, name: 'Kính lúp', mods: { rch: 1 }, desc: 'Soi ra đường cầu từ xa.' },
+  { id: 'rb_head', slot: 'head', set: 'robot', rar: 2, price: 24000, col: 0x9aa5b8, name: 'Mũ rô-bốt', mods: { ctl: 1, sta: 0.25 }, desc: 'Tính toán chính xác.' },
+  { id: 'rb_shirt', slot: 'shirt', set: 'robot', rar: 2, price: 24000, col: 0x8a93a6, name: 'Giáp rô-bốt', mods: { sta: 1, pow: 0.25 }, desc: 'Pin trâu, không biết mệt.' },
+  { id: 'rb_pants', slot: 'shorts', set: 'robot', rar: 2, price: 24000, col: 0x6a7386, name: 'Chân máy', mods: { pow: 1, sta: 0.25 }, desc: 'Trụ vững như cột thép.' },
+  { id: 'rb_shoes', slot: 'shoes', set: 'robot', rar: 2, price: 24000, col: 0x5a6478, name: 'Giày lò xo máy', mods: { jmp: 1, pow: 0.25 }, desc: 'Bật bằng pít-tông.' },
+  { id: 'rb_back', slot: 'back', set: 'robot', rar: 2, price: 24000, col: 0x4a5568, name: 'Khối pin', mods: { sta: 1, spd: 0.25 }, desc: 'Sạc đầy năng lượng.' },
+  { id: 'an_head', slot: 'head', set: 'angel', rar: 3, price: 18000, col: 0xffe18a, name: 'Vòng hào quang', mods: { ctl: 1, rch: 0.5 }, desc: 'Tâm tĩnh như nước, thấy trước mọi đường cầu.' },
+  { id: 'an_shirt', slot: 'shirt', set: 'angel', rar: 3, price: 18000, col: 0xfffaf0, name: 'Áo thiên sứ', mods: { sta: 1, ctl: 0.5 }, desc: 'Nhẹ như mây, không biết mệt.' },
+  { id: 'an_pants', slot: 'shorts', set: 'angel', rar: 3, price: 18000, col: 0xfffaf0, name: 'Quần mây', mods: { jmp: 1, sta: 0.5 }, desc: 'Bật lên như bay.' },
+  { id: 'an_shoes', slot: 'shoes', set: 'angel', rar: 3, price: 18000, col: 0xffe18a, name: 'Giày ánh sáng', mods: { spd: 1, jmp: 0.5 }, desc: 'Lướt như tia sáng.' },
+  { id: 'an_back', slot: 'back', set: 'angel', rar: 3, price: 18000, col: 0xffffff, name: 'Đôi cánh thiên thần', mods: { jmp: 1, rch: 0.5 }, desc: 'Bay lên đón cầu.' },
+  { id: 'sm_head', slot: 'head', set: 'samurai', rar: 3, price: 18000, col: 0x8a1f2a, name: 'Mũ trụ samurai', mods: { pow: 1, ctl: 0.5 }, desc: 'Một nhát quyết định.' },
+  { id: 'sm_shirt', slot: 'shirt', set: 'samurai', rar: 3, price: 18000, col: 0xa3242f, name: 'Giáp samurai', mods: { pow: 1, sta: 0.5 }, desc: 'Vững như thành.' },
+  { id: 'sm_pants', slot: 'shorts', set: 'samurai', rar: 3, price: 18000, col: 0x2a2440, name: 'Quần hakama', mods: { ctl: 1, pow: 0.5 }, desc: 'Bước chân kiếm sĩ, chuẩn và chắc.' },
+  { id: 'sm_shoes', slot: 'shoes', set: 'samurai', rar: 3, price: 18000, col: 0xd9b36a, name: 'Dép rơm', mods: { spd: 1, ctl: 0.5 }, desc: 'Áp sát cực nhanh.' },
+  { id: 'sm_back', slot: 'back', set: 'samurai', rar: 3, price: 18000, col: 0xc22a3a, name: 'Cờ hiệu', mods: { pow: 1, rch: 0.5 }, desc: 'Khí thế ra trận.' },
+  { id: 'be_head', slot: 'head', set: 'bee', rar: 0, price: 2100, col: 0x23232b, name: 'Râu ong', mods: { rch: 0.75 }, desc: 'Đánh hơi đường cầu từ xa.' },
+  { id: 'be_shirt', slot: 'shirt', set: 'bee', rar: 0, price: 2100, col: 0xffd23f, name: 'Áo sọc ong', mods: { sta: 0.75 }, desc: 'Chăm chỉ không biết mệt.' },
+  { id: 'be_pants', slot: 'shorts', set: 'bee', rar: 0, price: 2100, col: 0x23232b, name: 'Quần ong', mods: { jmp: 0.75 }, desc: 'Bật như cất cánh.' },
+  { id: 'be_shoes', slot: 'shoes', set: 'bee', rar: 0, price: 2100, col: 0xffd23f, name: 'Giày mật', mods: { jmp: 0.75 }, desc: 'Dính mật nên bật nảy tưng tưng.' },
+  { id: 'be_back', slot: 'back', set: 'bee', rar: 0, price: 2100, col: 0xbfeaff, name: 'Cánh ong', mods: { jmp: 0.75 }, desc: 'Vỗ cánh bật cao.' },
+  { id: 'po_head', slot: 'head', set: 'police', rar: 1, price: 7500, col: 0x1f3f8a, name: 'Mũ cảnh sát', mods: { ctl: 1 }, desc: 'Nghiêm túc, chuẩn xác.' },
+  { id: 'po_shirt', slot: 'shirt', set: 'police', rar: 1, price: 7500, col: 0x2f5fd9, name: 'Áo cảnh phục', mods: { sta: 0.5, ctl: 0.5 }, desc: 'Kỷ luật và bền bỉ.' },
+  { id: 'po_pants', slot: 'shorts', set: 'police', rar: 1, price: 7500, col: 0x1f2f5a, name: 'Quần cảnh phục', mods: { sta: 1 }, desc: 'Tuần tra cả ngày không mỏi.' },
+  { id: 'po_shoes', slot: 'shoes', set: 'police', rar: 1, price: 7500, col: 0x23232b, name: 'Giày tuần tra', mods: { spd: 1 }, desc: 'Đuổi kịp mọi đường cầu.' },
+  { id: 'po_back', slot: 'back', set: 'police', rar: 1, price: 7500, col: 0x23232b, name: 'Dùi cui', mods: { pow: 1 }, desc: 'Ra đòn dứt khoát.' },
+  { id: 'pk_head', slot: 'head', set: 'pumpkin', rar: 1, price: 7500, col: 0xff8a1f, name: 'Mũ bí ngô', mods: { rch: 1 }, desc: 'Dọa đối thủ, với xa.' },
+  { id: 'pk_shirt', slot: 'shirt', set: 'pumpkin', rar: 1, price: 7500, col: 0x23232b, name: 'Áo bộ xương', mods: { spd: 0.5, jmp: 0.5 }, desc: 'Nhẹ tênh, nhanh và bật tốt.' },
+  { id: 'pk_pants', slot: 'shorts', set: 'pumpkin', rar: 1, price: 7500, col: 0x23232b, name: 'Quần bộ xương', mods: { spd: 1 }, desc: 'Chạy lạch cạch rất nhanh.' },
+  { id: 'pk_shoes', slot: 'shoes', set: 'pumpkin', rar: 1, price: 7500, col: 0xff8a1f, name: 'Giày bí ngô', mods: { jmp: 1 }, desc: 'Nảy như quả bí lăn.' },
+  { id: 'pk_back', slot: 'back', set: 'pumpkin', rar: 1, price: 7500, col: 0x9a6a3a, name: 'Chổi phù thủy', mods: { rch: 1 }, desc: 'Quét được cầu ở xa.' },
+  { id: 'dn_head', slot: 'head', set: 'dino', rar: 2, price: 24000, col: 0x4caf50, name: 'Mũ khủng long', mods: { pow: 1, rch: 0.25 }, desc: 'Gầm lên rồi đập.' },
+  { id: 'dn_shirt', slot: 'shirt', set: 'dino', rar: 2, price: 24000, col: 0x4caf50, name: 'Áo khủng long', mods: { sta: 1, pow: 0.25 }, desc: 'Da dày, lì đòn.' },
+  { id: 'dn_pants', slot: 'shorts', set: 'dino', rar: 2, price: 24000, col: 0x3d8f41, name: 'Quần khủng long', mods: { pow: 1, sta: 0.25 }, desc: 'Chân trụ khổng lồ.' },
+  { id: 'dn_shoes', slot: 'shoes', set: 'dino', rar: 2, price: 24000, col: 0x3d8f41, name: 'Chân khủng long', mods: { pow: 1, jmp: 0.25 }, desc: 'Dậm một cái rung sân.' },
+  { id: 'dn_back', slot: 'back', set: 'dino', rar: 2, price: 24000, col: 0x4caf50, name: 'Đuôi khủng long', mods: { rch: 1, pow: 0.25 }, desc: 'Giữ thăng bằng khi với xa.' },
+  { id: 'fa_head', slot: 'head', set: 'fairy', rar: 2, price: 24000, col: 0xff9fd6, name: 'Vòng hoa', mods: { ctl: 1, sta: 0.25 }, desc: 'Dịu dàng, khéo léo.' },
+  { id: 'fa_shirt', slot: 'shirt', set: 'fairy', rar: 2, price: 24000, col: 0xff9fd6, name: 'Áo tiên hoa', mods: { jmp: 1, ctl: 0.25 }, desc: 'Nhẹ như cánh hoa.' },
+  { id: 'fa_pants', slot: 'shorts', set: 'fairy', rar: 2, price: 24000, col: 0xc59bff, name: 'Váy cánh hoa', mods: { jmp: 1, spd: 0.25 }, desc: 'Xoay và bật nhẹ nhàng.' },
+  { id: 'fa_shoes', slot: 'shoes', set: 'fairy', rar: 2, price: 24000, col: 0xfff0a8, name: 'Giày phấn hoa', mods: { spd: 1, jmp: 0.25 }, desc: 'Lướt trên đầu ngón chân.' },
+  { id: 'fa_back', slot: 'back', set: 'fairy', rar: 2, price: 24000, col: 0x7fe3ff, name: 'Cánh bướm', mods: { jmp: 1, rch: 0.25 }, desc: 'Bay lên đón cầu.' },
+  { id: 'dm_head', slot: 'head', set: 'demon', rar: 3, price: 18000, col: 0x8a1020, name: 'Sừng ác quỷ', mods: { pow: 1, spd: 0.5 }, desc: 'Hung hãn tột độ, đập như trời giáng.' },
+  { id: 'dm_shirt', slot: 'shirt', set: 'demon', rar: 3, price: 18000, col: 0x5a0c18, name: 'Áo lửa địa ngục', mods: { pow: 1, sta: 0.5 }, desc: 'Sức nóng không tắt.' },
+  { id: 'dm_pants', slot: 'shorts', set: 'demon', rar: 3, price: 18000, col: 0x2a0a10, name: 'Quần bóng đêm', mods: { sta: 1, pow: 0.5 }, desc: 'Lì lợm, không biết mệt.' },
+  { id: 'dm_shoes', slot: 'shoes', set: 'demon', rar: 3, price: 18000, col: 0x8a1020, name: 'Móng quỷ', mods: { jmp: 1, spd: 0.5 }, desc: 'Bám sân rồi bật vọt lên.' },
+  { id: 'dm_back', slot: 'back', set: 'demon', rar: 3, price: 18000, col: 0x5a1030, name: 'Cánh dơi', mods: { jmp: 1, pow: 0.5 }, desc: 'Vọt lên rồi bổ xuống.' },
+  { id: 'bc_racket', slot: 'racket', set: 'beach', rar: 0, price: 2100, col: 0xff8a3d, name: 'Vợt bãi biển', mods: { ctl: 0.75 }, desc: 'Nhẹ như đánh chơi trên cát.' },
+  { id: 'wn_racket', slot: 'racket', set: 'winter', rar: 0, price: 2100, col: 0xd9483b, name: 'Vợt kẹo gậy', mods: { ctl: 0.75 }, desc: 'Ngọt tay, đặt cầu chuẩn.' },
+  { id: 'dv_racket', slot: 'racket', set: 'diver', rar: 0, price: 2100, col: 0x23b5c9, name: 'Vợt san hô', mods: { rch: 0.75 }, desc: 'Dài tay như bơi sải.' },
+  { id: 'be_racket', slot: 'racket', set: 'bee', rar: 0, price: 2100, col: 0xffd23f, name: 'Vợt tổ ong', mods: { ctl: 0.75 }, desc: 'Chích đúng chỗ hiểm.' },
+  { id: 'nj_racket', slot: 'racket', set: 'ninja', rar: 1, price: 7500, col: 0x2b2f45, name: 'Vợt bóng đêm', mods: { ctl: 1 }, desc: 'Ra đòn không tiếng động, cực chuẩn.' },
+  { id: 'pr_racket', slot: 'racket', set: 'pirate', rar: 1, price: 7500, col: 0x7a5230, name: 'Vợt thuyền trưởng', mods: { pow: 1 }, desc: 'Nặng như mái chèo, đập mạnh.' },
+  { id: 'cb_racket', slot: 'racket', set: 'cowboy', rar: 1, price: 7500, col: 0x9a6a3a, name: 'Vợt cao bồi', mods: { rch: 1 }, desc: 'Quăng như thòng lọng, với xa.' },
+  { id: 'ch_racket', slot: 'racket', set: 'chef', rar: 1, price: 7500, col: 0x3a3a46, name: 'Vợt chảo gang', mods: { pow: 1 }, desc: 'Vung như lật chảo, rất lực.' },
+  { id: 'rk_racket', slot: 'racket', set: 'rock', rar: 1, price: 7500, col: 0x23232b, name: 'Vợt đinh tán', mods: { pow: 1 }, desc: 'Quẩy tới bến.' },
+  { id: 'dt_racket', slot: 'racket', set: 'detective', rar: 1, price: 7500, col: 0xc9a66b, name: 'Vợt suy luận', mods: { ctl: 1 }, desc: 'Tính trước từng đường cầu.' },
+  { id: 'po_racket', slot: 'racket', set: 'police', rar: 1, price: 7500, col: 0x2f5fd9, name: 'Vợt công lý', mods: { ctl: 1 }, desc: 'Chuẩn mực từng cú đánh.' },
+  { id: 'pk_racket', slot: 'racket', set: 'pumpkin', rar: 1, price: 7500, col: 0xff8a1f, name: 'Vợt bí ngô', mods: { rch: 1 }, desc: 'Dài và ma quái.' },
+  { id: 'as_racket', slot: 'racket', set: 'astro', rar: 2, price: 24000, col: 0xf4f6fa, name: 'Vợt phản lực', mods: { pow: 1, jmp: 0.25 }, desc: 'Có động cơ đẩy sau mỗi cú đập.' },
+  { id: 'ry_racket', slot: 'racket', set: 'royal', rar: 2, price: 24000, col: 0xf2c230, name: 'Quyền trượng hoàng gia', mods: { ctl: 1, rch: 0.25 }, desc: 'Uy nghi, chính xác.' },
+  { id: 'hr_racket', slot: 'racket', set: 'hero', rar: 2, price: 24000, col: 0xe0303a, name: 'Vợt sấm sét', mods: { pow: 1, spd: 0.25 }, desc: 'Giáng xuống như sét.' },
+  { id: 'wz_racket', slot: 'racket', set: 'wizard', rar: 2, price: 24000, col: 0x6a3fd0, name: 'Gậy phép', mods: { ctl: 1, rch: 0.25 }, desc: 'Điều cầu bằng phép thuật.' },
+  { id: 'rb_racket', slot: 'racket', set: 'robot', rar: 2, price: 24000, col: 0x8a93a6, name: 'Vợt cơ khí', mods: { pow: 1, sta: 0.25 }, desc: 'Pít-tông trợ lực mỗi cú đánh.' },
+  { id: 'dn_racket', slot: 'racket', set: 'dino', rar: 2, price: 24000, col: 0x4caf50, name: 'Vợt răng nanh', mods: { pow: 1, rch: 0.25 }, desc: 'Ngoạm lấy cầu mà quật.' },
+  { id: 'fa_racket', slot: 'racket', set: 'fairy', rar: 2, price: 24000, col: 0xff9fd6, name: 'Vợt cánh hoa', mods: { ctl: 1, jmp: 0.25 }, desc: 'Nhẹ như cánh hoa, rất khéo.' },
+  { id: 'an_racket', slot: 'racket', set: 'angel', rar: 3, price: 18000, col: 0xfffaf0, name: 'Vợt thiên sứ', mods: { ctl: 1, rch: 0.5 }, desc: 'Mỗi cú đánh đều được dẫn lối.' },
+  { id: 'sm_racket', slot: 'racket', set: 'samurai', rar: 3, price: 18000, col: 0xa3242f, name: 'Vợt katana', mods: { pow: 1, ctl: 0.5 }, desc: 'Một nhát dứt điểm, sắc và chuẩn.' },
+  { id: 'dm_racket', slot: 'racket', set: 'demon', rar: 3, price: 18000, col: 0x8a1020, name: 'Vợt địa ngục', mods: { pow: 1, rch: 0.5 }, desc: 'Rực lửa mỗi cú đập.' },
+  { id: 'fb_shirt', slot: 'shirt', set: 'football', rar: 0, price: 2100, col: 0x2f8f6a, name: 'Áo đấu sọc', mods: { sta: 0.75 }, desc: 'Chạy cả trận không mỏi.' },
+  { id: 'fb_pants', slot: 'shorts', set: 'football', rar: 0, price: 2100, col: 0xffffff, name: 'Quần đá bóng', mods: { jmp: 0.75 }, desc: 'Bật đánh đầu rất cao.' },
+  { id: 'fb_shoes', slot: 'shoes', set: 'football', rar: 0, price: 2100, col: 0x23232b, name: 'Giày đinh', mods: { spd: 0.75 }, desc: 'Bám sân, bứt tốc.' },
+  { id: 'st_face', slot: 'face', set: 'student', rar: 0, price: 2100, col: 0x23232b, name: 'Kính cận', mods: { ctl: 0.75 }, desc: 'Nhìn rõ từng sợi lông cầu.' },
+  { id: 'st_shirt', slot: 'shirt', set: 'student', rar: 0, price: 2100, col: 0xffffff, name: 'Áo đồng phục', mods: { sta: 0.75 }, desc: 'Gọn gàng, bền bỉ.' },
+  { id: 'st_neck', slot: 'neck', set: 'student', rar: 0, price: 2100, col: 0xe0303a, name: 'Khăn quàng đỏ', mods: { spd: 0.75 }, desc: 'Tan học là chạy ùa ra sân.' },
+  { id: 'st_back', slot: 'back', set: 'student', rar: 0, price: 2100, col: 0x3f6fd9, name: 'Cặp sách', mods: { sta: 0.75 }, desc: 'Đeo quen nên lưng khỏe.' },
+  { id: 'th_face', slot: 'face', set: 'thief', rar: 1, price: 7500, col: 0x23232b, name: 'Mặt nạ đạo chích', mods: { jmp: 1 }, desc: 'Nhảy qua tường như chơi.' },
+  { id: 'th_shirt', slot: 'shirt', set: 'thief', rar: 1, price: 7500, col: 0xf4f6fa, name: 'Áo sọc kẻ trộm', mods: { spd: 0.5, jmp: 0.5 }, desc: 'Nhẹ nhàng leo trèo.' },
+  { id: 'th_back', slot: 'back', set: 'thief', rar: 1, price: 7500, col: 0xc9a66b, name: 'Bao chiến lợi phẩm', mods: { rch: 1 }, desc: 'Tay dài quen với đồ.' },
+  { id: 'dc_head', slot: 'head', set: 'doctor', rar: 1, price: 7500, col: 0xc9d2e0, name: 'Gương khám bệnh', mods: { ctl: 1 }, desc: 'Soi kỹ từng đường cầu.' },
+  { id: 'dc_shirt', slot: 'shirt', set: 'doctor', rar: 1, price: 7500, col: 0xffffff, name: 'Áo blouse', mods: { sta: 0.5, spd: 0.5 }, desc: 'Trực đêm quen rồi, bền và nhanh nhẹn.' },
+  { id: 'dc_neck', slot: 'neck', set: 'doctor', rar: 1, price: 7500, col: 0x3a4254, name: 'Ống nghe', mods: { ctl: 0.5, rch: 0.5 }, desc: 'Nghe được nhịp cầu.' },
+  { id: 'dc_wrist', slot: 'wrist', set: 'doctor', rar: 1, price: 7500, col: 0xffffff, name: 'Đồng hồ bác sĩ', mods: { ctl: 1 }, desc: 'Đúng từng giây.' },
+  { id: 'bx_head', slot: 'head', set: 'boxer', rar: 1, price: 7500, col: 0xd9483b, name: 'Mũ bảo hộ quyền anh', mods: { sta: 1 }, desc: 'Chịu đòn tốt.' },
+  { id: 'bx_wrist', slot: 'wrist', set: 'boxer', rar: 1, price: 7500, col: 0xd9483b, name: 'Găng đấm bốc', mods: { pow: 1 }, desc: 'Mỗi cú đập như một cú đấm.' },
+  { id: 'bx_pants', slot: 'shorts', set: 'boxer', rar: 1, price: 7500, col: 0xd9483b, name: 'Quần đấm bốc', mods: { pow: 0.5, spd: 0.5 }, desc: 'Di chuyển lắt léo, trụ khỏe.' },
+  { id: 'hu_head', slot: 'head', set: 'hunter', rar: 1, price: 7500, col: 0x3d7a3a, name: 'Mũ thợ săn', mods: { rch: 1 }, desc: 'Mắt tinh như cú, với xa.' },
+  { id: 'hu_back', slot: 'back', set: 'hunter', rar: 1, price: 7500, col: 0x7a5230, name: 'Ống tên', mods: { rch: 0.5, ctl: 0.5 }, desc: 'Ngắm là trúng.' },
+  { id: 'hu_wrist', slot: 'wrist', set: 'hunter', rar: 1, price: 7500, col: 0x7a5230, name: 'Bao tay da', mods: { ctl: 1 }, desc: 'Tay vững như kéo cung.' },
+  { id: 'kn_head', slot: 'head', set: 'knight', rar: 2, price: 24000, col: 0x8f9bb0, name: 'Mũ giáp hiệp sĩ', mods: { sta: 1, pow: 0.25 }, desc: 'Không gì làm nao núng.' },
+  { id: 'kn_shirt', slot: 'shirt', set: 'knight', rar: 2, price: 24000, col: 0xb8c2d4, name: 'Giáp bạc', mods: { sta: 1, ctl: 0.25 }, desc: 'Vững như thành.' },
+  { id: 'kn_shoes', slot: 'shoes', set: 'knight', rar: 2, price: 24000, col: 0x9aa5b8, name: 'Giày sắt', mods: { pow: 1, sta: 0.25 }, desc: 'Trụ cực chắc.' },
+  { id: 'kn_back', slot: 'back', set: 'knight', rar: 2, price: 24000, col: 0x3f6fd9, name: 'Khiên tròn', mods: { sta: 1, rch: 0.25 }, desc: 'Che chắn phía sau.' },
+  { id: 'kn_racket', slot: 'racket', set: 'knight', rar: 2, price: 24000, col: 0xc9d2e0, name: 'Vợt kiếm bạc', mods: { pow: 1, ctl: 0.25 }, desc: 'Chém cầu như chém gió.' },
+  { id: 'tt_head', slot: 'head', set: 'tet', rar: 2, price: 24000, col: 0xc22a3a, name: 'Khăn đóng đỏ', mods: { ctl: 1, sta: 0.25 }, desc: 'Trang trọng, điềm tĩnh.' },
+  { id: 'tt_shirt', slot: 'shirt', set: 'tet', rar: 2, price: 24000, col: 0xc22a3a, name: 'Áo dài gấm', mods: { ctl: 1, rch: 0.25 }, desc: 'Thướt tha mà chuẩn xác.' },
+  { id: 'tt_neck', slot: 'neck', set: 'tet', rar: 2, price: 24000, col: 0xc22a3a, name: 'Bao lì xì', mods: { sta: 1, ctl: 0.25 }, desc: 'Có lộc nên khỏe cả năm.' },
+  { id: 'tt_back', slot: 'back', set: 'tet', rar: 2, price: 24000, col: 0xff9fb8, name: 'Cành đào', mods: { jmp: 1, ctl: 0.25 }, desc: 'Xuân về, lòng nhẹ bẫng.' },
+  { id: 'id_face', slot: 'face', set: 'idol', rar: 2, price: 24000, col: 0xff3d9a, name: 'Kính ngôi sao', mods: { spd: 1, jmp: 0.25 }, desc: 'Tỏa sáng trên sân.' },
+  { id: 'id_neck', slot: 'neck', set: 'idol', rar: 2, price: 24000, col: 0xff3d9a, name: 'Nơ sân khấu', mods: { jmp: 1, ctl: 0.25 }, desc: 'Nhảy như trên sân khấu.' },
+  { id: 'ic_head', slot: 'head', set: 'ice', rar: 3, price: 18000, col: 0x7fe3ff, name: 'Vương miện băng', mods: { ctl: 1, spd: 0.5 }, desc: 'Lạnh lùng, chính xác, trượt nhanh trên băng.' },
+  { id: 'ic_shirt', slot: 'shirt', set: 'ice', rar: 3, price: 18000, col: 0xcfeeff, name: 'Áo băng tuyết', mods: { sta: 1, spd: 0.5 }, desc: 'Không bao giờ đổ mồ hôi, lướt nhẹ.' },
+  { id: 'ic_neck', slot: 'neck', set: 'ice', rar: 3, price: 18000, col: 0xbfeaff, name: 'Mặt dây bông tuyết', mods: { rch: 1, ctl: 0.5 }, desc: 'Đóng băng đường cầu từ xa.' },
+  { id: 'ic_back', slot: 'back', set: 'ice', rar: 3, price: 18000, col: 0x9fe0ff, name: 'Cánh pha lê băng', mods: { jmp: 1, sta: 0.5 }, desc: 'Lướt trên gió lạnh.' },
+  { id: 'ic_racket', slot: 'racket', set: 'ice', rar: 3, price: 18000, col: 0x7fe3ff, name: 'Vợt băng', mods: { pow: 1, ctl: 0.5 }, desc: 'Sắc như băng nhọn, đập là dứt điểm.' },
 ];
 // outfit sets: wearing 3 pieces of one set adds +0.25 to the set's stat, all 5 pieces +0.5 (inside the same +-2 cap)
 const GEAR_SETS = [{ id: 'beach', name: 'Mùa hè', stat: 'sta' }, { id: 'ninja', name: 'Ninja', stat: 'spd' }, { id: 'pirate', name: 'Hải tặc', stat: 'pow' },
@@ -258,14 +258,33 @@ const GEAR_SETS = [{ id: 'beach', name: 'Mùa hè', stat: 'sta' }, { id: 'ninja'
 // bonus tiers by the size of the set: [pieces worn, bonus]
 const SET_TIERS = { 2: [[2, 0.25]], 3: [[2, 0.25], [3, 0.5]], 4: [[2, 0.25], [4, 0.5]], 5: [[3, 0.25], [5, 0.5]], 6: [[3, 0.25], [5, 0.5], [6, 0.75]] };
 const setSize = (id) => GEAR.filter((g) => g.set === id).length, setTiers = (id) => SET_TIERS[setSize(id)] || [];
+const SET_PERKS = {
+  footwork: { name: 'Bật dậy', text: 'Lần lao cứu cầu đầu mỗi pha rút ngắn 35% thời gian đứng dậy.', stat: 'jmp' },
+  smash: { name: 'Uy lực', text: 'Cú đập đầu mỗi pha tăng 8% hệ số lực đập.', stat: 'sta' },
+  aerial: { name: 'Trên không', text: 'Cú đánh đầu tiên khi đang bật cao trên 0,2 m được cộng 0,12 điểm canh cầu.', stat: 'pow' },
+  precision: { name: 'Bắt nhịp', text: 'Cú trả giao cầu được cộng 0,12 điểm canh cầu.', stat: 'spd' },
+  rally: { name: 'Bền nhịp', text: 'Hồi 6% thể lực khi bạn đánh từ nhịp thứ 6 trở đi, một lần mỗi pha.', stat: 'rch' },
+  recovery: { name: 'Hồi sức', text: 'Sau mỗi điểm thua, hồi thêm 5% thể lực.', stat: 'spd' },
+};
+const perkOf = st => ({ doctor:'recovery', chef:'rally', robot:'precision', knight:'recovery' })[st.id] ||
+  ({ spd:'footwork', pow:'smash', jmp:'aerial', ctl:'precision', rch:'aerial', sta:'rally' })[st.stat];
 function setBonus(ids) {
   const set = gearSet(ids), n = {}; for (const k in set) if (set[k].set) n[set[k].set] = (n[set[k].set] || 0) + 1;
   return GEAR_SETS.filter((s) => n[s.id]).map((s) => ({ id: s.id, name: s.name, stat: s.stat, n: n[s.id], size: setSize(s.id), bonus: setTiers(s.id).reduce((b, t) => (n[s.id] >= t[0] ? t[1] : b), 0) }));
 }
-const GEAR_STAT_CAP = 2;                                   // gear can move one stat by at most +-2 points in total
 const STAT_KEYS = ['spd', 'jmp', 'pow', 'rch', 'ctl', 'sta'];
 // a worn item may carry its upgrade level as a suffix: 'r_pro+2'
-const GEAR_MAX_LV = 5, GEAR_LV_STEP = 0.1;
+const GEAR_MAX_LV = 10, GEAR_LV_STEP = 0.1;
+// Shards of that very item per upgrade level (520 for +10). Nothing stands in for them. UPGRADE_RATE is unused (kept for older clients).
+const UPGRADE_COST = [5, 10, 15, 20, 30, 40, 60, 80, 110, 150], UPGRADE_RATE = [1, 1, 1, 1];
+// 10 shards of one chosen item, by rarity: diamonds, or gold where the gold price is not 0. CRAFT_SHARDS of an item you do not own build it.
+const ITEM_SHARD_PRICE = [55, 150, 675, 1200], ITEM_SHARD_GOLD = [1050, 3000, 0, 0], CRAFT_SHARDS = [30, 40, 50, 60];
+const UPGRADE_MIN_OWN = UPGRADE_COST;
+function upgradeCost(level, rarity, have) {
+  const need = UPGRADE_COST[level], minimum = UPGRADE_MIN_OWN[level];
+  // own = shards of the item this level takes (all of them); short = how many the player still lacks
+  return { need, minimum, own: need, uni: 0, short: Math.max(0, need - (have || 0)) };
+}
 const gearBase = (id) => String(id == null ? '' : id).split('+')[0], gearLv = (id) => Math.max(0, Math.min(GEAR_MAX_LV, (String(id == null ? '' : id).split('+')[1] | 0)));
 const gearById = (id) => { const b = gearBase(id); return GEAR.find((g) => g.id === b) || null; };
 // each level adds 0.1 to the item's strongest plus
@@ -276,18 +295,16 @@ function gearSet(ids) { const by = {}; for (const id of ids || []) { const g = g
 function gearMods(ids) {
   const out = { spd: 0, jmp: 0, pow: 0, rch: 0, ctl: 0, sta: 0 }, set = gearSet(ids);
   for (const k in set) for (const s in set[k].mods) out[s] += set[k].mods[s];
-  for (const b of setBonus(ids)) out[b.stat] += b.bonus;
-  // upgrades lift the ceiling: a full set already sits at the cap, so without this a +5 item would add nothing. Every upgrade level
-  // worn raises the upper cap by 0.025 (six items at +5 -> 2.75); the lower cap stays.
-  let lv = 0; for (const id of ids || []) if (gearById(id)) lv += gearLv(id);
-  const cap = GEAR_STAT_CAP + Math.min(0.75, lv * 0.025);
-  for (const s of STAT_KEYS) out[s] = clamp(out[s], -GEAR_STAT_CAP, cap);
+  for (const b of setBonus(ids)) {
+    out[b.stat] += b.bonus;
+    if (b.n === b.size) out[SET_PERKS[perkOf(b)].stat] += 0.25;
+  }
   return out;
 }
-// the character's six stats with gear applied (fractional; each stays within 0.5..7)
+// Base stats plus every modifier from the equipped items and set bonuses.
 function effStats(id, gear) {
   const c = CHARS.find((c) => c.id === id) || CHARS[0], m = gearMods(gear), out = {};
-  for (const s of STAT_KEYS) out[s] = clamp(c.stats[s] + m[s], 0.5, 7);
+  for (const s of STAT_KEYS) out[s] = c.stats[s] + m[s];
   return out;
 }
 // power rating = net stat points x 100 (1800 for any character without gear)
@@ -493,9 +510,11 @@ function createMatch(opts) {
   const per = doubles ? 2 : 1;
   opts.slots.forEach((s, i) => {
     const team = i < per ? 0 : 1;
+    const perks = setBonus(s.gear || []).filter(b => b.n === b.size).map(perkOf);
     m.athletes.push({
+      perks, perksUsed: {},
       i, team, name: s.name || (s.ctrl === 'bot' ? 'Bot' : 'Người chơi'), char: s.char, hand: s.hand === 'L' ? 'L' : 'R', ctrl: s.ctrl, diff: s.diff || 0,
-      sta: 1, reachT0: -1, hitQueue: 0, hitPower: undefined, ignoreHit: false, st: charStats(s.char, s.gear), gear: Object.values(gearSet(s.gear)).map((g) => g.id), assist: s.ctrl === 'human' ? clamp(s.assist === undefined ? 1 : s.assist | 0, 0, 2) : 0,
+      sta: 1, reachT0: -1, hitQueue: 0, hitPower: undefined, ignoreHit: false, st: charStats(s.char, s.gear), gear: Object.values(gearSet(s.gear)).map(g => g.lv ? g.id + '+' + g.lv : g.id), assist: s.ctrl === 'human' ? clamp(s.assist === undefined ? 1 : s.assist | 0, 0, 2) : 0,
       x: 0, z: sgn(team) * 4, vx: 0, vz: 0, jumpY: 0, vy: 0,
       swingT: -1, swingHigh: true, swingHit: false,
       diveT: -1, diveDx: 0, diveDz: 0, recoverT: 0,
@@ -538,6 +557,7 @@ function startServe(m) {
   const d = m.doubles;
   for (const a of m.athletes) {
     a.vx = a.vz = 0; a.jumpY = 0; a.vy = 0; a.swingT = -1; a.diveT = -1; a.recoverT = 0; a.jumpAt = -1; a.plan = null; a.hitQueue = 0;
+    a.perksUsed = {};
     const isRight = a.i === m.right[a.team];
     const myRight = d ? isRight : right;
     if (a.i === m.serverIdx) { a.x = courtX(T, right) * 1.0; a.z = sgn(T) * (d ? 2.5 : 3.2); }
@@ -582,6 +602,12 @@ function histAt(m, t) {
   return h[0];
 }
 
+function activatePerk(m, a, kind) {
+  if (!a.perks?.includes(kind) || a.perksUsed[kind]) return false;
+  a.perksUsed[kind] = true;
+  emit(m, { type: 'setPerk', i: a.i, kind });
+  return true;
+}
 function doHit(m, a, shotName, target, q, label, pw) {
   const s = m.shuttle, shot = SHOTS[shotName];
   if (m.doubles && m.serveShot && a.team !== s.lastTeam && a.i !== m.receiverIdx) {
@@ -593,6 +619,9 @@ function doHit(m, a, shotName, target, q, label, pw) {
   // Rewind samples belong only to the current flight, never the incoming shot we just returned.
   m.hist.length = 0;
   if (pw !== undefined && pw > 0.92) q *= 1 - (pw - 0.92) * 0.6;
+  if (m.serveShot && activatePerk(m, a, 'precision')) q = Math.min(1, q + 0.12);
+  if (a.jumpY > 0.2 && activatePerk(m, a, 'aerial')) q = Math.min(1, q + 0.12);
+  if (m.rally >= 5 && activatePerk(m,a,'rally')) a.sta = Math.min(1,a.sta+0.06);
   const err = 1 - q;
   // how far off target a shot lands. Players: Perfect = exactly where aimed, Good = ~15-20 cm off,
   // poor timing = ~0.5-0.7 m off (so aiming at the lines with a poor hit is risky)
@@ -626,7 +655,8 @@ function doHit(m, a, shotName, target, q, label, pw) {
   if (shotName === 'smash' && human && a.assist && from.y < assistedContact && a.sta >= 0.15) { from.y = assistedContact; s.p.y = assistedContact; if (a.jumpY === 0) { a.vy = a.st.jumpVy * 0.85; a.jumpY = 0.001; } }
   // a smash taken higher (jump) comes down harder: +/- 2.5% per 10 cm of contact height around 2.4 m
   const hf = shotName === 'smash' ? clamp(1 + (from.y - 2.4) * 0.25, 0.88, 1.1) : 1;
-  const pm = botPow * hf * (shotName === 'smash' || shotName === 'drive' ? a.st.power * tired.power(a) : 1) * (pw !== undefined && (shotName === 'smash' || shotName === 'drive') ? 0.86 + 0.26 * pw : 1);
+  const boost = shotName === 'smash' && activatePerk(m,a,'smash') ? 1.08 : 1;
+  const pm = boost * botPow * hf * (shotName === 'smash' || shotName === 'drive' ? a.st.power * tired.power(a) : 1) * (pw !== undefined && (shotName === 'smash' || shotName === 'drive') ? 0.86 + 0.26 * pw : 1);
   const isServe = shotName === 'serveHigh' || shotName === 'serveShort';
   // wind: serves and Perfect hits read it fully; Good hits mostly; poor hits barely (the wind gets them)
   const comp = isServe || (human && q > 0.9) ? 1 : human ? (q > 0.62 ? 0.8 : 0.25) : 0.55;
@@ -662,7 +692,9 @@ function doHit(m, a, shotName, target, q, label, pw) {
   planTeam(m, 1 - a.team, r, s.pred.inside);
   coverHomes(m, a.team);
   for (const o of m.athletes) if (o.team === a.team && o.ctrl === 'bot') { o.plan = null; o.tx = o.home.x; o.tz = o.home.z; o.jumpAt = -1; }
-  if (a.ctrl === 'bot' && a.learn && a.lastShot) {   // the challenger goes where the reply to this shot, in this situation, usually comes back
+  // singles only: these learned waiting spots are built from one-against-one rallies and pull the bot toward the centre line; in doubles
+  // they overrode the pair's court coverage (coverHomes above) and made the challenger pair lose to the level below it
+  if (a.ctrl === 'bot' && a.learn && a.lastShot && !m.doubles) {   // the challenger goes where the reply to this shot, in this situation, usually comes back
     const R = a.learn.T && a.lastKey && a.learn.T['r|' + a.lastKey + '|' + a.lastShot], n = R ? R[0] + R[1] + R[2] : 0, P = a.learn.pos && a.learn.pos[a.lastShot];
     if (n >= 3) a.tz = sgn(a.team) * clamp(Math.abs(a.home.z) - ((R[0] - R[2]) / n) * 1.2, 2.3, 4.7); else if (P) a.tz = sgn(a.team) * clamp(Math.abs(a.home.z) - P * 0.8, 2.3, 4.7);
     // the reasons it lost after this shot in this situation: beaten wide -> wait on the centre line; beaten for pace -> wait half a step deeper
@@ -944,7 +976,7 @@ function moveAthlete(m, a, mx, mz, speed, dt) {
     const k = Math.max(0, 1 - a.diveT / 0.35);
     a.x += a.diveDx * 8.5 * dt * k; a.z += a.diveDz * 8.5 * dt * k;
     if (a.diveT > 0.35) {
-      a.diveT = -1; a.recoverT = 0.55 * (1 + 0.7 * fatigue(a));
+      a.diveT = -1; a.recoverT = 0.55 * (1 + 0.7 * fatigue(a)) * (activatePerk(m,a,'footwork') ? 0.65 : 1);
     }
     a.vx = a.vz = 0;
   } else {
@@ -1028,22 +1060,24 @@ function tickHuman(m, a, dt) {
     a.diveT = 0; a.swingT = -1; startSwing(m, a); a.swingHigh = false; a.stats.dives++;
     useStamina(m, a, 0.025); emit(m, { type: 'dive', i: a.i });
   }
-  const PW = inp.power === undefined || inp.power < 0 ? undefined : clamp(inp.power, 0, 1);
+  // same rule for the other numbers a client sends: a non-numeric power / aim must not reach the shot solver (NaN would poison the shuttle)
+  const pwIn = inp.power === undefined ? -1 : +inp.power, aimIn = Number.isFinite(+inp.x) ? clamp(+inp.x, -1, 1) : 0;
+  const PW = Number.isNaN(pwIn) || pwIn < 0 ? undefined : clamp(pwIn, 0, 1);
   if (inp.hit && a.ignoreHit) { inp.hit = false; a.ignoreHit = false; }
   const aimDir = (x) => (x > 0.35 ? 1 : x < -0.35 ? -1 : 0);
   if (inp.hit) {
     a.hitPower = PW; a.aimX = aimDir(inp.x);
     if (m.state === 'serve' && a.i === m.serverIdx) {
-      serve(m, a, PW !== undefined ? PW < 0.4 : inp.y < -0.4, inp.x);
+      serve(m, a, PW !== undefined ? PW < 0.4 : inp.y < -0.4, aimIn);
     } else if (m.state === 'rally') {
       const sh = m.shuttle;
       const inc = sh.live && !sh.netted && sh.lastTeam !== a.team;
       let rewound = false;
-      if (a.assist && inc && a.lag > 0.02 && !inReach(m, a).ok) {
+      if (a.assist && inc && sh.p.z * sg > OWN_SIDE && a.lag > 0.02 && !inReach(m, a).ok) {
         // online: the player sees the shuttle `lag` s late. If it reached the racket within that window,
         // the press was on time from their point of view: hit it from where it was (favour the player)
         for (const h of m.hist) {
-          if (h.t < m.clock - a.lag - 0.04 || h.z * sgn(a.team) < OWN_SIDE) continue;
+          if (h.t < m.clock - a.lag - 0.04 || h.z * sg <= OWN_SIDE) continue;
           if (inReachAt(a, h).ok) { sh.p.x = h.x; sh.p.y = h.y; sh.p.z = h.z; a.hitQueue = m.clock - 0.12; a.reachT0 = -1; rewound = true; emit(m, { type: 'swing', i: a.i }); break; }
         }
       }
@@ -1118,7 +1152,7 @@ function tickHuman(m, a, dt) {
   if (incoming && inp.hold && a.assist >= 1 && !goingOut && !a.swingHit && !(a.swingT >= 0 && a.swingT <= 0.28) && s.p.z * sg > OWN_SIDE) {
     const r = inReach(m, a);
     if (r.ok && s.v.y < 0 && (r.dh < 0.65 || s.p.y < 1.25)) {
-      const pw = clamp(inp.holdPower || 0, 0, 1);
+      const pw = clamp(+inp.holdPower || 0, 0, 1);
       a.swingT = 0; a.swingHit = true; a.swingHigh = s.p.y > 1.3; a.ignoreHit = true;
       const shot = humanShot(m, a, inp.y, pw);
       if (shot === 'smash' && a.jumpY === 0) { a.vy = a.st.jumpVy * 0.85 * tired.jump(a); a.jumpY = 0.001; }
@@ -1217,7 +1251,8 @@ function tickShuttle(m, dt) {
   stepShuttle(s.p, s.v, dt, s.netted ? null : m.wind);
   const cross = !s.netted ? netCrossing(px, py, pz, s.p) : null;
   const crossing = cross && Math.abs(cross.x) < DBL_W + 0.1 && cross.y < NET_H;
-  if (crossing && cross.y > NET_H - 0.07 && Math.random() < 0.6) {
+  const corkRadius = 0.035;
+  if (crossing && cross.y > NET_H - corkRadius && Math.random() < 0.6) {
     // clipped the net tape but still rolls over: legal, and it dies just past the net
     m.hist.length = 0;
     s.p.x = cross.x; s.p.z = -Math.sign(pz) * 0.01;
@@ -1261,7 +1296,9 @@ function serveFault(m, x, z, serverTeam) {
 function judge(m, inside) {
   const s = m.shuttle, lt = s.lastTeam;
   let winner, why;
-  if (s.netted) { winner = 1 - lt; why = 'Chạm lưới'; }
+  // into the net from the hitter's own side. (A shuttle that had already crossed and was blown back into the far side of the net - only
+  // possible with wind - is judged by where it comes down, like any other shuttle: it used to be scored against the hitter.)
+  if (s.netted && Math.sign(s.p.z) === sgn(lt)) { winner = 1 - lt; why = 'Chạm lưới'; }
   else if (!inside) { winner = 1 - lt; why = 'Ra ngoài!'; }
   else if (m.serveShot && Math.sign(s.p.z) !== sgn(lt) && serveFault(m, s.p.x, s.p.z, lt)) { winner = 1 - lt; why = serveFault(m, s.p.x, s.p.z, lt); }
   else { winner = s.p.z > 0 ? 1 : 0; why = 'winner'; }
@@ -1278,6 +1315,7 @@ function awardPoint(m, winner, why) {
   m.lastReason = why || ""; botLearn(m, winner);
   m.state = 'point'; m.stateT = 0;
   restAll(m, POINT_REST, POINT_REST_DEEP);  // brief point rest; cannot refund a typical rally while fresh
+  for (const a of m.athletes) if (a.team !== winner && activatePerk(m,a,'recovery')) a.sta = Math.min(1,a.sta+0.05);
   const wasServing = m.serverTeam === winner;
   m.score[winner]++;
   m.longest = Math.max(m.longest, m.rally);
@@ -1372,7 +1410,7 @@ return {
   DT, G, DRAG, NET_H, HALF_L, HALF_W, DBL_W, SHORT_LINE, LONG_SERVE, SERVE_CLOCK,
   CHARS, DIFF, VENUES, SHOTS, charStats, fatigue,
   botLearn, botLesson, dareAim, dareSide, dareCtx, dareNear, dareCompact, botChooseShot, dareKey, dareZone, DARE_SHOTS,
-  GEAR, GEAR_SLOTS, GEAR_SETS, setBonus, setTiers, setSize, GEAR_MAX_LV, gearBase, gearLv, gearAtLv, GEAR_RARITY, GEAR_STAT_CAP, gearById, gearSet, gearMods, effStats, powerOf,
+  GEAR, GEAR_SLOTS, GEAR_SETS, SET_PERKS, perkOf, setBonus, setTiers, setSize, GEAR_MAX_LV, UPGRADE_COST, UPGRADE_RATE, ITEM_SHARD_PRICE, ITEM_SHARD_GOLD, CRAFT_SHARDS, upgradeCost, gearBase, gearLv, gearAtLv, GEAR_RARITY, gearById, gearSet, gearMods, effStats, powerOf,
   stepShuttle, simLand, solveShot, inReachAt, sgn,
   createMatch, step, snapshot, applyAthleteSnap,
   clamp, lerp, damp, rand, randn, predictSelf, moveAthlete,

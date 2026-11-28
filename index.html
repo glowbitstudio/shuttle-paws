@@ -51,6 +51,7 @@
     <symbol id="i-map" viewBox="0 0 24 24"><path class="f2" d="M2.5 6l6.5-2.5 6 2.5 6.5-2.5v14.5L15 20.5l-6-2.5-6.5 2.5z"/><path d="M2.5 6l6.5-2.5 6 2.5 6.5-2.5v14.5L15 20.5l-6-2.5-6.5 2.5zM9 3.5V18M15 6v14.5"/></symbol>
     <symbol id="i-loop" viewBox="0 0 24 24"><path d="M17 2.5l3 3-3 3M4 11.5v-2a4 4 0 0 1 4-4h12M7 21.5l-3-3 3-3M20 12.5v2a4 4 0 0 1-4 4H4"/></symbol>
     <symbol id="i-bag" viewBox="0 0 24 24"><path class="f2" d="M4.5 8h15l1.2 11.6a1.6 1.6 0 0 1-1.6 1.9H4.9a1.6 1.6 0 0 1-1.6-1.9z"/><path d="M4.5 8h15l1.2 11.6a1.6 1.6 0 0 1-1.6 1.9H4.9a1.6 1.6 0 0 1-1.6-1.9z"/><path d="M8.5 11V6.8a3.5 3.5 0 0 1 7 0V11"/></symbol>
+    <symbol id="i-pack" viewBox="0 0 24 24"><path class="f2" d="M6 9.5a6 6 0 0 1 12 0v10a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19.5z"/><path d="M6 9.5a6 6 0 0 1 12 0v10a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 6 19.5z"/><path d="M9.5 4V2.8h5V4M9 13h6v4H9zM12 13v1.7"/></symbol>
     <symbol id="i-shirt" viewBox="0 0 24 24"><path class="f2" d="M8.5 3L3 6l2 4.5 2.5-1v11h9v-11l2.5 1L21 6l-5.5-3c-.5 1.6-1.9 2.6-3.5 2.6S9 4.6 8.5 3z"/><path d="M8.5 3L3 6l2 4.5 2.5-1v11h9v-11l2.5 1L21 6l-5.5-3c-.5 1.6-1.9 2.6-3.5 2.6S9 4.6 8.5 3z"/></symbol>
     <symbol id="i-sparkle" viewBox="0 0 24 24"><path class="f1" d="M10.5 2.5c.9 4.6 2.4 6.1 7 7-4.6.9-6.1 2.4-7 7-.9-4.6-2.4-6.1-7-7 4.6-.9 6.1-2.4 7-7zM18.5 14.5c.4 2 1 2.6 3 3-2 .4-2.6 1-3 3-.4-2-1-2.6-3-3 2-.4 2.6-1 3-3z"/></symbol>
     <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 3.5l-4 4 4 4M3 7.5h14M17 12.5l4 4-4 4M21 16.5H7"/></symbol>
@@ -127,6 +128,7 @@
     <div class="lobby-char">
       <button data-go="chars"><i><svg class="ico" aria-hidden="true"><use href="#i-paw"/></svg></i>Nhân vật</button>
       <button data-go="gear"><i><svg class="ico" aria-hidden="true"><use href="#i-shirt"/></svg></i>Trang bị</button>
+      <button data-go="bag"><i><svg class="ico" aria-hidden="true"><use href="#i-pack"/></svg></i>Túi đồ<em id="bagDot" class="hidden"></em></button>
       <button data-go="shop"><i><svg class="ico" aria-hidden="true"><use href="#i-bag"/></svg></i>Cửa hàng</button>
     </div>
     <div class="lobby-play">
@@ -143,7 +145,7 @@
       <header><button class="back" data-go="home">‹</button><h2>Đấu với Bot</h2></header>
       <button class="profile-chip pick gone" id="botChar"><span class="pf"></span><span><b class="pn"></b><small class="pk"></small></span><em>Đổi ›</em></button>
       <div class="opt"><div class="opt-l"><b>Kiểu trận</b><small>Đánh đôi: bạn và một bot Cao thủ đấu với hai bot</small></div><div class="seg" id="botMode"><button data-v="1v1" class="on">Đánh đơn</button><button data-v="2v2">Đánh đôi</button></div></div>
-      <div class="opt"><div class="opt-l"><b>Độ khó của bot</b><small>Thắng nhận 20 · 30 · 45 · 60 · 90 vàng theo độ khó. Bot Thách đấu mặc một bộ Sử thi hoặc Huyền thoại, và bạn không được hỗ trợ (không tự chạy, không tự đánh, không vạch rơi).</small></div><div class="seg" id="botDiff"><button data-v="0">Dễ</button><button data-v="1" class="on">Vừa</button><button data-v="2">Khó</button><button data-v="3">Cao thủ</button><button data-v="4">Thách đấu</button></div></div>
+      <div class="opt"><div class="opt-l"><b>Độ khó của bot</b><small>Thắng nhận 30 · 45 · 60 · 80 · 120 vàng theo độ khó, trong hạn mức thưởng ngày. Bot Thách đấu mặc một bộ Sử thi hoặc Huyền thoại, và bạn không được hỗ trợ (không tự chạy, không tự đánh, không vạch rơi).</small></div><div class="seg" id="botDiff"><button data-v="0">Dễ</button><button data-v="1" class="on">Vừa</button><button data-v="2">Khó</button><button data-v="3">Cao thủ</button><button data-v="4">Thách đấu</button></div></div>
       <div class="opt"><div class="opt-l"><b>Độ dài trận</b><small>Số điểm mỗi ván và số ván</small></div><div class="opt-r"><div class="seg" id="botPts"><button data-v="11" class="on">11 điểm</button><button data-v="21">21 điểm</button></div><div class="seg" id="botGames"><button data-v="1" class="on">1 ván</button><button data-v="3">3 ván</button></div></div></div>
       <div class="opt"><div class="opt-l"><b>Hỗ trợ đánh</b><small>Dễ: máy tự đánh · Thường: tự chạy tới cầu · Chuyên: tự làm hết</small></div><div class="seg" id="botAssist"><button data-v="2">Dễ</button><button data-v="1">Thường</button><button data-v="0">Chuyên</button></div></div>
       <div class="opt col"><div class="opt-l"><b>Sân đấu</b></div><div class="venues" id="botVenues"></div></div>
@@ -180,7 +182,11 @@
   <!-- Achievements -->
   <section id="s-gear" class="screen stage hidden">
     <div class="panel side wd">
-      <header><button class="back" data-go="home">‹</button><h2>Trang bị</h2><button class="pill buy" data-go="shop">Cửa hàng</button></header>
+      <header><button class="back" data-go="home">‹</button><h2>Trang bị</h2><span class="gold-chip"><i class="coin"></i><b class="goldN">…</b></span><span class="gold-chip gem-chip"><i class="gem"></i><b class="gemN">0</b></span></header>
+      <div class="wd-mode"><button type="button" id="wdWearMode" aria-pressed="true">Mặc đồ</button><button type="button" id="wdUpgradeMode" aria-pressed="false">Nâng cấp</button><button type="button" class="wd-link" data-go="bag">Túi đồ</button><button type="button" class="wd-link shop" data-go="shop">Cửa hàng</button></div>
+      <div id="wdChars" class="wd-chars"></div>
+      <div id="wdSetStatus" aria-label="Bộ trang phục đang mặc"></div>
+      <div id="wdUpgradeView" class="hidden"></div>
       <div class="wd-title"><b id="wdSlotName"></b><small id="wdCount"></small><span id="wdPower"></span></div>
       <div id="wdInv" class="wd-inv"></div>
       <p class="tiny wd-hint">Kéo món đồ thả vào nhân vật để mặc · kéo ô đang mặc ra ngoài để tháo. Trên điện thoại: nhấn giữ rồi kéo.</p>
@@ -192,10 +198,20 @@
 
   <section id="s-shop" class="screen stage hidden">
     <div class="panel side">
-      <header><button class="back" data-go="home">‹</button><h2>Cửa hàng</h2><span class="gold-chip"><i class="coin"></i><b id="gearGold">…</b></span><span class="gold-chip gem-chip"><i class="gem"></i><b class="gemN">0</b></span><span class="gold-chip gem-chip"><i class="shard"></i><b class="shardN">0</b></span></header>
+      <header><button class="back" data-go="home">‹</button><h2>Cửa hàng</h2><span class="gold-chip"><i class="coin"></i><b id="gearGold">…</b></span><span class="gold-chip gem-chip"><i class="gem"></i><b class="gemN">0</b></span></header>
       <p class="tiny shop-hint">Bấm một món để thử lên nhân vật. Mua xong vào <b>Trang bị</b> để mặc hoặc đổi.</p>
       <div id="gearTabs"></div>
       <div id="gearList"></div>
+    </div>
+  </section>
+
+  <!-- Bag: owned gear and item shards -->
+  <section id="s-bag" class="screen hidden">
+    <div class="panel wide bag">
+      <header><button class="back" data-go="home">‹</button><h2>Túi đồ</h2><span class="gold-chip"><i class="coin"></i><b class="goldN">…</b></span><span class="gold-chip gem-chip"><i class="gem"></i><b class="gemN">0</b></span></header>
+      <div class="bag-tabs" id="bagTabs"></div>
+      <div id="bagFilters"></div>
+      <div id="bagList"></div>
     </div>
   </section>
 
@@ -401,6 +417,7 @@
     <div class="over-body">
     <p id="overScore" class="big-score">11 – 7</p>
     <div id="overStats" class="over-stats"></div>
+    <div id="overRewards" class="over-rewards" aria-live="polite"></div>
     <div id="overLevel" class="over-level"></div>
     <div id="overAch"></div>
     </div>

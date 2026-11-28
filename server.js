@@ -11,6 +11,7 @@ const Sim = require('./sim.js');
 const Eco = require('./economy.js');
 
 const PORT = +process.env.PORT || 3040;
+const reviewWallet = process.env.LOCAL_REVIEW_WALLET === '1';
 const ROOT = __dirname;
 const DATA_FILE = path.join(process.env.DATA_DIR || ROOT, 'data.json');   // DATA_DIR: a persistent disk on a hosting service
 const PUBLIC = new Set(['index.html', 'style.css', 'game.js', 'sim.js', 'venue_art.js', 'lib/three.min.js', 'manifest.webmanifest', 'icon.svg']);
@@ -99,8 +100,13 @@ function readBackup(v, id, secret) {
 const clean = (s, n) => String(s || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, n);
 const code5 = () => { let c; do c = Math.random().toString(36).slice(2, 7).toUpperCase(); while (rooms.has(c)); return c; };
 const validChar = (id) => (Sim.CHARS.some((c) => c.id === id) ? id : 'cat');
+// a room's venue is a whole index (-1 = random). Anything else (text, a fraction, NaN) used to be stored as it came and sent to every
+// member, whose client then looked up a venue that does not exist.
+const venueOf = (v, keep) => { const n = Math.round(+v); return Number.isFinite(n) ? Sim.clamp(n, -1, Sim.VENUES.length - 1) : keep; };
 // a character that has to be bought can only be used by its owner
 const ownedChar = (c, id) => { const v = validChar(id), p = data.players[c.id]; return p && Eco.canUse(p, v, Date.now()) ? v : 'cat'; };
+// which character a wardrobe request is about: the one it names (any known character: owning items is account-wide), else the one in use
+const gearChar = (c, msg) => (typeof msg.char === 'string' && Sim.CHARS.some((x) => x.id === msg.char) ? msg.char : c.char);
 
 function onlineCount() { return clients.size; }
 
@@ -108,7 +114,7 @@ function roomView(r) {
   return {
     code: r.code, mode: r.mode, points: r.points, games: r.games || 1, venue: r.venue, open: r.open, host: r.host,
     state: r.match ? 'playing' : 'lobby',
-    slots: r.slots.map((c) => (c ? { id: c.id, name: c.name, char: c.char, power: Sim.powerOf(c.char, Eco.equipped(data.players[c.id], Date.now())) } : null)),
+    slots: r.slots.map((c) => (c ? { id: c.id, name: c.name, char: c.char, power: Sim.powerOf(c.char, Eco.equipped(data.players[c.id], Date.now(), c.char)) } : null)),
     bench: r.bench.map((c) => ({ id: c.id, name: c.name, char: c.char })),
   };
 }
@@ -181,11 +187,11 @@ function startMatch(players, opts, room) {
   const teamHasHuman = (t) => players.some((c, i) => c && Math.floor(i / per) === t);
   const BOT_NAMES = ['Bánh Bao', 'Su Su', 'Kẹo Dẻo', 'Bi Bo', 'Mít', 'Xoài', 'Đậu Phộng', 'Cốm', 'Bơ', 'Tí Nị', 'Chè', 'Hạt Tiêu', 'Bông Gòn', 'Na Na'];
   const pool = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
-  const slots = players.map((c, i) => (c ? { name: c.name, char: c.char, hand: c.hand || 'R', ctrl: 'human', assist: 1, gear: Eco.equipped(data.players[c.id], Date.now()) }
+  const slots = players.map((c, i) => (c ? { name: c.name, char: c.char, hand: c.hand || 'R', ctrl: 'human', assist: 1, gear: Eco.equipped(data.players[c.id], Date.now(), c.char) }
     : { name: pool.pop() + ' (bot)', char: Sim.CHARS[Math.floor(Math.random() * Sim.CHARS.length)].id, hand: Math.random() < 0.18 ? 'L' : 'R', ctrl: 'bot', diff: teamHasHuman(Math.floor(i / per)) ? 3 : 2 }));
   // PvP is level: everyone gets the same hit help (press early is fine) and nobody gets auto-movement
   const sim = Sim.createMatch({ mode: opts.mode, points: opts.points, games: opts.games === 3 ? 3 : 1, venue: opts.venue, slots, hitStop: true, moveAssist: false, autoSave: false });
-  const m = { id: 'm' + matchSeq++, sim, players: players.slice(), spectators: new Set(), left: players.map(() => null), room: room ? room.code : null, tick: 0, ended: false, rematch: new Set(), lastIn: players.map(() => ({ h: 0, j: 0, d: 0, e: 0 })) };
+  const m = { id: 'm' + matchSeq++, sim, players: players.slice(), spectators: new Set(), left: players.map(() => null), room: room ? room.code : null, tick: 0, ended: false, humanTeams: [teamHasHuman(0), teamHasHuman(1)], rematch: new Set(), lastIn: players.map(() => ({ h: 0, j: 0, d: 0, e: 0 })) };
   matches.set(m.id, m);
   if (room) room.match = m;
   players.forEach((c, i) => {
@@ -200,7 +206,7 @@ function startMatch(players, opts, room) {
 function startMsg(m, you) {
   return { t: 'start', id: m.id, mode: m.sim.opts.mode, points: m.sim.opts.points, games: m.sim.opts.games, venue: m.sim.opts.venue, you,
     // diff (bots only) lets clients predict when a server bot will hit; optional field, older clients ignore it
-    slots: m.sim.athletes.map((a) => (a.ctrl === 'bot' ? { name: a.name, char: a.char, hand: a.hand, ctrl: a.ctrl, diff: a.diff } : { name: a.name, char: a.char, hand: a.hand, ctrl: a.ctrl, gear: a.gear })), room: m.room };
+    slots: m.sim.athletes.map((a) => (a.ctrl === 'bot' ? { name: a.name, char: a.char, hand: a.hand, ctrl: a.ctrl, diff: a.diff, gear: a.gear } : { name: a.name, char: a.char, hand: a.hand, ctrl: a.ctrl, gear: a.gear })), room: m.room };
 }
 function tickMatch(m) {
   if (m.ended) return;
@@ -227,8 +233,9 @@ function endMatch(m) {
     p.played = (p.played || 0) + 1;
     if (a.team === w) p.wins = (p.wins || 0) + 1;
     p.name = c.name;
-    const grant = Eco.grantOnline(p, a.team === w, Date.now());   // gold + quest progress for a finished online match
-    if (c.match === m.id) send(c, Object.assign(Eco.view(p, Date.now()), { grant }));
+    const side = Math.floor(i / (m.sim.athletes.length / 2));
+    const grant = Eco.grantOnline(p, a.team === w, Date.now(), { hits: a.stats.hits, vsBots: !m.humanTeams[1 - side] });   // gold + quest progress for a finished online match
+    if (c.match === m.id) send(c, Object.assign(Eco.view(p, Date.now(), c.char), { grant }));
   });
   save();
   const summary = { t: 'over', id: m.id, winner: w, score: m.sim.score, games: m.sim.games, gameScores: m.sim.gameScores, stats: m.sim.athletes.map((a) => ({ name: a.name, ...a.stats })), longest: m.sim.longest };
@@ -282,7 +289,7 @@ function matchQuick() {
   for (let i = 0; i < quickQueue.length; i++) {
     const a = quickQueue[i], wait = (now - a.qAt) / 1000, tol = wait >= 15 ? Infinity : 150 + 120 * wait;
     let best = null, gap = Infinity;
-    for (const b of quickQueue) { if (b === a) continue; const g = Math.abs((b.qPower || 1800) - (a.qPower || 1800)); if (g < gap) { gap = g; best = b; } }
+    for (const b of quickQueue) { if (b === a || b.id === a.id) continue; const g = Math.abs((b.qPower || 1800) - (a.qPower || 1800)); if (g < gap) { gap = g; best = b; } }
     if (best && gap <= tol) {
       quickQueue = quickQueue.filter((q) => q !== a && q !== best);
       send(a, { t: 'found', power: best.qPower }); send(best, { t: 'found', power: a.qPower });
@@ -299,16 +306,28 @@ const handlers = {
     restoreDare(msg.dareT);   // older clients hand their copy over at once; newer ones only say which version they hold and are asked when it is needed
     if ((+msg.dareN || 0) > ((data.dare && data.dare.n) || 0) && Date.now() - dareAsked > 3000) { dareAsked = Date.now(); send(c, { t: 'dareWant' }); }
     const rec = id && data.players[id];
-    if (!rec || rec.secret !== secret) { id = crypto.randomUUID(); secret = crypto.randomBytes(18).toString('hex'); data.players[id] = { secret, name: '', wins: 0, played: 0 }; save(); }
+    const fresh = !rec || rec.secret !== secret;
+    if (fresh) { id = crypto.randomUUID(); secret = crypto.randomBytes(18).toString('hex'); data.players[id] = { secret, name: '', wins: 0, played: 0 }; save(); }
     c.id = id;
     c.name = clean(msg.name, 18) || 'Khách';
-    Eco.ensure(data.players[id], Date.now(), validChar(msg.char));
+    // the character named in hello is kept only for records from before the shop; an account created just now starts with the free four
+    // (it used to receive whichever paid character its first hello named)
+    Eco.ensure(data.players[id], Date.now(), fresh ? undefined : validChar(msg.char));
     c.char = ownedChar(c, msg.char); c.hand = msg.hand === 'L' ? 'L' : 'R';
+    Eco.setChar(data.players[id], c.char, Date.now());   // outfits are per character: the wallet and the worn list follow the character in use
     c.assist = Sim.clamp(msg.assist | 0, 0, 2);
     data.players[id].name = c.name;
     send(c, { t: 'welcome', id, secret, dareN: (data.dare && data.dare.n) || 0, dareLog: dareLogWant(), online: onlineCount(), wins: data.players[id].wins || 0, played: data.players[id].played || 0 });
     if (!process.env.NO_TEST_GIFT) Eco.testGift(data.players[id], Date.now());   // temporary test money, see economy.js
-    send(c, Eco.view(data.players[id], Date.now())); save();
+    if (reviewWallet) {
+      const wallet = Eco.ensure(data.players[id], Date.now());
+      if (!wallet.reviewFunded) {
+        wallet.gold = Math.max(wallet.gold, 1000000);
+        wallet.gems = Math.max(wallet.gems, 1000000);
+        wallet.reviewFunded = true;
+      }
+    }
+    send(c, Eco.view(data.players[id], Date.now(), c.char)); save();
     rejoinOffer(c);
   },
   rejoin(c, msg) {
@@ -329,10 +348,10 @@ const handlers = {
     for (const o of m.players) if (o && o !== c) send(o, { t: 'notice', text: c.name + ' đã vào lại trận.' });
   },
   // ---- economy: every change is made here, from the server's own record
-  wallet(c) { send(c, Eco.view(data.players[c.id], Date.now())); },
-  localResult(c, msg) { const p = data.players[c.id], grant = Eco.grantLocal(p, msg, Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { grant })); },
-  claimLogin(c) { const p = data.players[c.id], grant = Eco.claimLogin(p, Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { grant })); },
-  claimQuest(c, msg) { const p = data.players[c.id], grant = Eco.claimQuest(p, clean(msg.id, 20), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { grant })); },
+  wallet(c) { send(c, Eco.view(data.players[c.id], Date.now(), c.char)); },
+  localResult(c, msg) { const p = data.players[c.id], grant = Eco.grantLocal(p, msg, Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { grant })); },
+  claimLogin(c) { const p = data.players[c.id], grant = Eco.claimLogin(p, Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { grant })); },
+  claimQuest(c, msg) { const p = data.players[c.id], grant = Eco.claimQuest(p, clean(msg.id, 20), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { grant })); },
   // What challenger bots learned in one match on a player's machine, folded into a shared memory every challenger match starts from.
   // Reports come from clients, so each one is clamped, a player can send one a minute, and a single report moves the average by 2% at most.
   dareLogGet(c) { send(c, { t: 'dareLog', log: (data.dareLog || []).slice(-120) }); },
@@ -360,17 +379,21 @@ const handlers = {
     if (Array.isArray(msg.mem)) { const okm = msg.mem.slice(-250).filter((r) => Array.isArray(r) && (r.length === 13 || r.length === 15) && r.every((x) => typeof x === 'number' && isFinite(x) && Math.abs(x) < 20) && r[6] >= 0 && r[6] <= 5 && r[9] > 0 && r[9] <= 1 && (r[10] === 0 || r[10] === 1)); G.mem = Sim.dareCompact((G.mem || []).concat(okm), 700); }
     G.n = Math.min(G.n + 1, 1e6); save(); send(c, { t: 'dareAck' });
   },
-  buySet(c, msg) { const p = data.players[c.id], note = Eco.buySet(p, clean(msg.id, 12), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { note })); },
-  craftGear(c, msg) { const p = data.players[c.id], note = Eco.craftGear(p, clean(msg.id, 20), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { note })); },
-  upgradeGear(c, msg) { const p = data.players[c.id], note = Eco.upgradeGear(p, clean(msg.id, 20), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { note })); },
-  buyShards(c, msg) { const p = data.players[c.id], note = Eco.buyShards(p, clean(msg.id, 4), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { note })); },
-  openChest(c, msg) { const p = data.players[c.id], chest = Eco.openChest(p, clean(msg.id, 4), msg.pay === 'gems' ? 'gems' : msg.pay === 'free' ? 'free' : 'gold', Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { chest })); },
-  buyGear(c, msg) { const p = data.players[c.id], boughtGear = Eco.buyGear(p, clean(msg.id, 20), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { boughtGear })); },
-  equip(c, msg) { const p = data.players[c.id]; Eco.equip(p, clean(msg.slot, 10), msg.id ? clean(msg.id, 20) : null, Date.now()); save(); send(c, Eco.view(p, Date.now())); },
-  buyChar(c, msg) { const p = data.players[c.id], bought = Eco.buyChar(p, clean(msg.id, 20), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now()), { bought })); },
+  wishPick(c, msg) { const p = data.players[c.id], note = Eco.wishPick(p, typeof msg.id === 'string' ? (msg.id === '' ? '' : clean(msg.id, 20) || null) : null, Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
+  buySet(c, msg) { const p = data.players[c.id], note = Eco.buySet(p, clean(msg.id, 12), Date.now(), msg.pay === 'gold' ? 'gold' : 'gems', gearChar(c, msg), msg.wear === true); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
+  craftGear(c, msg) { const p = data.players[c.id], note = Eco.craftGear(p, clean(msg.id, 20), Date.now(), gearChar(c, msg), msg.wear === true); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
+  upgradeGear(c, msg) { const p = data.players[c.id], note = Eco.upgradeGear(p, clean(msg.id, 20), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
+  buyItemShards(c, msg) { const p = data.players[c.id], note = Eco.buyItemShards(p, clean(msg.id, 20), Date.now(), msg.pay === 'gold' ? 'gold' : 'gems'); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
+  buyDaily(c, msg) { const p = data.players[c.id], note = Eco.buyDaily(p, Number.isInteger(msg.slot) ? msg.slot : -1, Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
+  buyShards(c, msg) { const p = data.players[c.id], note = Eco.buyShards(p, clean(msg.id, 4), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
+  openChest(c, msg) { const p = data.players[c.id], chest = Eco.openChest(p, clean(msg.id, 4), msg.pay === 'gems' ? 'gems' : msg.pay === 'free' ? 'free' : 'gold', Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { chest })); },
+  buyGear(c, msg) { const p = data.players[c.id], boughtGear = Eco.buyGear(p, clean(msg.id, 20), Date.now(), gearChar(c, msg), msg.wear === true); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { boughtGear })); },
+  equip(c, msg) { const p = data.players[c.id]; Eco.equip(p, clean(msg.slot, 10), msg.id ? clean(msg.id, 20) : null, Date.now(), gearChar(c, msg)); save(); send(c, Eco.view(p, Date.now(), c.char)); const r = c.room && rooms.get(c.room); if (r && !r.match) broadcastRoom(r); },
+  copyOutfit(c, msg) { const p = data.players[c.id], note = Eco.copyOutfit(p, gearChar(c, msg), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
+  buyChar(c, msg) { const p = data.players[c.id], bought = Eco.buyChar(p, clean(msg.id, 20), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { bought })); },
   profile(c, msg) {
     if (msg.name) c.name = clean(msg.name, 18) || c.name;
-    if (msg.char) c.char = ownedChar(c, msg.char);
+    if (msg.char) { c.char = ownedChar(c, msg.char); if (Eco.setChar(data.players[c.id], c.char, Date.now())) save(); }
     if (msg.hand) c.hand = msg.hand === 'L' ? 'L' : 'R';
     if (msg.assist !== undefined) c.assist = Sim.clamp(msg.assist | 0, 0, 2);
     const r = c.room && rooms.get(c.room); if (r) broadcastRoom(r);
@@ -387,7 +410,7 @@ const handlers = {
     if (c.match) return;
     leaveRoom(c);
     quickQueue = quickQueue.filter((q) => q !== c && q.ws.readyState === 1 && !q.match && !q.room && !q.spectating);
-    c.qPower = Sim.powerOf(c.char, Eco.equipped(data.players[c.id], Date.now())); c.qAt = Date.now();
+    c.qPower = Sim.powerOf(c.char, Eco.equipped(data.players[c.id], Date.now(), c.char)); c.qAt = Date.now();
     quickQueue.push(c); send(c, { t: 'queued', power: c.qPower });
     matchQuick();
   },
@@ -397,7 +420,7 @@ const handlers = {
     quickQueue = quickQueue.filter((q) => q !== c);
     leaveRoom(c);
     const mode = msg.mode === '2v2' ? '2v2' : '1v1';
-    const r = { code: code5(), host: c.id, mode, points: msg.points === 21 ? 21 : 11, games: msg.games === 3 ? 3 : 1, venue: Sim.clamp(+msg.venue || 0, -1, Sim.VENUES.length - 1), open: !!msg.open, slots: new Array(mode === '2v2' ? 4 : 2).fill(null), bench: [], asks: new Map(), match: null };
+    const r = { code: code5(), host: c.id, mode, points: msg.points === 21 ? 21 : 11, games: msg.games === 3 ? 3 : 1, venue: venueOf(msg.venue, 0), open: !!msg.open, slots: new Array(mode === '2v2' ? 4 : 2).fill(null), bench: [], asks: new Map(), match: null };
     r.slots[0] = c; c.room = r.code;
     rooms.set(r.code, r);
     broadcastRoom(r);
@@ -430,7 +453,7 @@ const handlers = {
     if (msg.mode && msg.mode !== r.mode) { r.mode = msg.mode === '2v2' ? '2v2' : '1v1'; resizeSlots(r); }
     if (msg.points) r.points = msg.points === 21 ? 21 : 11;
     if (msg.games) r.games = msg.games === 3 ? 3 : 1;
-    if (msg.venue !== undefined) r.venue = Sim.clamp(+msg.venue, -1, Sim.VENUES.length - 1);
+    if (msg.venue !== undefined) r.venue = venueOf(msg.venue, r.venue);
     if (msg.open !== undefined) r.open = !!msg.open;
     broadcastRoom(r);
   },
@@ -438,6 +461,7 @@ const handlers = {
     const r = c.room && rooms.get(c.room);
     if (!r || r.match) return;
     const to = +msg.slot, from = r.slots.indexOf(c);
+    if (!Number.isInteger(to)) return;   // seat 0.5 passed the range check below and stored the player under a key no seat list ever reads: gone from the room
     if (to === -1) {   // step down to the bench
       if (from < 0 || r.bench.length >= BENCH_MAX) return;
       r.slots[from] = null; r.bench.push(c); broadcastRoom(r); return;
@@ -546,4 +570,4 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, () => console.log(`Pawminton server: http://localhost:${PORT}`));
+server.listen(PORT, reviewWallet ? '127.0.0.1' : undefined, () => console.log(`Pawminton server: http://localhost:${PORT}`));

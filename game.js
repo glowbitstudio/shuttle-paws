@@ -496,6 +496,7 @@ const MAP_EDGE = {
   ocean(K, x, z, i) { const c = toon([0xff7a9a, 0xffa94d, 0xc59bff][i % 3]); for (let k = 0; k < 4; k++) { const a = k * 1.6 + i, b = K.add(new THREE.CapsuleGeometry(0.07, 0.6 + (k % 2) * 0.3, 3, 6), c, x + Math.cos(a) * 0.14, 0.45, z + Math.sin(a) * 0.14); b.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4); } const sf = K.add(new THREE.CircleGeometry(0.22, 5), toon(0xffd23f), x + 0.5, 0.03, z + 0.3); sf.rotation.x = -Math.PI / 2; },
 };
 // ---- court of the maps: all geometry, no painted texture
+const courtLineY = .042;
 function mapCourt(K, o) {
   const g = K.g, hex = (c) => parseInt(String(c).slice(1), 16), W = S.DBL_W, L = S.HALF_L, flat = (w, d, mat, x, y, z) => { const m = K.add(new THREE.PlaneGeometry(w, d), mat, x, y, z); m.rotation.x = -Math.PI / 2; m.receiveShadow = true; return m; };
   const slab = K.add(new THREE.BoxGeometry(W * 2 + 3.4, 0.06, L * 2 + 3.4), toon(o.edge), 0, 0, 0); slab.receiveShadow = true;
@@ -503,7 +504,7 @@ function mapCourt(K, o) {
   const c0 = hex(o.court), bands = 8, bl = L * 2 / bands;                     // playing surface in mown bands
   for (let i = 0; i < bands; i++) flat(W * 2, bl, lambert(shadeHex(c0, i % 2 ? -0.07 : 0.05)), 0, 0.036, -L + bl * (i + 0.5));
   for (const sd of [-1, 1]) flat(W * 2, S.SHORT_LINE, lambert(shadeHex(c0, -0.16)), 0, 0.038, sd * S.SHORT_LINE / 2);   // the fore-court between the short service lines
-  const lm = basic(hex(o.line)), T = 0.055, ln = (x1, z1, x2, z2) => flat(Math.abs(x2 - x1) + T, Math.abs(z2 - z1) + T, lm, (x1 + x2) / 2, 0.042, (z1 + z2) / 2);
+  const lm = basic(hex(o.line)), T = 0.055, ln = (x1, z1, x2, z2) => flat(Math.abs(x2 - x1) + T, Math.abs(z2 - z1) + T, lm, (x1 + x2) / 2, courtLineY, (z1 + z2) / 2);
   ln(-W, -L, W, -L); ln(-W, L, W, L); ln(-W, -L, -W, L); ln(W, -L, W, L); ln(-S.HALF_W, -L, -S.HALF_W, L); ln(S.HALF_W, -L, S.HALF_W, L);
   for (const sd of [-1, 1]) { ln(-W, sd * S.SHORT_LINE, W, sd * S.SHORT_LINE); ln(-W, sd * (L - S.LONG_SERVE), W, sd * (L - S.LONG_SERVE)); ln(0, sd * S.SHORT_LINE, 0, sd * L); }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) K.add(new THREE.CylinderGeometry(0.16, 0.16, 0.012, 14), basic(hex(o.line)), sx * (W + 1.3), 0.04, sz * (L + 1.3));   // corner dots of the run-off
@@ -675,6 +676,7 @@ function shadeHex(hex, k) {
 // ---- arm poses. x = swing forward(-)/back(+) from hanging down; z = out(+)/across(-) (mirrored per side)
 const POSE = {
   ready:  { s: [-0.77, 0.32], e: [-1.36, 0.34], w: -0.61 },  // racket up in front-side of the head, face to the net
+  runReady: { s: [-.77, .58], e: [-1.36, .34], w: -.61 },
   cockHi: { s: [-2.84, -0.09], e: [-1.06, 0.5], w: -1.64 },  // elbow high, racket dropped behind the back
   hitHi:  { s: [-2.8, 0.18], e: [0.02, -0.16], w: -0.05 },   // full stretch above the head
   follHi: { s: [-1.21, -0.7], e: [-0.11, 0.05], w: 0.06 },   // whips down across the body
@@ -683,15 +685,23 @@ const POSE = {
   follLo: { s: [-2.18, -0.64], e: [-0.14, 0.23], w: -0.51 }, // finishes up over the other shoulder
   dive:   { s: [-2.9, 0.3], e: [-0.05, 0], w: 0.1 },         // reaching over the head = straight ahead once lying flat
   cheer:  { s: [-3.13, 0.19], e: [0.09, 0.04], w: -0.12 },
-  serve:  { s: [-1.89, 1.2], e: [-2.03, 0.5], w: 0.57 },     // racket raised back at shoulder height, shuttle out in front
+  serve:  { s: [-0.64, 0.42], e: [-0.95, 0.12], w: 0.12 },  // underhand address beside the free paw
 };
 const FREE = {
   rest: { s: [-0.3, 0.3], e: [-0.9, 0], w: 0 },
-  hold: { s: [-1.0, 0.1], e: [-0.6, -0.25], w: 0 },          // shuttle held out in front for the serve
+  holdPenguin: { s: [-1.52, .24], e: [-.40, .04], w: 0 },
+  holdPanda: { s: [-1.55, .18], e: [-.50, 0], w: 0 },
+  holdHelmet: { s: [-1.52, .32], e: [-.40, 0], w: 0 },
+  hold: { s: [-1.52, .38], e: [-.40, .08], w: 0 },
   up:   { s: [-2.6, 0.3], e: [-0.2, 0], w: 0 },              // non-racket arm points at the shuttle
   dive: { s: [-2.7, 0.35], e: [-0.1, 0], w: 0 },
 };
 SPAnim.init({ POSE, FREE, setArm: (...a) => setArm(...a) });
+// pose round: [racket arm, free arm] extra shoulder abduction (rad) of the idle arms, so the forearms stand clear of the torso and of
+// what is worn on it (ready stance of the receiver, rally idle). '_' = every other character.
+const TT_SASH = { fox: [0.4, 0.09], sheep: [0.56, 0], unicorn: [0.63, 0, 0.005] };   // pz02: [slope, back lift, extra stand-off] of the sash where the usual one (0.63, 0) ran through the tail root / shorts (fox) or the wool collar (sheep)
+const TT_BRANCH = { panda: [0.6, 1, 0, 0], fox: [0.15, 1, -1, 0.5], duck: [0.6, 1, 0, 0], sheep: [0.45, 1, 0, 0], unicorn: [0.45, 1, 1, 0.25, 0.012], dragon: [0.6, 1, -1, 0] };   // pz02: the peach branch where it is laid back on the sash: [lean out (rad), size, steps along the sash, lean back (rad), stand-off from the body (m)]
+const READY_OUT = { _: [0, 0.08], bear: [0, 0.16], panda: [0.02, 0.2], otter: [0, 0.16], fox: [0, 0.2] };
 const mixPose = (a, b, t) => ({ s: [lerp(a.s[0], b.s[0], t), lerp(a.s[1], b.s[1], t)], e: [lerp(a.e[0], b.e[0], t), lerp(a.e[1], b.e[1], t)], w: lerp(a.w, b.w, t) });
 // mid-height (side-arm drive) swing, fitted like the others
 POSE.cockMid = { s: [-3.38, 0.84], e: [-0.4, -0.37], w: -0.51 };   // racket back at shoulder height
@@ -730,6 +740,423 @@ function setArm(mdl, which, p, rate, dt) {
   go(sh, 'x', p.s[0]); go(sh, 'z', p.s[1] * side); go(el, 'x', p.e[0]); go(el, 'z', p.e[1] * side); go(wr, 'x', p.w);
 }
 
+// Sample the shaft and the whole string bed in wrist space, including the outer rim.
+const racketProbe = [];
+for (let y = -.17; y >= -.53; y -= .04) racketProbe.push(new THREE.Vector3(0, y, 0));
+for (const radius of [0, .5, 1]) {
+  const count = radius ? 16 : 1;
+  for (let i = 0; i < count; i++) {
+    const angle = 2 * Math.PI * i / count;
+    racketProbe.push(new THREE.Vector3(.15 * radius * Math.cos(angle), -.71 + .205 * radius * Math.sin(angle), 0));
+  }
+}
+const inverseSkull = new THREE.Matrix4(), inverseTorso = new THREE.Matrix4();
+const racketPoint = new THREE.Vector3(), bodyPoint = new THREE.Vector3();
+function racketClearsBody(mdl, margin = .031) {
+  mdl.wrist.updateWorldMatrix(true, false);
+  for (const local of racketProbe) {
+    racketPoint.copy(local).applyMatrix4(mdl.wrist.matrixWorld);
+    if (racketPoint.y < .042 ||
+        bodyPoint.copy(racketPoint).applyMatrix4(inverseSkull).lengthSq() < (.342 + margin) ** 2 ||
+        bodyPoint.copy(racketPoint).applyMatrix4(inverseTorso).lengthSq() < (.27 + margin) ** 2) return false;
+  }
+  return true;
+}
+function swivelRacketArm(mdl) {
+  // Rotate around the line from the shoulder to the string centre to keep the contact point fixed.
+  const shoulder = mdl.arm, start = shoulder.quaternion.clone();
+  const axis = mdl.wrist.localToWorld(new THREE.Vector3(0, -.71, 0));
+  shoulder.parent.worldToLocal(axis).sub(shoulder.position).normalize();
+  const turn = new THREE.Quaternion();
+  for (let step = 1; step <= 6; step++) {
+    for (const direction of [mdl.h, -mdl.h]) {
+      turn.setFromAxisAngle(axis, direction * step * Math.PI / 10);
+      shoulder.quaternion.copy(start).premultiply(turn);
+      if (racketClearsBody(mdl)) return true;
+    }
+  }
+  shoulder.quaternion.copy(start);
+  return false;
+}
+// Pivot the stance around the racket shoulder. The hitting arm keeps its world pose,
+// including both the height and position of the strings at contact.
+function turnAwayFromRacket(mdl, team) {
+  const root = mdl.root, origin = root.position.clone(), yaw = root.rotation.y;
+  const hinges = [mdl.arm, mdl.armEl, mdl.wrist].map(joint => ({
+    joint, pivot: joint.getWorldPosition(new THREE.Vector3()),
+    world: joint.getWorldQuaternion(new THREE.Quaternion()), local: joint.quaternion.clone()
+  }));
+  const worldY = new THREE.Vector3(0, 1, 0), inverseParent = new THREE.Quaternion();
+  function sync() {
+    mdl.skull.updateWorldMatrix(true, false); mdl.gear.torso.updateWorldMatrix(true, false);
+    inverseSkull.copy(mdl.skull.matrixWorld).invert(); inverseTorso.copy(mdl.gear.torso.matrixWorld).invert();
+  }
+  // Lean at the waist on the axis joining waist and shoulder. Both joint centres
+  // stay fixed, allowing an overhead stroke to pass the side of the head.
+  const chest = mdl.rig.chest, chestStart = chest.quaternion.clone();
+  const leanAxis = chest.parent.worldToLocal(hinges[0].pivot.clone()).sub(chest.position).normalize();
+  for (let k = 1; k <= 5; k++) for (const sign of [mdl.h, -mdl.h]) {
+    chest.quaternion.setFromAxisAngle(leanAxis, sign * k * .13).multiply(chestStart);
+    mdl.arm.parent.getWorldQuaternion(inverseParent).invert();
+    mdl.arm.quaternion.copy(inverseParent).multiply(hinges[0].world);
+    sync();
+    if (racketClearsBody(mdl)) return true;
+  }
+  chest.quaternion.copy(chestStart); mdl.arm.quaternion.copy(hinges[0].local);
+  for (let k = 1; k <= 9; k++) {
+    for (const sign of [mdl.h,-mdl.h]) {
+      const angle = sign * k * Math.PI / 12;
+      for (const {joint, pivot, world, local} of hinges) {
+        root.rotation.y = yaw + angle;
+        root.position.copy(origin).sub(pivot).applyAxisAngle(worldY,angle).add(pivot);
+        if (root.position.z * S.sgn(team) < .50 || root.position.distanceToSquared(origin) > .36 ** 2) continue;
+        joint.parent.getWorldQuaternion(inverseParent).invert();
+        joint.quaternion.copy(inverseParent).multiply(world);
+        sync();
+        if (racketClearsBody(mdl)) return true;
+        joint.quaternion.copy(local);
+      }
+    }
+  }
+  root.rotation.y = yaw; root.position.copy(origin);
+  const target = mdl.wrist.localToWorld(new THREE.Vector3(0,-.71,0));
+  const tip = new THREE.Vector3(), turn = new THREE.Quaternion();
+  // Keep an overhead contact beside the head with a short lateral step. Turning
+  // a joint around world up changes only the horizontal coordinates of the tip.
+  for (let k = 1; k <= 8; k++) for (const sign of [mdl.h, -mdl.h]) {
+    turn.setFromAxisAngle(worldY,k * sign * Math.PI / 12);
+    for (const {joint,world,local} of hinges) {
+      root.position.copy(origin);
+      joint.parent.getWorldQuaternion(inverseParent).invert();
+      joint.quaternion.copy(inverseParent).multiply(turn).multiply(world);
+      mdl.wrist.localToWorld(tip.set(0,-.71,0));
+      root.position.x += target.x - tip.x; root.position.z += target.z - tip.z;
+      if (root.position.z * S.sgn(team) > .50 && root.position.distanceToSquared(origin) < .40 ** 2) {
+        sync();
+        if (racketClearsBody(mdl)) return true;
+      }
+      joint.quaternion.copy(local);
+    }
+  }
+  root.position.copy(origin);
+  // For a shuttle coming straight at the face, open the stance and meet it
+  // beside the body. Keep the sole height and solve the original tip position.
+  const shoulder = mdl.arm, ref = shoulder.getWorldPosition(new THREE.Vector3());
+  const from = new THREE.Vector3(), to = new THREE.Vector3(), desired = new THREE.Vector3();
+  const armRotation = new THREE.Quaternion(), fit = new THREE.Quaternion();
+  for (const wristBend of [0, -.65, -1.2, -1.8]) {
+    for (const elbowBend of [-.35, -1.35, -2.35]) {
+      for (const sideAngle of [.7, 1.1, 1.55]) {
+        root.position.copy(origin); root.rotation.y = yaw;
+        shoulder.quaternion.identity(); mdl.armEl.rotation.set(elbowBend,0,0); mdl.wrist.rotation.set(wristBend,0,0);
+        mdl.wrist.localToWorld(from.set(0,-.71,0)).sub(ref);
+        const length = from.length();
+        // At the apex of a jump the body can extend slightly to keep a high
+        // smash beside the head. A grounded stroke keeps both feet planted.
+        const lift = origin.y > .45 ? clamp(target.y-ref.y - .76*length,0,.22) : 0;
+        const rise = target.y-ref.y-lift;
+        if (Math.abs(rise) >= length) continue;
+        const reach = Math.sqrt(length*length-rise*rise), az = yaw + mdl.h*sideAngle;
+        to.set(Math.sin(az)*reach,rise,Math.cos(az)*reach);
+        fit.setFromUnitVectors(from.normalize(),to.clone().normalize());
+        shoulder.getWorldQuaternion(armRotation); shoulder.parent.getWorldQuaternion(inverseParent).invert();
+        shoulder.quaternion.copy(inverseParent).multiply(fit).multiply(armRotation);
+        desired.copy(ref).add(to).sub(origin);
+        const targetYaw = Math.atan2(target.x-origin.x,target.z-origin.z);
+        const delta = targetYaw - Math.atan2(desired.x,desired.z);
+        root.rotation.y = yaw + delta; desired.applyAxisAngle(worldY,delta);
+        root.position.x = target.x-desired.x; root.position.z = target.z-desired.z;
+        root.position.y = origin.y + lift;
+        if (root.position.z*S.sgn(team) < .55 || root.position.distanceToSquared(origin) > .55**2) continue;
+        sync();
+        if (racketClearsBody(mdl)) return true;
+      }
+    }
+  }
+  for (const {joint,local} of hinges) joint.quaternion.copy(local);
+  root.rotation.y=yaw; root.position.copy(origin); sync();
+  return false;
+}
+// With the feet planted, the elbow and wrist determine reach. Aim that chain
+// at the contact, then roll it around the line of aim to pass beside the face.
+function fitPlantedContact(mdl,target,margin=.014) {
+  const nodes=[mdl.arm,mdl.armEl,mdl.wrist], saved=nodes.map(n=>n.quaternion.clone());
+  const shoulder=mdl.arm, pivot=shoulder.getWorldPosition(new THREE.Vector3());
+  const axis=target.clone().sub(pivot), reach=axis.length();if(reach<.001)return false;
+  axis.divideScalar(reach);
+  const parent=shoulder.parent.getWorldQuaternion(new THREE.Quaternion()), inv=parent.clone().invert();
+  const tip=new THREE.Vector3(), aim=new THREE.Quaternion(), turn=new THREE.Quaternion();
+  let best=.24, keep=null;
+  for(const elbow of [-.3,-.8,-1.3,-1.8,-2.3]) for(const wrist of [0,-.65,.65,-1.2,1.2]){
+    shoulder.quaternion.copy(saved[0]);mdl.armEl.rotation.set(elbow,0,0);mdl.wrist.rotation.set(wrist,0,0);
+    mdl.wrist.localToWorld(tip.set(0,-.71,0)).sub(pivot);
+    const gap=Math.abs(tip.length()-reach);if(gap>=best)continue;
+    aim.setFromUnitVectors(tip.normalize(),axis).multiply(parent).multiply(saved[0]);
+    for(const roll of [0,.6,-.6,1.2,-1.2,1.8,-1.8,2.5,-2.5,Math.PI]){
+      turn.setFromAxisAngle(axis,roll);
+      shoulder.quaternion.copy(inv).multiply(turn).multiply(aim);
+      if(racketClearsBody(mdl,margin)){keep=nodes.map(n=>n.quaternion.clone());best=gap;break;}
+    }
+    if(best<.018)break;
+  }
+  nodes.forEach((n,i)=>n.quaternion.copy((keep||saved)[i]));return !!keep;
+}
+// Court markings are the highest playing surface. Check the finished pose, including secondary motion and gear.
+function supportMatchPose(mdl) {
+  mdl.root.updateMatrixWorld(true);
+  let lowest = courtLineY;
+  mdl.body.traverseVisible(mesh => {
+    if (!mesh.isMesh) return;
+    const geometry = mesh.geometry, p = geometry.attributes.position;
+    if (!p) return;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const {min, max} = geometry.boundingBox, e = mesh.matrixWorld.elements;
+    const boxBottom = e[13] + e[1]*(e[1]<0 ? max.x : min.x) + e[5]*(e[5]<0 ? max.y : min.y) + e[9]*(e[9]<0 ? max.z : min.z);
+    if (boxBottom >= lowest) return;
+    for (let i = 0; i < p.count; i++) lowest = Math.min(lowest, e[1]*p.getX(i) + e[5]*p.getY(i) + e[9]*p.getZ(i) + e[13]);
+  });
+  if (lowest < courtLineY) {
+    mdl.root.position.y += courtLineY - lowest;
+    mdl.root.updateMatrixWorld(true);
+  }
+}
+function guardMatchPose(mdl, team, contact, previousArm, dt) {
+  mdl.root.updateMatrixWorld(true);
+  // The ankle is rigid. Check the final pose, after the movement and stroke layers.
+  let sole = Infinity;
+  for (const foot of mdl.feet) {
+    const e = foot.matrixWorld.elements, p = foot.userData.solePoints;
+    for (let j = 0; j < p.length; j += 3)
+      sole = Math.min(sole, e[1]*p[j] + e[5]*p[j+1] + e[9]*p[j+2] + e[13]);
+  }
+  if (sole < .022) { mdl.root.position.y += .022 - sole; mdl.root.updateMatrixWorld(true); }
+  inverseSkull.copy(mdl.skull.matrixWorld).invert();
+  inverseTorso.copy(mdl.gear.torso.matrixWorld).invert();
+  const needsClearance = !racketClearsBody(mdl) && !swivelRacketArm(mdl);
+  let clearAtContact=false;
+  if (needsClearance && contact) {
+    const root=mdl.root, origin=root.position.clone(), yaw=root.rotation.y;
+    const target=mdl.wrist.localToWorld(new THREE.Vector3(0,-.71,0));
+    clearAtContact=fitPlantedContact(mdl,target) || turnAwayFromRacket(mdl,team);
+    // Match travel and facing already have their own interpolation. Keep a
+    // one-frame reach adjustment local to the upper body.
+    if (root.rotation.y!==yaw || root.position.distanceToSquared(origin)>1e-8) {
+      root.rotation.y=yaw;root.position.copy(origin);
+      mdl.skull.updateWorldMatrix(true,false);mdl.gear.torso.updateWorldMatrix(true,false);
+      inverseSkull.copy(mdl.skull.matrixWorld).invert();inverseTorso.copy(mdl.gear.torso.matrixWorld).invert();
+      clearAtContact=racketClearsBody(mdl);
+    }
+  }
+  if (needsClearance && !clearAtContact) {
+    const joints = [mdl.arm, mdl.armEl, mdl.wrist], start = joints.map(j => j.quaternion.clone());
+    // Extend toward the racket side with a soft elbow. Preserve as much of the stroke as clears the body.
+    const targets = [new THREE.Quaternion().setFromEuler(new THREE.Euler(-.55, 0, mdl.h * 1.45)),
+      new THREE.Quaternion().setFromEuler(new THREE.Euler(-.24, 0, 0)), new THREE.Quaternion()];
+    const blend = t => joints.forEach((j,i) => j.quaternion.copy(start[i]).slerp(targets[i], t));
+    blend(1);
+    if (racketClearsBody(mdl)) {
+      let lo = 0, hi = 1;
+      for (let i = 0; i < 7; i++) {
+        const mid = (lo + hi) / 2; blend(mid);
+        if (racketClearsBody(mdl)) hi = mid; else lo = mid;
+      }
+      blend(hi);
+    }
+  }
+  // A different clearance solution can be valid on two adjacent frames. Follow
+  // the previous arm pose into it while retaining clearance and the hit frame.
+  // Limiter state: the pose it is heading for (armWant), the nearest it has been to it (armGap), for how long it has made no
+  // progress toward an unchanged pose (armStall) and the way out it is on (armEscape: 0 none, 1 out to the racket
+  // side, 2 straight to the wanted pose). Cleared on every frame the limiter is not engaged.
+  const armWant = mdl.armWant, armGap = mdl.armGap, armStall = mdl.armStall || 0, armEscape = mdl.armEscape || 0;
+  mdl.armWant = null; mdl.armGap = 0; mdl.armStall = 0; mdl.armEscape = 0;
+  if (!contact && previousArm && dt > 0) {
+    const joints = [mdl.arm,mdl.armEl,mdl.wrist];
+    const angle = Math.max(...joints.map((j,i)=>previousArm[i].angleTo(j.quaternion)));
+    if (angle > 11 * dt) {
+      const target = joints.map(j=>j.quaternion.clone());
+      const set = u=>joints.forEach((j,i)=>j.quaternion.copy(previousArm[i]).slerp(target[i],u));
+      const step=11*dt/angle; set(step);
+      // A wanted pose that does not move (serve address, ready) can be refused on every frame: the racket then stayed
+      // behind the back through the point pause and the serve. Same pose as a frame ago and no nearer than before: count it.
+      const still = !!armWant && Math.max(...target.map((q,i)=>q.angleTo(armWant[i]))) < .01;
+      const gap = joints.reduce((sum,j,i)=>sum+previousArm[i].angleTo(target[i]), 0);   // all three joints: a detour moves one of them away
+      mdl.armWant = target; mdl.armGap = gap;
+      // (.6 rad: a serve address that only clears the body through a shoulder detour rests up to .3 rad short of it - leave that)
+      if (still && gap > .6 && gap > armGap - .5) { mdl.armStall = armStall + dt; mdl.armGap = armGap; }   // armGap: nearest so far
+      mdl.armEscape = armEscape || (mdl.armStall > .2 ? 1 : 0);
+      if (mdl.armEscape) {
+        // Swing out to the racket side first, then go to the wanted pose (11 rad/s both ways: no pop).
+        if (mdl.armEscape === 1) {
+          const side = [new THREE.Quaternion().setFromEuler(new THREE.Euler(-.55, 0, mdl.h * 1.45)),
+            new THREE.Quaternion().setFromEuler(new THREE.Euler(-.24, 0, 0)), new THREE.Quaternion()];
+          const away = Math.max(...joints.map((j,i)=>previousArm[i].angleTo(side[i])));
+          if (away > 11 * dt) joints.forEach((j,i)=>j.quaternion.copy(previousArm[i]).slerp(side[i], 11 * dt / away));
+          else mdl.armEscape = 2;
+        }
+      }
+      else if (!racketClearsBody(mdl)) {
+        // Walk around the obstruction. Jumping straight to the next clear
+        // endpoint used to flip a backhand follow-through across the player.
+        const shoulder=joints[0], proposed=shoulder.quaternion.clone();
+        let clear=false;
+        for (const amount of [.10,.20,.30]) {
+          for (const axis of ['z','x','y']) {
+            for (const side of [mdl.h,-mdl.h]) {
+              shoulder.quaternion.copy(proposed);
+              shoulder.rotation[axis]+=side*amount;
+              if (racketClearsBody(mdl)) {clear=true;break;}
+            }
+            if (clear) break;
+          }
+          if (clear) break;
+        }
+        if (!clear) {
+          set(0);
+          if (!racketClearsBody(mdl,.014) && !swivelRacketArm(mdl)) {
+            // The torso can turn between frames during preparation. Start the
+            // detour from the displayed chest as well as the displayed arm.
+            const chest=mdl.rig.chest, nextChest=chest.quaternion.clone();
+            chest.quaternion.copy(previousArm[3]);
+            mdl.skull.updateWorldMatrix(true,false); mdl.gear.torso.updateWorldMatrix(true,false);
+            inverseSkull.copy(mdl.skull.matrixWorld).invert(); inverseTorso.copy(mdl.gear.torso.matrixWorld).invert();
+            if (!racketClearsBody(mdl,.014) && !swivelRacketArm(mdl)) {
+              // Try a small elbow bend as well as the shoulder before changing
+              // branches. On a forehand lift the shoulder alone can be blocked.
+              let escaped=false;
+              for (const bend of [-.22,.22,-.42,.42]) {
+                for (const raise of [-.28,0,.28]) {
+                  for (const side of [0,.28,-.28]) {
+                    set(step); mdl.armEl.rotation.x+=bend; mdl.arm.rotation.x+=raise; mdl.arm.rotation.z+=side;
+                    if(racketClearsBody(mdl,.014)){escaped=true;break;}
+                  }
+                  if(escaped)break;
+                }
+                if(escaped)break;
+              }
+              if (!escaped) { chest.quaternion.copy(nextChest); set(1); }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+// supportMatchPose supplies up-to-date world matrices at the final rendered height.
+function netDepth(meshes, sg, clearance) {
+    const halfWidth = S.DBL_W + .10, bottom = S.NET_H - .78, top = S.NET_H + .0025;
+    for (let i = 0; i < meshes.length; i++) {
+      const mesh = meshes[i], geometry = mesh.geometry;
+      const box = netBox.copy(geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+      if (box.max.x < -halfWidth || box.min.x > halfWidth || box.max.y < bottom || box.min.y > top ||
+          (sg > 0 ? box.min.z : -box.max.z) >= clearance) continue;
+      const positions = geometry.attributes.position;
+      let crossesEdge = false;
+      for (let j = 0; j < positions.count; j++) {
+        const p = netVertices[j].fromBufferAttribute(positions, j).applyMatrix4(mesh.matrixWorld);
+        p.z *= sg;
+        if (Math.abs(p.x) <= halfWidth && p.y >= bottom && p.y <= top) clearance = Math.min(clearance, p.z);
+        else crossesEdge = true;
+      }
+      if (!crossesEdge) continue;
+      const index = geometry.index, count = index ? index.count : positions.count;
+      for (let j = 0; j < count; j += 3) {
+        const a = netVertices[index ? index.getX(j) : j];
+        const b = netVertices[index ? index.getX(j + 1) : j + 1];
+        const c = netVertices[index ? index.getX(j + 2) : j + 2];
+        if (Math.min(a.z, b.z, c.z) < clearance)
+          clearance = Math.min(clearance, netTriangleDepth(a, b, c, halfWidth, bottom, top));
+      }
+    }
+  return clearance;
+}
+
+// Each trial turns the hitting shoulder about the court vertical. This retains the
+// height of the stroke while steering its follow-through along the tape.
+const netUp = new THREE.Vector3(0, 1, 0), netAxis = new THREE.Vector3();
+const netParent = new THREE.Quaternion(), netStartPose = new THREE.Quaternion();
+const netRotation = new THREE.Quaternion();
+function steerFromNet(mdl, sg, threshold) {
+  const shoulder = mdl.arm;
+  netStartPose.copy(shoulder.quaternion);
+  shoulder.parent.getWorldQuaternion(netParent);
+  netAxis.copy(netUp).applyQuaternion(netParent.invert());
+  inverseSkull.copy(mdl.skull.matrixWorld).invert();
+  inverseTorso.copy(mdl.gear.torso.matrixWorld).invert();
+  function pose(turn) {
+    shoulder.quaternion.copy(netStartPose).premultiply(netRotation.setFromAxisAngle(netAxis, turn));
+    shoulder.updateWorldMatrix(true, true);
+  }
+  function clear(turn) {
+    pose(turn);
+    return netDepth(mdl.netRacket, sg, threshold) >= threshold && racketClearsBody(mdl);
+  }
+  // Prefer continuity on successive frames, and the smaller deflection when possible.
+  const side = mdl.netTurnSide || mdl.h;
+  for (const angle of [.15, .32, .52, .78, 1.04, 1.37, 1.75, 2.20, 2.70]) {
+    for (const sign of [side, -side]) {
+      if (!clear(sign * angle)) continue;
+      let lo = 0, hi = angle;
+      for (let pass = 0; pass < 4; pass++) {
+        const mid = (lo + hi) / 2;
+        if (clear(sign * mid)) hi = mid; else lo = mid;
+      }
+      pose(sign * hi);
+      mdl.netTurnSide = sign;
+      return true;
+    }
+  }
+  pose(0);
+  return false;
+}
+
+function guardNet(mdl, team, dt, contact) {
+  const sg = S.sgn(team), margin = .050;
+  const step = Math.min(.01, .6 * Math.max(0, dt));
+  let clearance = .12;
+  if (Math.abs(mdl.root.position.z) < 2.5) {
+    clearance = netDepth(mdl.netRacket, sg, clearance);
+    const threshold = margin - mdl.netOffset - step;
+    if (clearance < threshold) {
+      if (steerFromNet(mdl, sg, threshold)) clearance = netDepth(mdl.netRacket, sg, .12);
+    }
+    clearance = netDepth(mdl.netOther, sg, clearance);
+  }
+  const lead = clamp(2 * ((mdl.netClearance ?? clearance) - clearance), 0, .04);
+  mdl.netClearance = clearance;
+  const target = Math.max(0, margin + lead - clearance);
+  mdl.netOffset += clamp(target - mdl.netOffset, -step, step);
+  mdl.root.position.z += sg * mdl.netOffset;
+}
+
+// Clip a rendered triangle to the four edges of the net before measuring signed Z.
+// A triangle clipped by four planes has at most seven vertices (plus boundary ties).
+const netBox = new THREE.Box3(), netVertices = [];
+const netClipBuffers = Array.from({length: 2}, () => Array.from({length: 8}, () => new THREE.Vector3()));
+function netTriangleDepth(a, b, c, halfWidth, bottom, top) {
+  let src = netClipBuffers[0], dst = netClipBuffers[1], count = 3;
+  src[0].copy(a); src[1].copy(b); src[2].copy(c);
+  for (let side = 0; side < 4; side++) {
+    const axis = side < 2 ? 'x' : 'y';
+    const limit = side === 0 ? -halfWidth : side === 1 ? halfWidth : side === 2 ? bottom : top;
+    const sign = side % 2 === 0 ? 1 : -1;
+    let n = 0, prev = src[count - 1], d0 = sign * (prev[axis] - limit);
+    for (let i = 0; i < count; i++) {
+      const curr = src[i], d1 = sign * (curr[axis] - limit);
+      if ((d0 < 0 && d1 > 0) || (d0 > 0 && d1 < 0))
+        dst[n++].lerpVectors(prev, curr, d0 / (d0 - d1));
+      if (d1 >= 0) dst[n++].copy(curr);
+      prev = curr; d0 = d1;
+    }
+    if (!n) return Infinity;
+    const swap = src; src = dst; dst = swap; count = n;
+  }
+  let depth = Infinity;
+  for (let i = 0; i < count; i++) depth = Math.min(depth, src[i].z);
+  return depth;
+}
+
 // per-species build: overall size, body / head proportions, leg length (lift), snout and eye style
 // torso/sq are sphere scales; lift raises the hips (longer legs, negative = stubby legs); headY nudges the head
 const SHAPES = {
@@ -741,7 +1168,7 @@ const SHAPES = {
   frog:    { size: 0.95, torso: [1.15, 0.95, 1.0],  head: 1.12, sq: [1.2, 0.82, 1.0],  lift: -0.05, headY: -0.1, snout: 'frog', eye: 'frog' },
   penguin: { size: 0.93, torso: [1.22, 1.24, 1.05], head: 1.0,  sq: [1.0, 0.98, 1.0],   lift: -0.07, headY: -0.05, snout: 'beak', eye: 'big', webbed: true, belly: true },
   duck:    { size: 0.88, torso: [1.1, 1.05, 1.0],   head: 1.08, sq: [1.0, 1.0, 1.0],    lift: -0.06, snout: 'bill',    eye: 'big',    webbed: true },
-  hamster: { size: 0.85, torso: [1.22, 0.95, 1.1],  head: 1.24, sq: [1.15, 0.95, 1.05], lift: -0.08, headY: -0.06, snout: 'hamster', eye: 'big', pouches: true },
+  hamster: { size: 0.85, torso: [1.22, 0.95, 1.1],  head: 1.24, sq: [1.15, 0.95, 1.05], lift: -0.08, headY: 0.005, snout: 'hamster', eye: 'big', pouches: true },
   dog:     { size: 1.0,  torso: [1.0, 1.08, 0.9],   head: 1.14, sq: [1.06, 0.97, 1.0],  lift: 0.01,  snout: 'muzzle',  eye: 'big',    spot: true },
   sheep:   { size: 1.0,  torso: [1.16, 1.05, 1.0],  head: 1.08, sq: [1.0, 1.0, 1.0],    lift: 0,     snout: 'sheep',   eye: 'big',    wool: true },
   koala:   { size: 0.97, torso: [1.1, 1.0, 1.0],    head: 1.24, sq: [1.18, 0.98, 1.0],  lift: -0.03, snout: 'koala',   eye: 'sleepy' },
@@ -831,7 +1258,7 @@ function hornGeo(R0, R1, r0, r1, a0, a1, rise, grow) {
 }
 // head gear (detachable group in head space). Bands are fitted to the skull: a cone frustum cut from the unit sphere,
 // tilted back, inside a group squashed like the skull - so they follow the head, sit on the forehead and are never wider than it.
-function buildHeadGear(kind, teamColor, accent, P, fy, at) {
+function buildHeadGear(kind, teamColor, accent, P, fy, at, worn = {}) {
   const gr = new THREE.Group(); gr.name = 'headGear'; if (kind === 'none') return gr;
   const mk = (geo, mat, x, y, z, par, ol) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); if (!ol) m.userData.noOutline = true; (par || gr).add(m); return m; };
   const team = toon(teamColor, { side: THREE.DoubleSide }), acc = toon(accent, { side: THREE.DoubleSide });
@@ -900,7 +1327,7 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at) {
       mk(new THREE.SphereGeometry(0.92, 22, 8, 0, Math.PI * 2, 0, Math.PI / 2), team, 0, 0, 0, hat, true).scale.set(1, 1.05, 1.05);   // tall crown, round brim folded up high at both sides
       mk(new THREE.CylinderGeometry(1.42, 1.48, 0.09, 32), team, 0, 0.03, 0, hat, true).scale.x = 0.9;
       for (const sd of [-1, 1]) { const rl = mk(new THREE.SphereGeometry(0.3, 12, 8), team, sd * 1.12, 0.36, 0, hat, true); rl.scale.set(0.45, 1.35, 3.9); rl.rotation.z = sd * 0.62;
-        const tr = mk(new THREE.SphereGeometry(0.3, 10, 6), acc, sd * 1.3, 0.66, 0, hat); tr.scale.set(0.16, 0.2, 3.7); tr.rotation.z = sd * 0.62; }
+        const tr = mk(new THREE.SphereGeometry(0.3, 12, 3, 0, Math.PI * 2, 0, Math.PI / 4), acc, 0, 0, 0, rl); tr.scale.setScalar(1.02); }
       mk(new THREE.CylinderGeometry(0.93, 0.95, 0.17, 24, 1, true), acc, 0, 0.14, 0, hat).scale.z = 1.05;
       mk(new THREE.SphereGeometry(0.17, 10, 8), acc, 0, 0.5, 0.92, hat, true);
       const fe = mk(new THREE.SphereGeometry(0.2, 10, 8), toon(0xe0303a), 0.5, 1.0, -0.2, hat, true); fe.scale.set(0.4, 2.2, 0.7); fe.rotation.set(-0.5, 0, -0.4);
@@ -916,7 +1343,7 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at) {
       mk(new THREE.CylinderGeometry(0.42, 0.86, 0.9, 20), team, 0, 0.47, 0, hat, true);
       const tip = mk(new THREE.ConeGeometry(0.42, 0.95, 16), team, 0.0, 1.28, -0.14, hat, true); tip.rotation.x = -0.42;
       mk(new THREE.CylinderGeometry(0.8, 0.87, 0.16, 24, 1, true), acc, 0, 0.14, 0, hat);
-      mk(new THREE.CircleGeometry(0.17, 5), basic(0xfff3c4), 0, 0.5, 0.69, hat).rotation.set(-0.45, 0, Math.PI / 10);
+      mk(new THREE.CircleGeometry(0.17, 5), basic(0xfff3c4), 0, 0.5, 0.648, hat).rotation.set(-0.45, 0, Math.PI / 10);
     } else if (kind === 'cowboy') {   // creased crown, brim rolled up at both sides
       const cr = mk(new THREE.SphereGeometry(0.9, 22, 8, 0, Math.PI * 2, 0, Math.PI / 2), team, 0, 0, 0, hat, true); cr.scale.set(0.95, 1.25, 1.1);
       mk(new THREE.SphereGeometry(0.3, 10, 6), dk, 0, 1.1, 0, hat).scale.set(0.5, 0.35, 2.4);
@@ -944,15 +1371,17 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at) {
   if (kind === 'diver') {   // dive mask over the eyes (two big lenses in one dark frame, strap round the head), snorkel from the mouth up past the ear
     if (!fit.parent) gr.add(fit);
     const fg = P.eye === 'frog', dk = toon(0x23232b, { side: THREE.DoubleSide }), ey = fg ? 0.86 : 0.06, lx = fg ? 0.5 : 0.34, lz = fg ? 0.78 : 0.99, sr = fg ? 1.0 : 1.03, hull = (m) => { m.userData.isOutline = true; return m; };
-    for (const sd of [-1, 1]) { const lg = new THREE.Group(); lg.position.set(sd * lx, ey, lz); lg.rotation.y = sd * 0.38; fit.add(lg);
+    const mask = new THREE.Group(); fit.add(mask);
+    for (const sd of [-1, 1]) { const lg = new THREE.Group(); lg.position.set(sd * lx, ey, lz); lg.rotation.y = sd * 0.38; mask.add(lg);
       hull(mk(new THREE.CylinderGeometry(0.4, 0.42, 0.2, 24, 1, true), OUTLINE, 0, 0, -0.1, lg)).rotation.x = Math.PI / 2; mk(new THREE.CylinderGeometry(0.36, 0.38, 0.2, 24, 1, true), dk, 0, 0, -0.1, lg).rotation.x = Math.PI / 2;
       hull(mk(new THREE.TorusGeometry(0.33, 0.085, 6, 24), OUTLINE, 0, 0, 0, lg)); mk(new THREE.TorusGeometry(0.33, 0.06, 6, 24), team, 0, 0, 0.004, lg);
       const ln = mk(new THREE.CircleGeometry(0.33, 24), basic(0x8fe9ff, { transparent: true, opacity: 0.34, depthWrite: false }), 0, 0, 0.006, lg); ln.renderOrder = 2;
       const sh = mk(new THREE.PlaneGeometry(0.22, 0.045), basic(0xffffff, { transparent: true, opacity: 0.75, depthWrite: false }), -0.08, 0.13, 0.02, lg); sh.rotation.z = 0.6; sh.renderOrder = 3; }
-    mk(new THREE.BoxGeometry(0.2, 0.2, 0.12), dk, 0, ey - 0.14, lz + 0.07, fit, true);   // nose pocket joining the two lenses
-    const sy = fg ? 0.26 : ey; const st = mk(new THREE.TorusGeometry(sr, 0.075, 6, 40, Math.PI * 2 - 1.3), dk, 0, sy, 0, fit); st.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.65);
-    if (fg) for (const sd of [-1, 1]) { const a = new THREE.Vector3(sd * (lx + 0.3), ey - 0.22, lz - 0.2), b = new THREE.Vector3(sd * 0.8, sy, 0.62), d = new THREE.Vector3().subVectors(b, a), len = d.length(); const cn = mk(new THREE.CylinderGeometry(0.07, 0.07, len, 8), dk, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, fit, true); cn.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); }
-    hull(mk(new THREE.TorusGeometry(sr, 0.1, 6, 40, Math.PI * 2 - 1.3), OUTLINE, 0, sy, 0, fit)).rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.65);
+    if (!fg) { const pg = new THREE.SphereGeometry(0.1, 14, 10); pg.scale(1.05, 1.05, 0.62); pg.type = 'BoxGeometry'; pg.parameters = { width: 0.2, height: 0.2, depth: 0.12 }; mk(pg, team, 0, ey - 0.14, lz + 0.07, mask, true); }   /* p183 */   /* p144: no nose pocket on the frog */   // nose pocket joining the two lenses
+    const sy = fg ? 0.26 : ey; const st = mk(new THREE.TorusGeometry(sr, 0.075, 6, 40, Math.PI * 2 - (fg ? 0 : 1.3)), dk, 0, sy, 0, mask); st.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.65);
+    if (fg) for (const sd of [-1, 1]) { const a = new THREE.Vector3(sd * (lx + 0.3), ey - 0.22, lz - 0.2), b = new THREE.Vector3(sd * 0.8, sy, 0.62), d = new THREE.Vector3().subVectors(b, a), len = d.length(); const cn = mk(new THREE.CylinderGeometry(0.07, 0.07, len, 8), dk, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, mask, true); cn.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); }
+    hull(mk(new THREE.TorusGeometry(sr, 0.1, 6, 40, Math.PI * 2 - (fg ? 0 : 1.3)), OUTLINE, 0, sy, 0, mask)).rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.65);
+    if (worn.face) mask.rotation.x = fg ? -.78 : -.92;  // rest the dive mask above the separately equipped glasses
     const cv = new THREE.CatmullRomCurve3([[0.1, -0.4, 1.03], [0.5, -0.4, 0.95], [0.95, -0.22, 0.45], [1.1, 0.3, 0.12], [1.1, 0.9, 0.05], [1.08, 1.3, 0.05]].map((q) => new THREE.Vector3(q[0], q[1], q[2])));
     hull(mk(new THREE.TubeGeometry(cv, 30, 0.1, 8), OUTLINE, 0, 0, 0, fit)); mk(new THREE.TubeGeometry(cv, 30, 0.075, 8), acc, 0, 0, 0, fit);
     mk(new THREE.SphereGeometry(0.11, 10, 8), dk, 0.08, -0.4, 1.03, fit, true).scale.set(1.4, 0.8, 0.8); mk(new THREE.CylinderGeometry(0.1, 0.1, 0.14, 10), toon(0xffffff), 1.09, 1.12, 0.05, fit);
@@ -968,7 +1397,7 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at) {
     const dc = new THREE.Group(); dc.rotation.x = -0.18; fit.add(dc); const dk = toon(shadeHex(teamColor, -0.38), { side: THREE.DoubleSide });
     mk(new THREE.SphereGeometry(1.07, 28, 10, 0, Math.PI * 2, 0, Math.acos(0.3)), team, 0, 0, 0, dc, true);
     for (let i = 0; i < 4; i++) { const sm = mk(new THREE.TorusGeometry(1.075, 0.018, 4, 20, Math.PI * 0.4), dk, 0, 0, 0, dc); sm.rotation.set(0, i / 4 * Math.PI + Math.PI / 8, Math.PI * 0.1); }
-    for (const sd of [1, -1]) { const br = mk(new THREE.CylinderGeometry(1.0, 1.0, 0.13, 24, 1, false, -0.8, 1.6), dk, 0, 0.3, sd * 0.5, dc, true); br.rotation.set(sd > 0 ? 0.2 : -0.42, sd > 0 ? 0 : Math.PI, 0); if (sd > 0) br.position.y = 0.4; }
+    for (const sd of [1, -1]) { const br = mk(new THREE.CylinderGeometry(1.0, 1.0, 0.13, 24, 1, false, -0.8, 1.6), dk, 0, 0.48, sd * 0.5, dc, true); br.rotation.set(sd * 0.12, sd > 0 ? 0 : Math.PI, 0); }
     for (const sd of [-1, 1]) { const fl = mk(new THREE.SphereGeometry(0.42, 12, 8), dk, sd * 0.93, 0.62, 0, dc, true); fl.scale.set(0.28, 0.95, 0.85); fl.rotation.z = sd * 0.28; }
     for (const sd of [-1, 1]) { const bw = mk(new THREE.ConeGeometry(0.17, 0.32, 4), acc, sd * 0.18, 1.14, 0, dc, true); bw.rotation.z = sd * Math.PI / 2; bw.scale.z = 0.45; } mk(new THREE.SphereGeometry(0.1, 8, 6), toon(0xf2c230), 0, 1.14, 0.03, dc);
     return gr;
@@ -1031,7 +1460,8 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at) {
     mk(new THREE.SphereGeometry(1.06, 28, 8, 0, Math.PI * 2, 0, Math.acos(0.42)), team, 0, 0, 0, pc, true);
     mk(new THREE.CylinderGeometry(1.2, 0.98, 0.3, 28), team, 0, 0.74, 0, pc, true); mk(new THREE.CylinderGeometry(1.0, 1.04, 0.15, 28, 1, true), blk, 0, 0.5, 0, pc);
     const pk = mk(new THREE.CylinderGeometry(0.86, 0.86, 0.08, 24, 1, false, -0.85, 1.7), blk, 0, 0.5, 0.36, pc, true); pk.rotation.x = 0.2;
-    mk(new THREE.CircleGeometry(0.17, 6), basic(0xf2c230), 0, 0.72, 1.12, pc).rotation.x = -0.2;
+    // Lay the badge against the outward slope of the flared crown.
+    mk(new THREE.CircleGeometry(0.17, 6), basic(0xf2c230), 0, 0.74, 1.10, pc).rotation.x = Math.atan2(0.22, 0.3);
     return gr;
   }
   if (kind === 'flowers') {   // crown of flowers and leaves
@@ -1053,7 +1483,22 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at) {
     return gr;
   }
   if (kind === 'mirror') {   // doctor's head mirror on a band
+    if (P.eye === 'frog') {
+      // Anchor the hinge between the raised eyes, at the front of the tilted strap.
+      const strap = toon(0x285264, { side: THREE.DoubleSide });
+      ring(0.47, 0.10, strap, 1.045, 0.30);
+      const bracket = mk(new THREE.BoxGeometry(0.034, 0.077, 0.025), strap, 0.026, 0.23, 0.25, gr);
+      bracket.rotation.x = -0.24;
+      const mirror = new THREE.Group(); gr.add(mirror);
+      mirror.position.set(0.026, 0.295, 0.234); mirror.rotation.set(-0.26, 0.12, 0);
+      const rim = mk(new THREE.CylinderGeometry(0.071, 0.071, 0.023, 28), strap, 0, 0, 0, mirror);
+      rim.rotation.x = Math.PI / 2;
+      mk(new THREE.RingGeometry(0.015, 0.061, 28), basic(0xbad7e4), 0, 0, 0.012, mirror);
+      mk(new THREE.RingGeometry(0.041, 0.053, 16, 1, 0.4, 1.6), basic(0xf5fcff), 0, 0, 0.013, mirror);
+      return gr;
+    }
     ring(0.5, 0.09, team, 1.04, 0.16);
+    { const a = new THREE.Vector3(0.47, 0.47, 0.66), b = new THREE.Vector3(0.455, 0.69, 0.72), d = new THREE.Vector3().subVectors(b, a), br = mk(new THREE.CylinderGeometry(0.04, 0.05, d.length(), 8), acc, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, fit, true); br.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); }   /* p142: bracket band -> mirror */
     const md = mk(new THREE.CylinderGeometry(0.19, 0.19, 0.05, 20), acc, 0.46, 0.7, 0.74, fit, true); md.rotation.order = 'YXZ'; md.rotation.set(Math.PI / 2 - 0.7, 0.55, 0); const mf = mk(new THREE.CircleGeometry(0.15, 20), basic(0xeaf6ff), 0.475, 0.722, 0.762, fit); mf.rotation.order = 'YXZ'; mf.rotation.set(-0.7, 0.55, 0);
     return gr;
   }
@@ -1063,24 +1508,40 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at) {
     mk(new THREE.SphereGeometry(1.08, 28, 8, 0, Math.PI * 2, 0.5, Math.acos(0.16) - 0.5), team, 0, 0, 0, pg, true);
     mk(new THREE.TorusGeometry(0.53, 0.09, 8, 24), acc, 0, 0.94, 0, pg).rotation.x = Math.PI / 2; mk(new THREE.TorusGeometry(1.07, 0.07, 8, 30), acc, 0, 0.18, 0, pg).rotation.x = Math.PI / 2;
     for (const sd of [-1, 1]) mk(new THREE.SphereGeometry(0.34, 12, 10), team, sd * 0.95, -0.12, 0.42, fit, true).scale.set(0.5, 1.1, 0.9);
+    for (const sd of [-1, 1]) { const a = new THREE.Vector3(sd * 1.0, 0.3, 0.02), b = new THREE.Vector3(sd * 0.97, -0.02, 0.36), d = new THREE.Vector3().subVectors(b, a), sp = mk(new THREE.CapsuleGeometry(0.1, d.length(), 3, 8), team, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, fit, true); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); sp.scale.z = 0.6; }   /* p143: side strap cap -> cheek pad */
     return gr;
   }
   if (kind === 'turban') {   // khăn đóng: stacked rolls of cloth, higher at the back
     if (!fit.parent) gr.add(fit);
     const tb = new THREE.Group(); tb.rotation.x = -0.22; fit.add(tb);
     for (let i = 0; i < 4; i++) { const y = 0.36 + i * 0.13, r = Math.sqrt(1 - y * y) * 1.05; mk(new THREE.TorusGeometry(r, 0.09, 8, 30), i === 1 ? acc : team, 0, y, 0, tb, i === 0 || i === 3).rotation.x = Math.PI / 2; }
-    mk(new THREE.SphereGeometry(1.0, 20, 6, 0, Math.PI * 2, 0, Math.acos(0.72)), toon(shadeHex(teamColor, -0.2)), 0, 0, 0, tb);
+    // Keep the cloth above the skull between the top roll and the crown.
+    mk(new THREE.SphereGeometry(1.035, 20, 6, 0, Math.PI * 2, 0, Math.acos(0.72)), toon(shadeHex(teamColor, -0.2)), 0, 0, 0, tb);
     return gr;
   }
   if (kind === 'astro') {   // glass bubble with a collar ring and an antenna
     if (!fit.parent) gr.add(fit);
-    const gl = mk(new THREE.SphereGeometry(1.5, 28, 18), basic(0xbfe6ff, { transparent: true, opacity: 0.32, depthWrite: false }), 0, 0.12, 0.04, fit); gl.renderOrder = 4;
-    const sh = mk(new THREE.SphereGeometry(1.51, 12, 6, 0.9, 0.5, 0.75, 0.55), basic(0xffffff, { transparent: true, opacity: 0.7, depthWrite: false }), 0, 0.12, 0.04, fit); sh.renderOrder = 5;
-    const s2 = mk(new THREE.SphereGeometry(1.51, 8, 4, 2.0, 0.22, 1.0, 0.3), basic(0xffffff, { transparent: true, opacity: 0.7, depthWrite: false }), 0, 0.12, 0.04, fit); s2.renderOrder = 5;
-    for (const b of [gl, sh, s2]) b.scale.y = Math.max(1, 1.12 / P.sq[1]);   // a flat head (frog) squashes the bubble: keep it tall enough to clear eyes that sit on top
-    mk(new THREE.TorusGeometry(0.92, 0.17, 8, 28), team, 0, -0.98, 0, fit, true).rotation.x = Math.PI / 2;
-    mk(new THREE.TorusGeometry(0.92, 0.06, 6, 28), acc, 0, -0.84, 0, fit).rotation.x = Math.PI / 2;
-    mk(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), toon(0x8a93a6), 0.75, 1.55, 0, fit); mk(new THREE.SphereGeometry(0.09, 10, 8), toon(0xff5e5e), 0.75, 1.84, 0, fit);
+    const tubeC = worn.neck ? .085 : worn.back ? .10 : .13, wfC = P.wool ? 1.2 : 1;
+    const capTop = -(.27 * (P.torso ? P.torso[1] : 1.08) - .026 + (P.headY || 0)) / ((P.head || 1.18) * .34 * P.sq[1] * wfC);   // top of the sleeve caps, in units of this head
+    const collarY = Math.max(worn.neck ? -.70 : -.98, capTop + tubeC + .03);   // round 2: resting above the shoulder caps
+    const height = Math.max(1, 1.12 / P.sq[1]);
+    const bottom = (collarY - .12) / height;
+    const DR = 1.36, CR = Math.max(0.80, Math.sqrt(Math.max(0, 1 - collarY * collarY)) + tubeC + 0.04);   // fit 2026-11-22: bubble radius (was 1.5) and collar radius (was 0.92), in skull radii
+    const dome = new THREE.SphereGeometry(DR, 28, 24, 0, Math.PI*2, 0, Math.acos(bottom/DR));
+    const vertices = dome.attributes.position, rimRadius = Math.sqrt(DR**2-bottom**2);
+    for (let i=0; i<vertices.count; i++) {
+      const y=vertices.getY(i), blend=clamp(y/bottom,0,1)**2;
+      const taper=1+(CR/rimRadius-1)*blend;
+      vertices.setXYZ(i,vertices.getX(i)*taper,y,vertices.getZ(i)*taper-.04*blend);
+    }
+    dome.computeVertexNormals();
+    const gl = mk(dome, basic(0xbfe6ff, { transparent: true, opacity: 0.32, depthWrite: false }), 0, 0.12, 0.04, fit); gl.renderOrder = 4;
+    const sh = mk(new THREE.SphereGeometry(DR + 0.01, 12, 6, 0.9, 0.5, 0.75, 0.55), basic(0xffffff, { transparent: true, opacity: 0.7, depthWrite: false }), 0, 0.12, 0.04, fit); sh.renderOrder = 5;
+    const s2 = mk(new THREE.SphereGeometry(DR + 0.01, 8, 4, 2.0, 0.22, 1.0, 0.3), basic(0xffffff, { transparent: true, opacity: 0.7, depthWrite: false }), 0, 0.12, 0.04, fit); s2.renderOrder = 5;
+    for (const b of [gl, sh, s2]) b.scale.y = height;
+    mk(new THREE.TorusGeometry(CR, worn.neck ? .085 : worn.back ? .10 : .13, 8, 28), team, 0, collarY, 0, fit, true).rotation.x = Math.PI / 2;
+    mk(new THREE.TorusGeometry(CR, 0.05, 6, 28), acc, 0, collarY + (worn.neck ? .07 : worn.back ? .085 : .11), 0, fit).rotation.x = Math.PI / 2;
+    mk(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), toon(0x8a93a6), 0.68, 1.42, 0, fit); mk(new THREE.SphereGeometry(0.09, 10, 8), toon(0xff5e5e), 0.68, 1.71, 0, fit);
     return gr;
   }
   if (kind === 'hero') {   // helmet with a crest from the brow to the nape and a band over the brow
@@ -1108,9 +1569,98 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at) {
   }
   return gr;
 }
+/* p125 */ // fit pass kernels: top-level functions on flat arrays (a closure made inside buildCharacter is a new object in every build and keeps losing its optimised code)
+function fitBalls(P, np, sz, out) {   // bounding ball (centre, radius) of every run of `sz` points
+  for (let c = 0, i0 = 0; i0 < np; c++, i0 += sz) { const i1 = Math.min(np, i0 + sz); let cx = 0, cy = 0, cz = 0, r2 = 0; for (let i = i0; i < i1; i++) { cx += P[i * 3]; cy += P[i * 3 + 1]; cz += P[i * 3 + 2]; } cx /= i1 - i0; cy /= i1 - i0; cz /= i1 - i0;
+    for (let i = i0; i < i1; i++) { const dx = P[i * 3] - cx, dy = P[i * 3 + 1] - cy, dz = P[i * 3 + 2] - cz, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r2) r2 = d2; } out[c * 4] = cx; out[c * 4 + 1] = cy; out[c * 4 + 2] = cz; out[c * 4 + 3] = Math.sqrt(r2); } }
+// can a point of ball k of B (local to a mesh with world matrix m) be in the tail root, in one of the obstacles aI of pO, or in a resting arm?
+function fitBallOn(B, k, m, fs, fu, pO, aI, na, hasRoot, rcx, rcy, rcz, rootR, uE, arms, shX, shY) {
+  const lx = B[k], ly = B[k + 1], lz = B[k + 2], cr = B[k + 3] * fs + 1e-6, wx = m[0] * lx + m[4] * ly + m[8] * lz + m[12], wy = m[1] * lx + m[5] * ly + m[9] * lz + m[13], wz = m[2] * lx + m[6] * ly + m[10] * lz + m[14];
+  if (hasRoot) { const dx = wx - rcx, dy = wy - rcy, dz = wz - rcz; if (!(dx * dx + dy * dy + dz * dz > (rootR + cr) * (rootR + cr))) return true; }
+  for (let a = 0; a < na; a++) { const o = aI[a] * 28, dx = wx - pO[o + 21], dy = wy - pO[o + 22], dz = wz - pO[o + 23], rr = pO[o + 24] + cr; if (!(dx * dx + dy * dy + dz * dz > rr * rr)) return true; }
+  if (arms) { const mx = uE[0] * wx + uE[4] * wy + uE[8] * wz + uE[12], my = uE[1] * wx + uE[5] * wy + uE[9] * wz + uE[13], mz = uE[2] * wx + uE[6] * wy + uE[10] * wz + uE[14], ay = Math.min(shY, Math.max(shY - 0.32, my)); { const hx = Math.abs(mx) - shX, hy = my - ay; if (!(Math.sqrt(hx * hx + hy * hy + mz * mz) > 0.062 + cr * fu + 1e-6)) return true; } }
+  return false; }
+// pen() of the fit pass for the sample points of one mesh: K = { P local points, L / L2 balls of runs / blocks, W world points, Wv which runs of W are valid }, m = world
+// matrix, pO = 28 numbers per obstacle (inverse world matrix, kind, 4 parameters, ball centre + radius, 3 reciprocals), aI = the obstacles near this mesh.
+// Returns the count (a point in the tail root or in an obstacle: 1, in a resting arm: 3 more), or -1 at the first point that counts when `any`.
+function fitPenPts(K, np, m, aff, fs, fu, pO, aI, na, hasRoot, rcx, rcy, rcz, rootR, uE, arms, shX, shY, any) {
+  const P = K.P, L = K.L, L2 = K.L2, W = K.W, Wv = K.Wv, CH = 16, nc = Wv.length, nc2 = L2.length / 4, rLo = rootR > 0 ? rootR * rootR * (1 - 1e-12) : -1, rHi = rootR > 0 ? rootR * rootR * (1 + 1e-12) : Infinity; let n = 0;
+  const r0 = m[0], r1 = m[1], r2 = m[2], r3 = m[3], r4 = m[4], r5 = m[5], r6 = m[6], r7 = m[7], r8 = m[8], r9 = m[9], r10 = m[10], r11 = m[11], r12 = m[12], r13 = m[13], r14 = m[14], r15 = m[15];
+  for (let c2 = 0; c2 < nc2; c2++) { if (aff && !fitBallOn(L2, c2 * 4, m, fs, fu, pO, aI, na, hasRoot, rcx, rcy, rcz, rootR, uE, arms, shX, shY)) continue;   // no point of this block of runs can count
+    for (let c = c2 * CH, cEnd = Math.min(nc, c2 * CH + CH); c < cEnd; c++) { const i0 = c * CH, i1 = Math.min(np, i0 + CH);
+      if (aff && !fitBallOn(L, c * 4, m, fs, fu, pO, aI, na, hasRoot, rcx, rcy, rcz, rootR, uE, arms, shX, shY)) continue;   // no point of this run can be in the tail, a wing or a resting arm
+      if (!Wv[c]) { Wv[c] = 1; for (let i = i0; i < i1; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], den = r3 * x + r7 * y + r11 * z + r15, s = den === 1 ? 1 : 1 / den; W[i * 3] = (r0 * x + r4 * y + r8 * z + r12) * s; W[i * 3 + 1] = (r1 * x + r5 * y + r9 * z + r13) * s; W[i * 3 + 2] = (r2 * x + r6 * y + r10 * z + r14) * s; } }
+      for (let i = i0; i < i1; i++) { const fx = W[i * 3], fy = W[i * 3 + 1], fz = W[i * 3 + 2];
+        if (hasRoot) { const dx = fx - rcx, dy = fy - rcy, dz = fz - rcz, d2 = dx * dx + dy * dy + dz * dz; if (d2 < rHi && (d2 < rLo || Math.sqrt(d2) < rootR)) { if (any) return -1; n++; continue; } }   // (the square root only within 1e-12 of the limit)
+        for (let a = 0; a < na; a++) { const o = aI[a] * 28, bx = fx - pO[o + 21], by = fy - pO[o + 22], bz = fz - pO[o + 23], R = pO[o + 24]; if (bx * bx + by * by + bz * bz > R * R) continue;   // outside the ball of the obstacle: no hit possible
+          const den = pO[o + 3] * fx + pO[o + 7] * fy + pO[o + 11] * fz + pO[o + 15], s = den === 1 ? 1 : 1 / den, qx = (pO[o] * fx + pO[o + 4] * fy + pO[o + 8] * fz + pO[o + 12]) * s, qy = (pO[o + 1] * fx + pO[o + 5] * fy + pO[o + 9] * fz + pO[o + 13]) * s, qz = (pO[o + 2] * fx + pO[o + 6] * fy + pO[o + 10] * fz + pO[o + 14]) * s, kind = pO[o + 16]; let hit = false;
+          if (kind === 0) { const v1 = qx * pO[o + 25], v2 = (qy - pO[o + 20]) * pO[o + 26], v3 = qz * pO[o + 27], v = v1 * v1 + v2 * v2 + v3 * v3;   // estimate with the reciprocals; the exact divisions only within 1e-8 of the limit
+            if (v < 0.93999999) hit = true; else if (!(v > 0.94000001)) { const u1 = qx / pO[o + 17], u2 = (qy - pO[o + 20]) / pO[o + 18], u3 = qz / pO[o + 19]; hit = u1 * u1 + u2 * u2 + u3 * u3 < 0.94; } }   // tail segment: (x / ea)^2 + ((y - ec) / eh)^2 + (z / eb)^2
+          else if (kind === 1) { const dx = qx - pO[o + 17], dy = qy - pO[o + 18], dz = qz - pO[o + 19]; hit = Math.sqrt(dx * dx + dy * dy + dz * dz) < pO[o + 20]; }   // ball tail
+          else { const h = pO[o + 17], rad = pO[o + 18]; if (Math.abs(qy) < h / 2) { const rr = rad * (0.5 - qy / h) * 0.5 + 0.004; hit = -qz < rr && 0.866 * qx + 0.5 * qz < rr && -0.866 * qx + 0.5 * qz < rr; } }   // 3-sided cone (wing): inside its triangle
+          if (hit) { if (any) return -1; n++; break; } }
+        if (arms) { const den = uE[3] * fx + uE[7] * fy + uE[11] * fz + uE[15], s = den === 1 ? 1 : 1 / den, qx = (uE[0] * fx + uE[4] * fy + uE[8] * fz + uE[12]) * s, qy = (uE[1] * fx + uE[5] * fy + uE[9] * fz + uE[13]) * s, qz = (uE[2] * fx + uE[6] * fy + uE[10] * fz + uE[14]) * s;
+          const ay = Math.min(shY, Math.max(shY - 0.32, qy)), hx = Math.abs(qx) - shX, hy = qy - ay; if (hx < 0.062 && hx > -0.062 && hy < 0.062 && hy > -0.062 && qz < 0.062 && qz > -0.062 && Math.hypot(hx, hy, qz) < 0.062) n += 3; } } } }   // resting arms (hypot only inside its bounding cube)
+  return n; }
+/* p126 */ // Ray against a list of meshes with the results of THREE.Raycaster.intersectObjects(list, false): returns true / false
+// (nearest = false: is there any hit) or the world point of the first hit of the sorted list / null (nearest = true).
+// `cache` = a Map that lives as long as the geometries of the list stay as they are (per-triangle bounding balls).
+const fitRaySph = new THREE.Sphere(), fitRayInv = new THREE.Matrix4(), fitRayL = new THREE.Ray(), fitRayA = new THREE.Vector3(), fitRayB = new THREE.Vector3(), fitRayC = new THREE.Vector3(), fitRayP = new THREE.Vector3(), fitRayTmp = [];
+function fitRayHit(rc, list, cache, nearest) { const ray = rc.ray; let best = null, bestD = Infinity;
+  for (const o of list) { if (!o.layers.test(rc.layers)) continue; const ge = o.geometry, mat = o.material, pa = ge && ge.attributes.position, ix = ge && ge.index;
+    if (o.raycast !== THREE.Mesh.prototype.raycast || !ge || mat === undefined || Array.isArray(mat) || o.isSkinnedMesh || (ge.morphAttributes.position && o.morphTargetInfluences) || !pa || pa.isInterleavedBufferAttribute || pa.normalized || pa.itemSize !== 3 || (ix && (ix.isInterleavedBufferAttribute || ix.normalized || ix.itemSize !== 1)) || ge.drawRange.start !== 0 || ge.drawRange.count !== Infinity) {
+      fitRayTmp.length = 0; o.raycast(rc, fitRayTmp); if (fitRayTmp.length && !nearest) { fitRayTmp.length = 0; return true; } for (const h of fitRayTmp) if (h.distance < bestD) { bestD = h.distance; best = (best || new THREE.Vector3()).copy(h.point); } fitRayTmp.length = 0; continue; }
+    if (ge.boundingSphere === null) ge.computeBoundingSphere();
+    fitRaySph.copy(ge.boundingSphere); fitRaySph.applyMatrix4(o.matrixWorld); if (ray.intersectsSphere(fitRaySph) === false) continue;
+    fitRayInv.copy(o.matrixWorld).invert(); fitRayL.copy(ray).applyMatrix4(fitRayInv);
+    if (ge.boundingBox !== null && fitRayL.intersectsBox(ge.boundingBox) === false) continue;
+    const A = pa.array, I = ix ? ix.array : null, ntA = (ix ? ix.count : pa.count) / 3, nt = Math.floor(ntA), dx = fitRayL.direction.x, dy = fitRayL.direction.y, dz = fitRayL.direction.z, d2 = dx * dx + dy * dy + dz * dz;
+    if (nt !== ntA || !(d2 > 0.999 && d2 < 1.001)) { fitRayTmp.length = 0; o.raycast(rc, fitRayTmp); if (fitRayTmp.length && !nearest) { fitRayTmp.length = 0; return true; } for (const h of fitRayTmp) if (h.distance < bestD) { bestD = h.distance; best = (best || new THREE.Vector3()).copy(h.point); } fitRayTmp.length = 0; continue; }   // (a degenerate world matrix or a ragged index: the original call)
+    let tc = cache.get(ge);
+    if (!tc || tc.A !== A || tc.I !== I || tc.nt !== nt) { const B = new Float64Array(nt * 4);   // per triangle: centre of its corners, radius of a ball round it (with margin)
+      for (let t = 0; t < nt; t++) { const a = (I ? I[t * 3] : t * 3) * 3, b = (I ? I[t * 3 + 1] : t * 3 + 1) * 3, c2 = (I ? I[t * 3 + 2] : t * 3 + 2) * 3, cx = (A[a] + A[b] + A[c2]) / 3, cy = (A[a + 1] + A[b + 1] + A[c2 + 1]) / 3, cz = (A[a + 2] + A[b + 2] + A[c2 + 2]) / 3;
+        const ux = A[a] - cx, uy = A[a + 1] - cy, uz = A[a + 2] - cz, vx = A[b] - cx, vy = A[b + 1] - cy, vz = A[b + 2] - cz, wx = A[c2] - cx, wy = A[c2 + 1] - cy, wz = A[c2 + 2] - cz;
+        B[t * 4] = cx; B[t * 4 + 1] = cy; B[t * 4 + 2] = cz; B[t * 4 + 3] = Math.sqrt(Math.max(ux * ux + uy * uy + uz * uz, vx * vx + vy * vy + vz * vz, wx * wx + wy * wy + wz * wz)) * 1.001 + 1e-7; }
+      tc = { A, I, nt, B }; cache.set(ge, tc); }
+    const B = tc.B, ox = fitRayL.origin.x, oy = fitRayL.origin.y, oz = fitRayL.origin.z, back = mat.side === THREE.BackSide, cull = mat.side === THREE.FrontSide;
+    for (let t = 0; t < nt; t++) { const px = B[t * 4] - ox, py = B[t * 4 + 1] - oy, pz = B[t * 4 + 2] - oz, r = B[t * 4 + 3]; if (!(px * dx + py * dy + pz * dz >= -r)) { if (r === r && px === px && py === py && pz === pz) continue; }   // the whole ball lies behind the ray's origin (NaN: exact test)
+      const ux = py * dz - pz * dy, uy = pz * dx - px * dz, uz = px * dy - py * dx; if (ux * ux + uy * uy + uz * uz > r * r * 1.002) continue;   // the ray's line passes outside the ball (|d| is 1 within 1e-3)
+      const a = I ? I[t * 3] : t * 3, b = I ? I[t * 3 + 1] : t * 3 + 1, c2 = I ? I[t * 3 + 2] : t * 3 + 2; fitRayA.fromBufferAttribute(pa, a); fitRayB.fromBufferAttribute(pa, b); fitRayC.fromBufferAttribute(pa, c2);
+      const hit = back ? fitRayL.intersectTriangle(fitRayC, fitRayB, fitRayA, true, fitRayP) : fitRayL.intersectTriangle(fitRayA, fitRayB, fitRayC, cull, fitRayP); if (hit === null) continue;
+      fitRayP.applyMatrix4(o.matrixWorld); const dist = ray.origin.distanceTo(fitRayP); if (dist < rc.near || dist > rc.far) continue;
+      if (!nearest) return true; if (dist < bestD) { bestD = dist; best = (best || new THREE.Vector3()).copy(fitRayP); } } }
+  return nearest ? best : false; }
+/* p127 */ // lowest world y of n vertices (flat xyz array A) under the world matrix elements e, starting from lo (same arithmetic as Vector3.applyMatrix4)
+function fitLowY(A, n, e, lo) { const e1 = e[1], e3 = e[3], e5 = e[5], e7 = e[7], e9 = e[9], e11 = e[11], e13 = e[13], e15 = e[15];
+  for (let i = 0; i < n; i++) { const x = A[i * 3], y = A[i * 3 + 1], z = A[i * 3 + 2], den = e3 * x + e7 * y + e11 * z + e15, s = den === 1 ? 1 : 1 / den, wy = (e1 * x + e5 * y + e9 * z + e13) * s;   /* no division when the denominator is exactly 1: x * 1 is x */ if (wy < lo) lo = wy; } return lo; }
+/* p128 */ // meas() of the pack seat search for the sample points i0..i1 (flat xyz array S, local to a mesh with world matrix elements m):
+// acc = [smallest gap to the torso, deepest in the skull, lowest point, points in the tail root] is carried on. sE / uE = inverse skull / upper-body matrix elements.
+function fitMeasRun(S, i0, i1, m, sE, uE, hasT, tcx, tcy, tcz, tailR, skMin, ea, eb, ec, tc, acc) { let gap = acc[0], hd = acc[1], lo = acc[2], tl = acc[3];
+  const tLo = tailR > 0 ? tailR * tailR * (1 - 1e-12) : -1, tHi = tailR > 0 ? tailR * tailR * (1 + 1e-12) : Infinity, iea = 1 / ea, ieb = 1 / eb, iec = 1 / ec, skOK = skMin > 1e-3;
+  let hT = skOK ? 0.34 - hd / skMin + 1e-9 : 0, hT2 = skOK ? (hT > 0 ? hT * hT : -1) : Infinity;   // a point further than hT from the skull centre cannot raise hd
+  for (let i = i0; i < i1; i++) { const px = S[i * 3], py = S[i * 3 + 1], pz = S[i * 3 + 2], den = m[3] * px + m[7] * py + m[11] * pz + m[15], s = den === 1 ? 1 : 1 / den, wx = (m[0] * px + m[4] * py + m[8] * pz + m[12]) * s, wy = (m[1] * px + m[5] * py + m[9] * pz + m[13]) * s, wz = (m[2] * px + m[6] * py + m[10] * pz + m[14]) * s;
+    if (hasT) { const dx = wx - tcx, dy = wy - tcy, dz = wz - tcz, d2 = dx * dx + dy * dy + dz * dz; if (d2 < tHi && (d2 < tLo || Math.sqrt(d2) < tailR)) tl++; }
+    { const den2 = sE[3] * wx + sE[7] * wy + sE[11] * wz + sE[15], s2 = den2 === 1 ? 1 : 1 / den2, qx = (sE[0] * wx + sE[4] * wy + sE[8] * wz + sE[12]) * s2, qy = (sE[1] * wx + sE[5] * wy + sE[9] * wz + sE[13]) * s2, qz = (sE[2] * wx + sE[6] * wy + sE[10] * wz + sE[14]) * s2, q2 = qx * qx + qy * qy + qz * qz;
+      if (!(q2 > hT2)) { hd = Math.max(hd, (0.34 - Math.sqrt(q2)) * skMin); if (skOK) { hT = 0.34 - hd / skMin + 1e-9; hT2 = hT > 0 ? hT * hT : -1; } } }
+    const den3 = uE[3] * wx + uE[7] * wy + uE[11] * wz + uE[15], s3 = den3 === 1 ? 1 : 1 / den3, ux = (uE[0] * wx + uE[4] * wy + uE[8] * wz + uE[12]) * s3, uy = (uE[1] * wx + uE[5] * wy + uE[9] * wz + uE[13]) * s3, uz = (uE[2] * wx + uE[6] * wy + uE[10] * wz + uE[14]) * s3;
+    lo = Math.min(lo, uy); const b2 = uy - tc, a1 = ux * iea, a2 = b2 * ieb, a3 = uz * iec, lq = Math.sqrt(a1 * a1 + a2 * a2 + a3 * a3), dq = Math.sqrt(ux * ux + b2 * b2 + uz * uz);
+    if (lq < 1e300 && (lq - 1) * dq > (gap + 1e-9) * lq) continue;   // cannot lower the gap: the estimate (lq - 1) / lq * dq is more than 1e-9 above it
+    const l = Math.hypot(ux / ea, (uy - tc) / eb, uz / ec), d = Math.hypot(ux, uy - tc, uz); gap = Math.min(gap, (l - 1) / l * d); }
+  acc[0] = gap; acc[1] = hd; acc[2] = lo; acc[3] = tl; }
+/* p131 */ // nv vertices (positions pa, normals na: flat float arrays) moved by the matrix elements e / normal-matrix elements q into the Float32Arrays tp, tn
+// (Vector3.applyMatrix4; applyMatrix3 + normalize)
+function fitBakePN(pa, na, nv, e, q, tp, tn) { const e0 = e[0], e1 = e[1], e2 = e[2], e3 = e[3], e4 = e[4], e5 = e[5], e6 = e[6], e7 = e[7], e8 = e[8], e9 = e[9], e10 = e[10], e11 = e[11], e12 = e[12], e13 = e[13], e14 = e[14], e15 = e[15], q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3], q4 = q[4], q5 = q[5], q6 = q[6], q7 = q[7], q8 = q[8];
+  for (let i = 0, k = 0; i < nv; i++, k += 3) { const x = pa[k], y = pa[k + 1], z = pa[k + 2], den = e3 * x + e7 * y + e11 * z + e15, s = den === 1 ? 1 : 1 / den; tp[k] = (e0 * x + e4 * y + e8 * z + e12) * s; tp[k + 1] = (e1 * x + e5 * y + e9 * z + e13) * s; tp[k + 2] = (e2 * x + e6 * y + e10 * z + e14) * s;
+    const a = na[k], b = na[k + 1], c = na[k + 2], nx = q0 * a + q3 * b + q6 * c, ny = q1 * a + q4 * b + q7 * c, nz = q2 * a + q5 * b + q8 * c, t = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); tn[k] = nx * t; tn[k + 1] = ny * t; tn[k + 2] = nz * t; } }
+/* p133 */ // an upper bound of how much the linear part of the matrix elements e, applied after a scaling by (a, b, c), can stretch a vector:
+// the square root of the largest absolute row sum of M^T M (never below the true largest stretch; equal to it for a rotation with uniform scale)
+function fitNorm3(e, a, b, c) { const m0 = e[0] * a, m1 = e[1] * a, m2 = e[2] * a, m3 = e[4] * b, m4 = e[5] * b, m5 = e[6] * b, m6 = e[8] * c, m7 = e[9] * c, m8 = e[10] * c;
+  const g00 = m0 * m0 + m1 * m1 + m2 * m2, g11 = m3 * m3 + m4 * m4 + m5 * m5, g22 = m6 * m6 + m7 * m7 + m8 * m8, g01 = Math.abs(m0 * m3 + m1 * m4 + m2 * m5), g02 = Math.abs(m0 * m6 + m1 * m7 + m2 * m8), g12 = Math.abs(m3 * m6 + m4 * m7 + m5 * m8);
+  return Math.sqrt(Math.max(g00 + g01 + g02, g01 + g11 + g12, g02 + g12 + g22)); }
 // Gear groups (hat, glasses, neck, back) are built from many small meshes that never move against each other: bake them into one
 // mesh per material (outline shells into one more), so a fully dressed athlete costs a handful of draw calls instead of a hundred.
 function mergeStaticGroup(g) {
+  if (window.__noMerge) return;   // tests/gear-buried-parts.py measures every piece of an item on its own
   g.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), buckets = new Map(), m4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3(), list = [], keep = [];
   g.traverse((o) => { if (o.isMesh) list.push(o); });
@@ -1119,21 +1669,863 @@ function mergeStaticGroup(g) {
     const ge = o.geometry; m4.multiplyMatrices(inv, o.matrixWorld);
     if (!ge.attributes.position || !ge.attributes.normal || Array.isArray(o.material) || o.material.map || m4.determinant() <= 0) { keep.push(o); continue; }
     const key = o.material.uuid + '|' + (o.userData.isOutline ? 1 : 0) + '|' + o.renderOrder;
-    let b = buckets.get(key); if (!b) buckets.set(key, b = { mat: o.material, ol: !!o.userData.isOutline, ro: o.renderOrder, pos: [], nor: [] });
-    const gg = ge.index ? ge.toNonIndexed() : ge, P = gg.attributes.position, N = gg.attributes.normal; nm.getNormalMatrix(m4);
-    for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m4); b.pos.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); b.nor.push(v.x, v.y, v.z); }
-    if (gg !== ge) gg.dispose();
+    let b = buckets.get(key); if (!b) buckets.set(key, b = { mat: o.material, ol: !!o.userData.isOutline, ro: o.renderOrder, pos: [], nor: [], len: 0 });
+    /* p129 */ const P0 = ge.attributes.position, N0 = ge.attributes.normal, IX = ge.index, plain = (a) => !a.isInterleavedBufferAttribute && !a.normalized && a.itemSize === 3 && a.array instanceof Float32Array;
+    if (plain(P0) && plain(N0) && N0.count >= P0.count && (!IX || (!IX.isInterleavedBufferAttribute && !IX.normalized && IX.itemSize === 1))) { nm.getNormalMatrix(m4);
+      const pa = P0.array, na = N0.array, nv = P0.count, e = m4.elements, q = nm.elements, e0 = e[0], e1 = e[1], e2 = e[2], e3 = e[3], e4 = e[4], e5 = e[5], e6 = e[6], e7 = e[7], e8 = e[8], e9 = e[9], e10 = e[10], e11 = e[11], e12 = e[12], e13 = e[13], e14 = e[14], e15 = e[15], q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3], q4 = q[4], q5 = q[5], q6 = q[6], q7 = q[7], q8 = q[8];
+      const tp = new Float32Array(nv * 3), tn = new Float32Array(nv * 3);
+      for (let i = 0, k = 0; i < nv; i++, k += 3) { const x = pa[k], y = pa[k + 1], z = pa[k + 2], den = e3 * x + e7 * y + e11 * z + e15, s = den === 1 ? 1 : 1 / den; tp[k] = (e0 * x + e4 * y + e8 * z + e12) * s; tp[k + 1] = (e1 * x + e5 * y + e9 * z + e13) * s; tp[k + 2] = (e2 * x + e6 * y + e10 * z + e14) * s;
+        const a = na[k], b2 = na[k + 1], c2 = na[k + 2], nx = q0 * a + q3 * b2 + q6 * c2, ny = q1 * a + q4 * b2 + q7 * c2, nz = q2 * a + q5 * b2 + q8 * c2, t = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); tn[k] = nx * t; tn[k + 1] = ny * t; tn[k + 2] = nz * t; }
+      if (IX) { THREE.MathUtils.generateUUID();   // (the UUID of the old throw-away un-indexed copy: same draws from Math.random as before)
+        const ia = IX.array, ni = ia.length, op = new Float32Array(ni * 3), on = new Float32Array(ni * 3); for (let i = 0, k = 0; i < ni; i++, k += 3) { const s = ia[i] * 3; op[k] = tp[s]; op[k + 1] = tp[s + 1]; op[k + 2] = tp[s + 2]; on[k] = tn[s]; on[k + 1] = tn[s + 1]; on[k + 2] = tn[s + 2]; }
+        b.pos.push(op); b.nor.push(on); b.len += ni * 3; }
+      else { b.pos.push(tp); b.nor.push(tn); b.len += nv * 3; }
+    } else {
+      const gg = ge.index ? ge.toNonIndexed() : ge, P = gg.attributes.position, N = gg.attributes.normal, jp = [], jn = []; nm.getNormalMatrix(m4);
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m4); jp.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); jn.push(v.x, v.y, v.z); }
+      if (gg !== ge) gg.dispose(); b.pos.push(new Float32Array(jp)); b.nor.push(new Float32Array(jn)); b.len += jp.length; }
   }
   for (const o of keep) g.attach(o);                       // the few that cannot be baked stay as they are, moved up to the group
   for (const c of g.children.slice()) if (!keep.includes(c)) { c.traverse((o) => { if (o.isMesh && !keep.includes(o)) o.geometry.dispose(); }); g.remove(c); }
   for (const b of buckets.values()) {
-    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(b.pos, 3)); ge.setAttribute('normal', new THREE.Float32BufferAttribute(b.nor, 3));
+    const fp = new Float32Array(b.len), fn = new Float32Array(b.len); let at = 0; for (let i = 0; i < b.pos.length; i++) { fp.set(b.pos[i], at); fn.set(b.nor[i], at); at += b.pos[i].length; }
+    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); ge.setAttribute('normal', new THREE.Float32BufferAttribute(fn, 3));
     const mm = new THREE.Mesh(ge, b.mat); mm.renderOrder = b.ro; mm.userData.noOutline = true; if (b.ol) mm.userData.isOutline = true; g.add(mm);
   }
 }
 // in-match player size: the racket at full stretch reaches ~2.1 m, matching the sim's hit zone (REACH_H)
 const PLAYER_SCALE = 0.92;
-function buildCharacter(c, teamColor, scale, hand, gearIds) {
+// Serve holds fitted offline against game/model MD5 c5abe06fee2e39d73268d4c959432085.
+// Drop and hit share the address until the server chooses the shot.
+const gripPivot = new THREE.Vector3(), gripAxis = new THREE.Vector3(), gripTurn = new THREE.Quaternion();
+const serveHoldPoses = [
+  [[-0.132305596, -0.464906021, 0.485794559, 0.728259067], [-0.389418342, 0, 0, 0.921060994], [-0.561821613, -0.056370187, -0.082396074, 0.821212375]],
+  [[-0.09974192, -0.478592789, 0.489620726, 0.721991715], [-0.389418342, 0, 0, 0.921060994], [-0.563259664, -0.039492702, -0.057726323, 0.823314368]],
+  [[-0.133445905, 0.464968522, -0.485949416, 0.727907706], [-0.389418342, 0, 0, 0.921060994], [-0.561821613, 0.056370187, 0.082396074, 0.821212375]],
+  [[-0.101150771, 0.478735831, -0.48985654, 0.721540779], [-0.389418342, 0, 0, 0.921060994], [-0.563259664, 0.039492702, 0.057726323, 0.823314368]],
+  [[-0.095562802, -0.181965826, 0.789380285, 0.578476408], [-0.78332691, 0, 0, 0.621609968], [-0.335959518, -0.005644047, -0.016750511, 0.941710554]],
+  [[-0.097734071, 0.181254603, -0.789720313, 0.577872518], [-0.78332691, 0, 0, 0.621609968], [-0.335959518, 0.005644047, 0.016750511, 0.941710554]],
+  [[-0.433095964, -0.549001939, 0.53169577, 0.477832988], [-0.149438132, 0, 0, 0.988771078], [-0.520070158, -0.321400827, 0.219882136, 0.760184442]],
+  [[-0.400418814, -0.564732512, 0.533921103, 0.485458772], [-0.149438132, 0, 0, 0.988771078], [-0.564070869, -0.044213906, -0.008292406, 0.824500104]],
+  [[-0.433778552, 0.548808895, -0.531610969, 0.477529834], [-0.149438132, 0, 0, 0.988771078], [-0.520070158, 0.321400827, -0.219882136, 0.760184442]],
+  [[-0.401292862, 0.564560137, -0.533822184, 0.485046149], [-0.149438132, 0, 0, 0.988771078], [-0.564070869, 0.025400337, 0.037127569, 0.824500104]],
+  [[-0.415109363, -0.536621166, 0.641307634, 0.358394279], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.422406489, 0.535242793, -0.53619163, 0.497580593], [-0.149438132, 0, 0, 0.988771078], [-0.559504979, 0.132283828, 0.024810094, 0.81782616]],
+  [[-0.371448487, 0.563616715, -0.538184935, 0.504697133], [-0.149438132, 0, 0, 0.988771078], [-0.550410156, 0.184137627, -0.125975328, 0.804532294]],
+  [[-0.131365591, -0.154821472, 0.784854025, 0.585472077], [-0.78332691, 0, 0, 0.621609968], [-0.294102868, -0.369032575, 0.124344698, 0.87284412]],
+  [[-0.104485655, -0.180743559, 0.791797744, 0.57399551], [-0.78332691, 0, 0, 0.621609968], [-0.335959518, -0.005644047, -0.016750511, 0.941710554]],
+  [[-0.132991915, 0.154209195, -0.785014297, 0.585051475], [-0.78332691, 0, 0, 0.621609968], [-0.294102868, 0.369032575, -0.124344698, 0.87284412]],
+  [[-0.106613877, 0.180025403, -0.792103172, 0.573408145], [-0.78332691, 0, 0, 0.621609968], [-0.335959518, 0.005644047, 0.016750511, 0.941710554]],
+  [[-0.336038182, -0.6194082, 0.445621168, 0.552117376], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.270847236, -0.58868741, 0.333427895, 0.684773501], [-0.149438132, 0, 0, 0.988771078], [-0.561821613, -0.098122565, -0.018403081, 0.821212375]],
+  [[-0.336847304, 0.619328807, -0.445589753, 0.551738611], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.27185548, 0.588860985, -0.333339681, 0.684267489], [-0.149438132, 0, 0, 0.988771078], [-0.52244099, 0.027925558, 0.040818674, 0.851239926]],
+  [[-0.407581203, -0.548830811, 0.536014315, 0.495329141], [-0.149072159, -0.056292483, -0.041510941, 0.986349578], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.381966765, -0.569117962, 0.535694136, 0.493191573], [-0.149438132, 0, 0, 0.988771078], [-0.579054522, -0.009980523, -0.014588491, 0.815097188]],
+  [[-0.407581203, -0.548830811, 0.536014315, 0.495329141], [-0.149438132, 0, 0, 0.988771078], [-0.559504979, 0.024810094, -0.132283828, 0.81782616]],
+  [[-0.408396695, 0.548649178, -0.535922942, 0.494957391], [-0.149438132, 0, 0, 0.988771078], [-0.563259664, 0.039492702, 0.057726323, 0.823314368]],
+  [[-0.382969067, 0.568948536, -0.535591184, 0.492721362], [-0.149438132, 0, 0, 0.988771078], [-0.579054522, 0.009980523, 0.014588491, 0.815097188]],
+  [[-0.325480638, -0.618867162, 0.446129881, 0.558599964], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.290104208, -0.627713667, 0.421123211, 0.586915958], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.331178513, -0.626332318, 0.476816282, 0.520264214], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.326355163, 0.618799527, -0.446100423, 0.55818802], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.291171657, 0.627732011, -0.421082849, 0.586396473], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.383165614, 0.573418101, -0.534619625, 0.488423639], [-0.149438132, 0, 0, 0.988771078], [-0.539423558, 0.243903351, -0.16686326, 0.788473229]],
+  [[-0.141850135, -0.46811574, 0.488534437, 0.722551242], [-0.389418342, 0, 0, 0.921060994], [-0.561821613, -0.056370187, -0.082396074, 0.821212375]],
+  [[-0.252396211, -0.40119044, 0.685950263, 0.55210019], [-0.619068735, -0.010697171, -0.01407144, 0.785137864], [-0.319308786, 0, 0, 0.947650726]],
+  [[-0.142945397, 0.468155602, -0.488669418, 0.722218212], [-0.389418342, 0, 0, 0.921060994], [-0.561821613, 0.056370187, 0.082396074, 0.821212375]],
+  [[-0.251289649, 0.422647483, -0.683184788, 0.539889954], [-0.605186406, 0, 0, 0.796083799], [-0.319308786, 0, 0, 0.947650726]],
+  [[-0.419529784, -0.551039346, 0.533654703, 0.485348387], [-0.149438132, 0, 0, 0.988771078], [-0.604078339, -0.027925558, -0.040818674, 0.795388811]],
+  [[-0.389606393, -0.56419842, 0.54144826, 0.4865396], [-0.389024123, -0.041685125, -0.016911057, 0.920128577], [-0.319308786, 0, 0, 0.947650726]],
+  [[-0.416113267, -0.60008675, 0.525843706, 0.436158272], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.42029628, 0.550843501, -0.533564962, 0.485006089], [-0.149438132, 0, 0, 0.988771078], [-0.604078339, 0.027925558, 0.040818674, 0.795388811]],
+  [[-0.390557288, 0.564005538, -0.541351796, 0.486108004], [-0.389024123, 0.041685125, 0.016911057, 0.920128577], [-0.319308786, 0, 0, 0.947650726]],
+  [[-0.331243827, -0.617098375, 0.446041122, 0.557238225], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.274828991, -0.592675195, 0.333153635, 0.67986307], [-0.149438132, 0, 0, 0.988771078], [-0.52244099, -0.027925558, -0.040818674, 0.851239926]],
+  [[-0.336875126, -0.624313943, 0.476883184, 0.518969824], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.332074425, 0.617029467, -0.446010765, 0.556844333], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.2758274, 0.592830495, -0.333063447, 0.679367346], [-0.149438132, 0, 0, 0.988771078], [-0.52244099, 0.027925558, 0.040818674, 0.851239926]],
+  [[-0.31282647, -0.580356556, 0.329043228, 0.676059481], [-0.149438132, 0, 0, 0.988771078], [-0.559504979, -0.132283828, -0.024810094, 0.81782616]],
+  [[-0.283889151, -0.592907785, 0.332294595, 0.676348734], [-0.149438132, 0, 0, 0.988771078], [-0.563259664, -0.039492702, -0.057726323, 0.823314368]],
+  [[-0.313598254, 0.580425285, -0.328961954, 0.675682363], [-0.149438132, 0, 0, 0.988771078], [-0.559504979, 0.132283828, 0.024810094, 0.81782616]],
+  [[-0.284824332, 0.593042265, -0.332206353, 0.675880841], [-0.149438132, 0, 0, 0.988771078], [-0.563259664, 0.039492702, 0.057726323, 0.823314368]],
+  [[-0.123550086, -0.156755112, 0.783408648, 0.588586529], [-0.78332691, 0, 0, 0.621609968], [-0.305047334, 0.094362198, 0.280049939, 0.905325318]],
+  [[-0.095853469, -0.182970421, 0.790102085, 0.577124452], [-0.78332691, 0, 0, 0.621609968], [-0.335959518, -0.005644047, -0.016750511, 0.941710554]],
+  [[-0.123550086, -0.156755112, 0.783408648, 0.588586529], [-0.78332691, 0, 0, 0.621609968], [-0.294102868, -0.369032575, 0.124344698, 0.87284412]],
+  [[-0.125224385, 0.156139209, -0.783593052, 0.588150771], [-0.78332691, 0, 0, 0.621609968], [-0.305047334, -0.094362198, -0.280049939, 0.905325318]],
+  [[-0.098045175, 0.182250019, -0.790443136, 0.576516889], [-0.78332691, 0, 0, 0.621609968], [-0.335959518, 0.005644047, 0.016750511, 0.941710554]],
+  [[-0.250746904, 0.052430376, -0.599525065, 0.758252427], [-0.78332691, 0, 0, 0.621609968], [-0.319308786, 0, 0, 0.947650726]],
+  [[-0.148722146, -0.149551089, 0.787265484, 0.579421481], [-0.78332691, 0, 0, 0.621609968], [-0.294102868, -0.369032575, 0.124344698, 0.87284412]],
+  [[-0.095803279, -0.476090566, 0.48782613, 0.725386222], [-0.389418342, 0, 0, 0.921060994], [-0.563259664, -0.039492702, -0.057726323, 0.823314368]],
+  [[-0.150228982, 0.148955379, -0.787375414, 0.579036706], [-0.78332691, 0, 0, 0.621609968], [-0.294102868, 0.369032575, -0.124344698, 0.87284412]],
+  [[-0.097223607, 0.476248772, -0.488073156, 0.72492708], [-0.389418342, 0, 0, 0.921060994], [-0.563259664, 0.039492702, 0.057726323, 0.823314368]],
+  [[-0.422624285, -0.548719214, 0.533594872, 0.485358064], [-0.149438132, 0, 0, 0.988771078], [-0.604078339, -0.027925558, -0.040818674, 0.795388811]],
+  [[-0.398591635, -0.568296089, 0.533446327, 0.483321093], [-0.149438132, 0, 0, 0.988771078], [-0.564070869, -0.025400337, -0.037127569, 0.824500104]],
+  [[-0.344109249, -0.610074998, 0.526500562, 0.481865624], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.423363237, 0.548529437, -0.533506608, 0.48502549], [-0.149438132, 0, 0, 0.988771078], [-0.604078339, 0.027925558, 0.040818674, 0.795388811]],
+  [[-0.39949865, 0.568112235, -0.533345686, 0.482899261], [-0.149438132, 0, 0, 0.988771078], [-0.564070869, 0.025400337, 0.037127569, 0.824500104]],
+  [[-0.423363237, 0.548529437, -0.533506608, 0.48502549], [-0.197973871, 0.048901712, -0.007390771, 0.978958807], [-0.564642473, 0, 0, 0.825335615]],
+  [[0.103282242, -0.337442409, 0.668024419, 0.655140271], [-0.605186406, 0, 0, 0.796083799], [-0.564642473, 0, 0, 0.825335615]],
+  [[0.102830053, 0.336637945, -0.66928249, 0.654340754], [-0.605186406, 0, 0, 0.796083799], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.370901112, -0.563299152, 0.538315365, 0.505314752], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615], -0.21],
+  [[-0.417884566, -0.556335176, 0.532852711, 0.481592825], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615], -0.75],
+  [[-0.372557807, -0.589765189, 0.532554806, 0.479336083], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615]],
+  [[-0.418683763, 0.55612335, -0.532761413, 0.481244223], [-0.149438132, 0, 0, 0.988771078], [-0.564642473, 0, 0, 0.825335615], -0.75],
+];
+// Paw-local cork anchors and player-local axes fitted offline on model 9689621cd7b62bf22983a591822ef661.
+const serviceGrips = {
+  "cat|L|bare": {"anchor":[0.030764939,-0.073771872,-0.095451479],"axis":[0.103680071,0.456666667,-0.883575689]},
+  "cat|L|helmet": {"anchor":[0.030764939,-0.073771872,-0.095451479],"axis":[0.103680071,0.456666667,-0.883575689]},
+  "cat|L|demon": {"anchor":[0.016626874,-0.093734639,-0.082761341],"axis":[0.303867623,0.37,-0.877931927]},
+  "cat|R|bare": {"anchor":[-0.030892876,-0.073697946,-0.095460654],"axis":[-0.103680071,0.456666667,-0.883575689]},
+  "cat|R|helmet": {"anchor":[-0.030892876,-0.073697946,-0.095460654],"axis":[-0.103680071,0.456666667,-0.883575689]},
+  "cat|R|demon": {"anchor":[-0.016729924,-0.093649788,-0.082829216],"axis":[-0.303867623,0.37,-0.877931927]},
+  "bunny|L|bare": {"anchor":[0.030764939,-0.073771872,-0.095451479],"axis":[0.103680071,0.456666667,-0.883575689]},
+  "bunny|L|helmet": {"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.184123467,0.3244384948,-0.9278136731],"free":[-0.6401035237,-0.1367880754,-0.1302179121,0.744714574],"arm":[-0.0091849194,-0.2399682523,0.7406484109,0.6275115987]},
+  "bunny|L|demon": {"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.192834247,0.23,-0.953894624]},
+  "bunny|R|bare": {"anchor":[-0.030892876,-0.073697946,-0.095460654],"axis":[-0.103680071,0.456666667,-0.883575689]},
+  "bunny|R|helmet": {"anchor":[-0.025611056,-0.09827806,-0.075145652],"axis":[-0.1845359829,0.3244340398,-0.9277332725],"free":[-0.6401035237,0.1367880754,0.1302179121,0.744714574],"arm":[-0.0113719713,0.239400756,-0.7412304393,0.627005097]},
+  "bunny|R|demon": {"anchor":[-0.025611056,-0.09827806,-0.075145652],"axis":[-0.192834247,0.23,-0.953894624]},
+  "bear|L|bare": {"anchor":[0.042245163,-0.106599218,-0.047258336],"axis":[0.065407297,0.09,-0.993791671]},
+  "bear|L|helmet": {"anchor":[0.03441513,-0.109416035,-0.047641973],"axis":[0.0624282572,0.1857995937,-0.98060248],"free":[-0.643508083,-0.1153921337,-0.1098496538,0.7486755346],"arm":[-0.400418814,-0.564732512,0.533921103,0.485458772]},
+  "bear|L|demon": {"anchor":[0.058222561,-0.106279048,-0.028058263],"axis":[-0.067886787,-0.05,-0.996439353]},
+  "bear|R|bare": {"anchor":[-0.042268833,-0.106580657,-0.047271706],"axis":[-0.065407297,0.09,-0.993791671]},
+  "bear|R|helmet": {"anchor":[-0.046388619,-0.090525906,-0.06838132],"axis":[0.0257054987,0.4044815746,-0.9141848189],"free":[-0.643508083,0.1153921337,0.1098496538,0.7486755346],"arm":[-0.401292862,0.564560137,-0.533822184,0.485046149]},
+  "bear|R|demon": {"anchor":[-0.058209493,-0.106292738,-0.028042653],"axis":[0.067886787,-0.05,-0.996439353]},
+  "panda|L|bare": {"anchor":[0.02117727,-0.087452173,-0.083338573],"axis":[-0.016065602,0.316666667,-0.948400822]},
+  "panda|L|helmet": {"anchor":[0.005417099,-0.123684631,-0.02232999],"axis":[0.146449281,-0.136666667,-0.97973202],"free":[-0.61456173,-0.069558356,-0.056919142,0.783731923]},
+  "panda|L|demon": {"anchor":[0.01384699,-0.107390014,-0.060945999],"axis":[0.065407297,0.09,-0.993791671]},
+  "panda|R|bare": {"anchor":[-0.021269987,-0.08743894,-0.083327011],"axis":[0.016065602,0.316666667,-0.948400822]},
+  "panda|R|helmet": {"anchor":[-0.005377239,-0.123680233,-0.022371375],"axis":[-0.146449281,-0.136666667,-0.97973202],"free":[-0.61456173,0.069558356,0.056919142,0.783731923]},
+  "panda|R|demon": {"anchor":[-0.021269987,-0.08743894,-0.083327011],"axis":[0.016065602,0.316666667,-0.948400822]},
+  "fox|L|bare": {"anchor":[0.043909641,-0.110462489,-0.048941404],"axis":[0.065407297,0.09,-0.993791671]},
+  "fox|L|helmet": {"anchor":[0.025709698,-0.098895949,-0.07544318],"axis":[0.184123467,0.3244384948,-0.9278136731],"free":[-0.6401035237,-0.1367880754,-0.1302179121,0.744714574],"arm":[-0.0699848727,-0.2044956145,0.7742154386,0.5948731924]},
+  "fox|L|demon": {"anchor":[0.043909641,-0.110462489,-0.048941404],"axis":[0.065407297,0.09,-0.993791671]},
+  "fox|R|bare": {"anchor":[-0.043934984,-0.110442616,-0.048955719],"axis":[-0.065407297,0.09,-0.993791671]},
+  "fox|R|helmet": {"anchor":[-0.025774392,-0.098842218,-0.075486894],"axis":[-0.1845359829,0.3244340398,-0.9277332725],"free":[-0.6401035237,0.1367880754,0.1302179121,0.744714574],"arm":[-0.1135339276,0.1958547161,-0.7785380907,0.5853455553]},
+  "fox|R|demon": {"anchor":[-0.043934984,-0.110442616,-0.048955719],"axis":[-0.065407297,0.09,-0.993791671]},
+  "frog|L|bare": {"anchor":[0.02595999,-0.099764711,-0.075967495],"axis":[0.192834247,0.23,-0.953894624]},
+  "frog|L|helmet": {"anchor":[0.022041382,-0.089665936,-0.087619653],"axis":[0.0891713041,0.5413852607,-0.8360325819],"free":[-0.643508083,-0.1153921337,-0.1098496538,0.7486755346],"arm":[-0.2560469484,-0.5952739304,0.3162061499,0.6928943495]},
+  "frog|L|demon": {"anchor":[0.02595999,-0.099764711,-0.075967495],"axis":[0.192834247,0.23,-0.953894624]},
+  "frog|R|bare": {"anchor":[-0.026025679,-0.099710153,-0.076011882],"axis":[-0.192834247,0.23,-0.953894624]},
+  "frog|R|helmet": {"anchor":[-0.048126645,-0.094719196,-0.071450998],"axis":[0.0257054987,0.4044815746,-0.9141848189],"free":[-0.643508083,0.1153921337,0.1098496538,0.7486755346],"arm":[-0.27185548,0.588860985,-0.333339681,0.684267489]},
+  "frog|R|demon": {"anchor":[-0.026025679,-0.099710153,-0.076011882],"axis":[-0.192834247,0.23,-0.953894624]},
+  "penguin|L|bare": {"anchor":[0.028239069,-0.096035791,-0.080619585],"axis":[-0.016065602,0.316666667,-0.948400822]},
+  "penguin|L|helmet": {"anchor":[0.011806402,-0.111963612,-0.064596979],"axis":[0.192834247,0.23,-0.953894624]},
+  "penguin|L|demon": {"anchor":[0.028239069,-0.096035791,-0.080619585],"axis":[-0.016065602,0.316666667,-0.948400822]},
+  "penguin|R|bare": {"anchor":[-0.021036464,-0.115634142,-0.056258045],"axis":[-0.065407297,0.09,-0.993791671]},
+  "penguin|R|helmet": {"anchor":[-0.011877943,-0.111920925,-0.064645498],"axis":[-0.192834247,0.23,-0.953894624]},
+  "penguin|R|demon": {"anchor":[-0.021036464,-0.115634142,-0.056258045],"axis":[-0.065407297,0.09,-0.993791671]},
+  "duck|L|bare": {"anchor":[0.026575067,-0.101899648,-0.077255972],"axis":[0.192834247,0.23,-0.953894624]},
+  "duck|L|helmet": {"anchor":[0.017085562,-0.097009633,-0.085403808],"axis":[0.2898965555,0.4607916965,-0.8388271571],"free":[-0.6401035237,-0.1367880754,-0.1302179121,0.744714574],"arm":[-0.3046849257,-0.6380445003,0.4053004098,0.5794807066]},
+  "duck|L|demon": {"anchor":[0.017085562,-0.097009633,-0.085403808],"axis":[0.303867623,0.37,-0.877931927]},
+  "duck|R|bare": {"anchor":[-0.026643202,-0.101843059,-0.077302012],"axis":[-0.192834247,0.23,-0.953894624]},
+  "duck|R|helmet": {"anchor":[-0.01719519,-0.096919365,-0.085476016],"axis":[-0.2902729004,0.460785159,-0.8387005905],"free":[-0.6401035237,0.1367880754,0.1302179121,0.744714574],"arm":[-0.3057390554,0.6380618297,-0.4052596019,0.5789347005]},
+  "duck|R|demon": {"anchor":[-0.026643202,-0.101843059,-0.077302012],"axis":[-0.192834247,0.23,-0.953894624]},
+  "hamster|L|bare": {"anchor":[0.059531938,-0.120395392,-0.002983354],"axis":[0.014063157,-0.276666667,-0.960863041]},
+  "hamster|L|helmet": {"anchor":[0.049196748,-0.09757642,-0.073537289],"axis":[-0.0207434405,0.3610198021,-0.9323274168],"free":[-0.6620219359,-0.1126101202,-0.1126998304,0.7323555594],"arm":[-0.372557807,-0.589765189,0.532554806,0.479336083]},
+  "hamster|L|demon": {"anchor":[0.059531938,-0.120395392,-0.002983354],"axis":[0.014063157,-0.276666667,-0.960863041]},
+  "hamster|R|bare": {"anchor":[-0.059447914,-0.120434376,-0.003000192],"axis":[-0.014063157,-0.276666667,-0.960863041]},
+  "hamster|R|helmet": {"anchor":[-0.049298224,-0.097545833,-0.073520225],"axis":[0.0257054987,0.4044815746,-0.9141848189],"free":[-0.643508083,0.1153921337,0.1098496538,0.7486755346],"arm":[-0.383165614,0.573418101,-0.534619625,0.488423639]},
+  "hamster|R|demon": {"anchor":[-0.059447914,-0.120434376,-0.003000192],"axis":[-0.014063157,-0.276666667,-0.960863041]},
+  "dog|L|bare": {"anchor":[0.030764939,-0.073771872,-0.095451479],"axis":[0.103680071,0.456666667,-0.883575689]},
+  "dog|L|helmet": {"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.192834247,0.23,-0.953894624]},
+  "dog|L|demon": {"anchor":[0.016626874,-0.093734639,-0.082761341],"axis":[0.303867623,0.37,-0.877931927]},
+  "dog|R|bare": {"anchor":[-0.030892876,-0.073697946,-0.095460654],"axis":[-0.103680071,0.456666667,-0.883575689]},
+  "dog|R|helmet": {"anchor":[-0.025611056,-0.09827806,-0.075145652],"axis":[-0.1891293618,0.2775591901,-0.9419081593],"free":[-0.6585194269,0.1334902226,0.1335965668,0.7284809416],"arm":[-0.251289649,0.422647483,-0.683184788,0.539889954]},
+  "dog|R|demon": {"anchor":[-0.030892876,-0.073697946,-0.095460654],"axis":[-0.103680071,0.456666667,-0.883575689]},
+  "sheep|L|bare": {"anchor":[0.016626874,-0.093734639,-0.082761341],"axis":[0.303867623,0.37,-0.877931927]},
+  "sheep|L|helmet": {"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.184123467,0.3244384948,-0.9278136731],"free":[-0.6401035237,-0.1367880754,-0.1302179121,0.744714574],"arm":[-0.389606393,-0.56419842,0.54144826,0.4865396]},
+  "sheep|L|demon": {"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.192834247,0.23,-0.953894624]},
+  "sheep|R|bare": {"anchor":[-0.016729924,-0.093649788,-0.082829216],"axis":[-0.303867623,0.37,-0.877931927]},
+  "sheep|R|helmet": {"anchor":[-0.016729924,-0.093649788,-0.082829216],"axis":[-0.2902729004,0.460785159,-0.8387005905],"free":[-0.6401035237,0.1367880754,0.1302179121,0.744714574],"arm":[-0.4089968717,0.5664947133,-0.5398057289,0.4694838383]},
+  "sheep|R|demon": {"anchor":[-0.016729924,-0.093649788,-0.082829216],"axis":[-0.303867623,0.37,-0.877931927]},
+  "koala|L|bare": {"anchor":[-0.015767002,-0.098836261,-0.078837563],"axis":[0.500954629,0.283333333,-0.817781561]},
+  "koala|L|helmet": {"anchor":[0.05520074,-0.090613752,-0.070570616],"axis":[-0.016065602,0.316666667,-0.948400822]},
+  "koala|L|demon": {"anchor":[0.016736308,-0.094515983,-0.083391777],"axis":[0.303867623,0.37,-0.877931927]},
+  "koala|R|bare": {"anchor":[0.015687641,-0.098739381,-0.078965202],"axis":[-0.500954629,0.283333333,-0.817781561]},
+  "koala|R|helmet": {"anchor":[-0.071294739,-0.066850102,-0.080172005],"axis":[0.211588487,0.403333333,-0.890254197]},
+  "koala|R|demon": {"anchor":[-0.025857304,-0.099128593,-0.075660113],"axis":[-0.192834247,0.23,-0.953894624]},
+  "tiger|L|bare": {"anchor":[0.030205645,-0.072496963,-0.094146836],"axis":[0.103680071,0.456666667,-0.883575689]},
+  "tiger|L|helmet": {"anchor":[0.030205645,-0.072496963,-0.094146836],"axis":[0.09555359,0.4990325184,-0.8612990521],"free":[-0.6585194269,-0.1334902226,-0.1335965668,0.7284809416],"arm":[-0.2689792896,-0.5998190005,0.3152838013,0.6844438856]},
+  "tiger|L|demon": {"anchor":[0.01641757,-0.092240225,-0.081555555],"axis":[0.3038676229,0.3699999999,-0.8779319267],"free":[-0.6765237768,-0.1301089428,-0.136891728,0.7117920323],"arm":[-0.2958289903,-0.5719499802,0.3434478099,0.6836680705]},
+  "tiger|R|bare": {"anchor":[-0.030329856,-0.07242519,-0.094155744],"axis":[-0.103680071,0.456666667,-0.883575689]},
+  "tiger|R|helmet": {"anchor":[-0.030329856,-0.07242519,-0.094155744],"axis":[-0.095744744,0.4990299543,-0.8612793094],"free":[-0.6585194269,0.1334902226,0.1335965668,0.7284809416],"arm":[-0.2699108167,0.5999768155,-0.3152072829,0.683973933]},
+  "tiger|R|demon": {"anchor":[-0.016517619,-0.092157844,-0.081621454],"axis":[-0.3038676229,0.3699999999,-0.8779319267],"free":[-0.6765237768,0.1301089428,0.136891728,0.7117920323],"arm":[-0.2966099601,0.5720207193,-0.3433682794,0.683310363]},
+  "otter|L|bare": {"anchor":[0.022061379,-0.067515778,-0.10316963],"axis":[0.19896871,0.596666667,-0.777431888]},
+  "otter|L|helmet": {"anchor":[0.025792282,-0.099182596,-0.075616177],"axis":[0.1889216749,0.2775624237,-0.9419488849],"free":[-0.6585194269,-0.1334902226,-0.1335965668,0.7284809416],"arm":[-0.0786236539,-0.1948086878,0.7813483278,0.587675665]},
+  "otter|L|demon": {"anchor":[0.044037584,-0.110759449,-0.049070777],"axis":[0.065407297,0.09,-0.993791671]},
+  "otter|R|bare": {"anchor":[-0.022230905,-0.0674104,-0.103199524],"axis":[-0.19896871,0.596666667,-0.777431888]},
+  "otter|R|helmet": {"anchor":[-0.025857304,-0.099128593,-0.075660113],"axis":[-0.1891293618,0.2775591901,-0.9419081593],"free":[-0.6585194269,0.1334902226,0.1335965668,0.7284809416],"arm":[-0.0934587616,0.1846439429,-0.7757847145,0.5960957569]},
+  "otter|R|demon": {"anchor":[-0.022230905,-0.0674104,-0.103199524],"axis":[-0.19896871,0.596666667,-0.777431888]},
+  "unicorn|L|bare": {"anchor":[0.043288829,-0.109021579,-0.048313659],"axis":[0.065407297,0.09,-0.993791671]},
+  "unicorn|L|helmet": {"anchor":[0.030481159,-0.073124997,-0.094789518],"axis":[0.072858425,0.5954668916,-0.8000692664],"free":[-0.6136518115,-0.1412609977,-0.1253515566,0.7666575324],"arm":[-0.0713024051,-0.5117497775,0.4920046427,0.7006850671]},
+  "unicorn|L|demon": {"anchor":[0.043288829,-0.109021579,-0.048313659],"axis":[0.065407297,0.09,-0.993791671]},
+  "unicorn|R|bare": {"anchor":[-0.043313548,-0.109002195,-0.048327621],"axis":[-0.065407297,0.09,-0.993791671]},
+  "unicorn|R|helmet": {"anchor":[-0.030607206,-0.073052164,-0.094798557],"axis":[-0.0734867,0.5954692893,-0.800010019],"free":[-0.6136518115,0.1412609977,0.1253515566,0.7666575324],"arm":[-0.0727086119,0.5118848383,-0.4923223468,0.7002185919]},
+  "unicorn|R|demon": {"anchor":[-0.043313548,-0.109002195,-0.048327621],"axis":[-0.065407297,0.09,-0.993791671]},
+  "dragon|L|bare": {"anchor":[0.016350486,-0.091761246,-0.081169085],"axis":[0.303867623,0.37,-0.877931927]},
+  "dragon|L|helmet": {"anchor":[0.053680397,-0.088065383,-0.068592714],"axis":[-0.0278444057,0.4024532703,-0.9150169694],"free":[-0.6401035237,-0.1367880754,-0.1302179121,0.744714574],"arm":[-0.398591635,-0.568296089,0.533446327,0.483321093]},
+  "dragon|L|demon": {"anchor":[0.053680397,-0.088065383,-0.068592714],"axis":[-0.016065602,0.316666667,-0.948400822]},
+  "dragon|R|bare": {"anchor":[-0.016449572,-0.091679657,-0.08123435],"axis":[-0.303867623,0.37,-0.877931927]},
+  "dragon|R|helmet": {"anchor":[-0.053765934,-0.088025693,-0.068575581],"axis":[0.0274358821,0.402453135,-0.9150293692],"free":[-0.6401035237,0.1367880754,0.1302179121,0.744714574],"arm":[-0.39949865,0.568112235,-0.533345686,0.482899261]},
+  "dragon|R|demon": {"anchor":[-0.016449572,-0.091679657,-0.08123435],"axis":[-0.303867623,0.37,-0.877931927]}
+};
+const serveHoldIndex = {
+  "cat|L|bare": 0,
+  "cat|L|helmet": 1,
+  "cat|L|demon": 0,
+  "cat|R|bare": 2,
+  "cat|R|helmet": 3,
+  "cat|R|demon": 2,
+  "bunny|L|helmet": 4,
+  "bunny|R|helmet": 5,
+  "bear|L|bare": 6,
+  "bear|L|helmet": 7,
+  "bear|L|demon": 6,
+  "bear|R|bare": 8,
+  "bear|R|helmet": 9,
+  "bear|R|demon": 8,
+  "panda|L|bare": 10,
+  "panda|L|demon": 10,
+  "panda|R|bare": 11,
+  "panda|R|helmet": 12,
+  "panda|R|demon": 11,
+  "fox|L|bare": 13,
+  "fox|L|helmet": 14,
+  "fox|L|demon": 13,
+  "fox|R|bare": 15,
+  "fox|R|helmet": 16,
+  "fox|R|demon": 15,
+  "frog|L|bare": 17,
+  "frog|L|helmet": 18,
+  "frog|L|demon": 17,
+  "frog|R|bare": 19,
+  "frog|R|helmet": 20,
+  "frog|R|demon": 19,
+  "penguin|L|bare": 21,
+  "penguin|L|helmet": 22,
+  "penguin|L|demon": 23,
+  "penguin|R|bare": 24,
+  "penguin|R|helmet": 25,
+  "penguin|R|demon": 24,
+  "duck|L|bare": 26,
+  "duck|L|helmet": 27,
+  "duck|L|demon": 28,
+  "duck|R|bare": 29,
+  "duck|R|helmet": 30,
+  "duck|R|demon": 29,
+  "hamster|R|helmet": 31,
+  "dog|L|bare": 32,
+  "dog|L|helmet": 33,
+  "dog|L|demon": 32,
+  "dog|R|bare": 34,
+  "dog|R|helmet": 35,
+  "dog|R|demon": 34,
+  "sheep|L|bare": 36,
+  "sheep|L|helmet": 37,
+  "sheep|L|demon": 38,
+  "sheep|R|bare": 39,
+  "sheep|R|helmet": 40,
+  "sheep|R|demon": 39,
+  "koala|L|bare": 41,
+  "koala|L|helmet": 42,
+  "koala|L|demon": 43,
+  "koala|R|bare": 44,
+  "koala|R|helmet": 45,
+  "koala|R|demon": 44,
+  "tiger|L|bare": 46,
+  "tiger|L|helmet": 47,
+  "tiger|L|demon": 46,
+  "tiger|R|bare": 48,
+  "tiger|R|helmet": 49,
+  "tiger|R|demon": 48,
+  "otter|L|bare": 50,
+  "otter|L|helmet": 51,
+  "otter|L|demon": 52,
+  "otter|R|bare": 53,
+  "otter|R|helmet": 54,
+  "otter|R|demon": 55,
+  "unicorn|L|bare": 56,
+  "unicorn|L|helmet": 57,
+  "unicorn|L|demon": 56,
+  "unicorn|R|bare": 58,
+  "unicorn|R|helmet": 59,
+  "unicorn|R|demon": 58,
+  "dragon|L|bare": 60,
+  "dragon|L|helmet": 61,
+  "dragon|L|demon": 62,
+  "dragon|R|bare": 63,
+  "dragon|R|helmet": 64,
+  "dragon|R|demon": 65,
+  "bunny|L|bare": 66,
+  "bunny|L|demon": 66,
+  "bunny|R|bare": 67,
+  "bunny|R|demon": 67,
+  "panda|L|helmet": 68,
+  "hamster|L|bare": 69,
+  "hamster|L|helmet": 70,
+  "hamster|L|demon": 69,
+  "hamster|R|bare": 71,
+  "hamster|R|demon": 71,
+};
+const serveDemonKit = S.GEAR.filter(g => g.set === 'demon').map(g => g.id);
+// ===== A8 (2026-11-25): one serve setup per character x hand x outfit =====
+// A setup = racket-arm pose + shuttle grip + free-arm pose + how far the release push may go. Order: the baked setup of an exact
+// baked outfit (bare / helmet only / full demon kit); then the low side-held setups (serveSafe entries with side: racket hand
+// lowered beside the hip, shaft below the chest - measured with every shirt, shorts, shoes and wristband); then bare / helmet /
+// demon; then the conservative chest-level ones. The first one whose racket, both forearms and the shuttle keep their room
+// from the REAL meshes of the worn items (ready pose and the release push) is used; the most conservative one otherwise. A
+// setup is only offered with the rackets / wristbands it was measured with offline (body, legs, shuttle, other hand). Solved once
+// per character x hand x outfit and remembered: no mesh test runs per frame. The racket never goes past the shuttle: every
+// setup has its string bed behind the cork, and nothing here moves the racket forward.
+// Cost: the point clouds of the movers and the triangle grids of the worn items (upper-body frame, head frame) are built once
+// per model when the match character is built (serveWarm); a candidate is first refused on a thinned cloud, only a candidate
+// that survives is tested with every point.
+// serveSafe: "char|hand" -> [setup, ...]; side: 1 = low side-held (tried first), no: worn items it is not used with.
+// serveOwn: "char|hand|bare/helmet/demon" -> [racket bits, wristband bits] the baked setup keeps its room with (measured offline).
+// serveMove: "char|hand|setup" -> [shoulder push scale, elbow push scale, way out of the free hand] measured safe for that setup;
+// a 4th value 1 = no clean release was found for that baked setup, it is not used any more.
+// Both are generated by review/serve-a8/patches/05_tables.py from measurements; do not edit by hand.
+// A8-TABLES-BEGIN
+const serveSafe = {
+  "cat|L": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[0.453736771,-0.427404398,-0.003802772,-0.781942429],[-0.015109261,0,0,0.999885849],[-0.582513112,0.047333706,0.490246751,-0.646603524]],"fp":"hold","grip":{"anchor":[0.030764939,-0.073771872,-0.095451479],"axis":[0.056762566,0.510392387,-0.858066211],"free":[-0.663630558,-0.129326914,-0.117309679,0.727397739],"freeEl":[-0.186059693,-0.008441668,-0.039088171,0.981724322]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.247539051,-0.524961302,0.535554169,0.613450717],[-0.331456299,0,0,0.943470573],[-0.536559632,-0.041324115,-0.056429774,0.840958833]],"fp":"hold","grip":{"anchor":[0.030764939,-0.073771872,-0.095451479],"axis":[0.056762566,0.510392387,-0.858066211],"free":[-0.663630558,-0.129326914,-0.117309679,0.727397739],"freeEl":[-0.186059693,-0.008441668,-0.039088171,0.981724322]}},{"name":"safe2","rackets":["nj_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.085546066,-0.453269543,0.584489012,0.66753366],[-0.390890138,0,0,0.920437342],[-0.598013991,-0.036983402,-0.059365224,0.798427996]],"fp":"hold","grip":{"anchor":[0.030764939,-0.073771872,-0.095451479],"axis":[0.056762566,0.510392387,-0.858066211],"free":[-0.663630558,-0.129326914,-0.117309679,0.727397739],"freeEl":[-0.186059693,-0.008441668,-0.039088171,0.981724322]}}],
+  "cat|R": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[0.453736771,0.427404398,0.003802772,-0.781942429],[-0.015109261,0,0,0.999885849],[-0.582513112,-0.047333706,-0.490246751,-0.646603524]],"fp":"hold","grip":{"anchor":[-0.030764939,-0.073771872,-0.095451479],"axis":[-0.056762566,0.510392387,-0.858066211],"free":[-0.663630558,0.129326914,0.117309679,0.727397739],"freeEl":[-0.186059693,0.008441668,0.039088171,0.981724322]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.247539051,0.524961302,-0.535554169,0.613450717],[-0.331456299,0,0,0.943470573],[-0.536559632,0.041324115,0.056429774,0.840958833]],"fp":"hold","grip":{"anchor":[-0.030764939,-0.073771872,-0.095451479],"axis":[-0.056762566,0.510392387,-0.858066211],"free":[-0.663630558,0.129326914,0.117309679,0.727397739],"freeEl":[-0.186059693,0.008441668,0.039088171,0.981724322]}},{"name":"safe2","rackets":["nj_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.085546066,0.453269543,-0.584489012,0.66753366],[-0.390890138,0,0,0.920437342],[-0.598013991,0.036983402,0.059365224,0.798427996]],"fp":"hold","grip":{"anchor":[-0.030764939,-0.073771872,-0.095451479],"axis":[-0.056762566,0.510392387,-0.858066211],"free":[-0.663630558,0.129326914,0.117309679,0.727397739],"freeEl":[-0.186059693,0.008441668,0.039088171,0.981724322]}}],
+  "bear|L": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.363983452,-0.580916272,0.523426301,0.506040749],[-0.159085959,0,0,0.987264735],[-0.569702702,-0.044156095,-0.008594928,0.82061879]],"fp":"holdHelmet","grip":{"anchor":[0.03441513,-0.109416035,-0.047641973],"axis":[0.073816217,0.318791278,-0.944946182],"free":[-0.625227851,-0.093607839,-0.134439841,0.763055461],"freeEl":[-0.155268206,0,0,0.987872352]}}],
+  "bear|R": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.363983452,0.580916272,-0.523426301,0.506040749],[-0.159085959,0,0,0.987264735],[-0.569702702,0.044156095,0.008594928,0.82061879]],"fp":"holdHelmet","grip":{"anchor":[-0.03441513,-0.109416035,-0.047641973],"axis":[-0.073816217,0.318791278,-0.944946182],"free":[-0.625227851,0.093607839,0.134439841,0.763055461],"freeEl":[-0.155268206,0,0,0.987872352]}}],
+  "fox|L": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[0.035631391,-0.781708479,0.416467042,0.462836322],[-0.024135146,0,0,0.999708705],[-0.557659346,-0.038502697,0.442711474,0.701099242]],"fp":"hold","grip":{"anchor":[0.025709698,-0.098895949,-0.07544318],"axis":[-0.037064903,0.401752174,-0.914998024],"free":[-0.595174682,-0.207681727,0.029103754,0.775750199],"freeEl":[-0.193117738,-0.008160236,-0.039147891,0.980360338]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[-0.11762987,-0.478009806,0.63894451,0.591117376],[-0.568025647,0,0,0.823010853],[-0.351628678,-0.005363716,-0.01684237,0.93597267]],"fp":"hold","grip":{"anchor":[0.025709698,-0.098895949,-0.07544318],"axis":[0.139360369,0.406872344,-0.902792104],"free":[-0.611851615,-0.133602643,-0.110131456,0.771789478],"freeEl":[-0.193117738,-0.008160236,-0.039147891,0.980360338]}}],
+  "fox|R": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[0.035631391,0.781708479,-0.416467042,0.462836322],[-0.024135146,0,0,0.999708705],[-0.557659346,0.038502697,-0.442711474,0.701099242]],"fp":"hold","grip":{"anchor":[-0.025709698,-0.098895949,-0.07544318],"axis":[0.037064903,0.401752174,-0.914998024],"free":[-0.595174682,0.207681727,-0.029103754,0.775750199],"freeEl":[-0.193117738,0.008160236,0.039147891,0.980360338]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[-0.11762987,0.478009806,-0.63894451,0.591117376],[-0.568025647,0,0,0.823010853],[-0.351628678,0.005363716,0.01684237,0.93597267]],"fp":"hold","grip":{"anchor":[-0.025709698,-0.098895949,-0.07544318],"axis":[-0.139360369,0.406872344,-0.902792104],"free":[-0.611851615,0.133602643,0.110131456,0.771789478],"freeEl":[-0.193117738,0.008160236,0.039147891,0.980360338]}}],
+  "penguin|L": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.358682618,-0.565021424,0.538047449,0.51244757],[-0.177082547,0,0,0.984196003],[-0.579888607,-0.009965584,-0.0145987,0.814504002]],"fp":"holdPenguin","grip":{"anchor":[0.011806402,-0.111963612,-0.064596979],"axis":[0.203801883,0.291291351,-0.934673281],"free":[-0.671495488,-0.099044723,-0.085265492,0.729392725],"freeEl":[-0.183871222,-0.00426743,-0.019538058,0.982746878]}}],
+  "penguin|R": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.358682618,0.565021424,-0.538047449,0.51244757],[-0.177082547,0,0,0.984196003],[-0.579888607,0.009965584,0.0145987,0.814504002]],"fp":"holdPenguin","grip":{"anchor":[-0.011806402,-0.111963612,-0.064596979],"axis":[-0.203801883,0.291291351,-0.934673281],"free":[-0.671495488,0.099044723,0.085265492,0.729392725],"freeEl":[-0.183871222,0.00426743,0.019538058,0.982746878]}}],
+  "sheep|L": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.359255188,-0.538317644,0.58195287,0.492423274],[-0.336659929,-0.042570234,-0.0145399,0.940551146],[-0.473476591,0,0,0.880806402]],"fp":"hold","grip":{"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.178446958,0.391820506,-0.902570426],"free":[-0.615120733,-0.146968594,-0.124341523,0.764569095],"freeEl":[-0.194279868,-0.008113818,-0.039157538,0.980130698]}}],
+  "sheep|R": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.359255188,0.538317644,-0.58195287,0.492423274],[-0.336659929,0.042570234,0.0145399,0.940551146],[-0.473476591,0,0,0.880806402]],"fp":"hold","grip":{"anchor":[-0.025547009,-0.098331253,-0.075102375],"axis":[-0.178446958,0.391820506,-0.902570426],"free":[-0.615120733,0.146968594,0.124341523,0.764569095],"freeEl":[-0.194279868,0.008113818,0.039157538,0.980130698]}}],
+  "tiger|L": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.298747099,-0.592656371,0.482986026,0.571168184],[-0.148335803,0,0,0.98893705],[-0.628825816,-0.034629971,-0.060768141,0.774394015]],"fp":"hold","grip":{"anchor":[0.030205645,-0.072496963,-0.094146836],"axis":[0.09213068,0.579523986,-0.80973075],"free":[-0.624444062,-0.176412247,-0.126527902,0.750292625],"freeEl":[-0.18710063,-0.008400213,-0.0390971,0.981526468]}},{"name":"safe2","rackets":["nj_racket","rk_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.345678012,-0.586096617,0.505995958,0.530061843],[-0.058462128,0,0,0.998289627],[-0.683415965,-0.030124342,-0.063123101,0.726670913]],"fp":"hold","grip":{"anchor":[0.030205645,-0.072496963,-0.094146836],"axis":[0.060364084,0.591448911,-0.804079824],"free":[-0.622383021,-0.125743999,-0.123829251,0.76255763],"freeEl":[-0.192405715,-0.008188664,-0.039141955,0.980500328]}}],
+  "tiger|R": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.298747099,0.592656371,-0.482986026,0.571168184],[-0.148335803,0,0,0.98893705],[-0.628825816,0.034629971,0.060768141,0.774394015]],"fp":"hold","grip":{"anchor":[-0.030205645,-0.072496963,-0.094146836],"axis":[-0.09213068,0.579523986,-0.80973075],"free":[-0.624444062,0.176412247,0.126527902,0.750292625],"freeEl":[-0.18710063,0.008400213,0.0390971,0.981526468]}},{"name":"safe2","rackets":["nj_racket","rk_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.345678012,0.586096617,-0.505995958,0.530061843],[-0.058462128,0,0,0.998289627],[-0.683415965,0.030124342,0.063123101,0.726670913]],"fp":"hold","grip":{"anchor":[-0.030205645,-0.072496963,-0.094146836],"axis":[-0.060364084,0.591448911,-0.804079824],"free":[-0.622383021,0.125743999,0.123829251,0.76255763],"freeEl":[-0.192405715,0.008188664,0.039141955,0.980500328]}}],
+  "unicorn|L": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[-0.157453564,0.042634565,0.324525036,0.93170498],[-0.404085821,0,0,0.914721077],[0.35316013,0.24803547,0.630419041,-0.645234966]],"fp":"hold","grip":{"anchor":[0.030481159,-0.073124997,-0.094789518],"axis":[-0.146119064,0.512154762,-0.846372683],"free":[-0.668317154,-0.027243118,-0.041948313,0.742192921],"freeEl":[-0.19434072,-0.008111387,-0.039158042,0.980118634]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.09864444,-0.541254727,0.521622553,0.652090873],[-0.409659393,0,0,0.912238555],[-0.493442392,-0.044118851,-0.054272727,0.866961708]],"fp":"hold","grip":{"anchor":[0.030481159,-0.073124997,-0.094789518],"axis":[0.022064074,0.652659219,-0.757330258],"free":[-0.5871842,-0.143130145,-0.103990012,0.78988262],"freeEl":[-0.19434072,-0.008111387,-0.039158042,0.980118634]}},{"name":"safe2","rackets":["nj_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.158316475,-0.51357881,0.612326682,0.579852337],[-0.419270262,0,0,0.907861469],[-0.508838304,-0.0431431,-0.055051565,0.858016071]],"fp":"hold","grip":{"anchor":[0.030481159,-0.073124997,-0.094789518],"axis":[0.022064074,0.652659219,-0.757330258],"free":[-0.5871842,-0.143130145,-0.103990012,0.78988262],"freeEl":[-0.19434072,-0.008111387,-0.039158042,0.980118634]}}],
+  "unicorn|R": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[-0.157453564,-0.042634565,-0.324525036,0.93170498],[-0.404085821,0,0,0.914721077],[0.35316013,-0.24803547,-0.630419041,-0.645234966]],"fp":"hold","grip":{"anchor":[-0.030481159,-0.073124997,-0.094789518],"axis":[0.146119064,0.512154762,-0.846372683],"free":[-0.668317154,0.027243118,0.041948313,0.742192921],"freeEl":[-0.19434072,0.008111387,0.039158042,0.980118634]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.09864444,0.541254727,-0.521622553,0.652090873],[-0.409659393,0,0,0.912238555],[-0.493442392,0.044118851,0.054272727,0.866961708]],"fp":"hold","grip":{"anchor":[-0.030481159,-0.073124997,-0.094789518],"axis":[-0.022064074,0.652659219,-0.757330258],"free":[-0.5871842,0.143130145,0.103990012,0.78988262],"freeEl":[-0.19434072,0.008111387,0.039158042,0.980118634]}},{"name":"safe2","rackets":["nj_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.158316475,0.51357881,-0.612326682,0.579852337],[-0.419270262,0,0,0.907861469],[-0.508838304,0.0431431,0.055051565,0.858016071]],"fp":"hold","grip":{"anchor":[-0.030481159,-0.073124997,-0.094789518],"axis":[-0.022064074,0.652659219,-0.757330258],"free":[-0.5871842,0.143130145,0.103990012,0.78988262],"freeEl":[-0.19434072,0.008111387,0.039158042,0.980118634]}}],
+  "bunny|L": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[0.34813256,-0.568548719,-0.067952882,-0.742252303],[0.024246766,0,0,0.999706004],[-0.65858292,0.037360949,0.350696459,-0.664744079]],"fp":"hold","grip":{"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.164849869,0.410491672,-0.896839511],"free":[-0.610726086,-0.142605682,-0.120280985,0.769551656],"freeEl":[-0.190583223,-0.008261391,-0.039126669,0.980856202]}},{"name":"side3","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[-0.151654627,-0.001023051,0.313273219,0.937475183],[-0.290039316,0,0,0.957014731],[-0.130656802,-0.260096146,0.73903392,-0.607542311]],"fp":"hold","grip":{"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.164849869,0.410491672,-0.896839511],"free":[-0.610726086,-0.142605682,-0.120280985,0.769551656],"freeEl":[-0.190583223,-0.008261391,-0.039126669,0.980856202]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[-0.15972657,-0.494747254,0.631268503,0.575510777],[-0.637625417,0,0,0.770346564],[-0.217805127,-0.007657796,-0.015930883,0.975832205]],"fp":"hold","grip":{"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.164849869,0.410491672,-0.896839511],"free":[-0.610726086,-0.142605682,-0.120280985,0.769551656],"freeEl":[-0.190583223,-0.008261391,-0.039126669,0.980856202]}}],
+  "bunny|R": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[0.34813256,0.568548719,0.067952882,-0.742252303],[0.024246766,0,0,0.999706004],[-0.65858292,-0.037360949,-0.350696459,-0.664744079]],"fp":"hold","grip":{"anchor":[-0.025547009,-0.098331253,-0.075102375],"axis":[-0.164849869,0.410491672,-0.896839511],"free":[-0.610726086,0.142605682,0.120280985,0.769551656],"freeEl":[-0.190583223,0.008261391,0.039126669,0.980856202]}},{"name":"side3","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[-0.151654627,0.001023051,-0.313273219,0.937475183],[-0.290039316,0,0,0.957014731],[-0.130656802,0.260096146,-0.73903392,-0.607542311]],"fp":"hold","grip":{"anchor":[-0.025547009,-0.098331253,-0.075102375],"axis":[-0.164849869,0.410491672,-0.896839511],"free":[-0.610726086,0.142605682,0.120280985,0.769551656],"freeEl":[-0.190583223,0.008261391,0.039126669,0.980856202]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","nj_racket","pr_racket","cb_racket","ch_racket","rk_racket","dt_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","sm_racket","dm_racket","kn_racket","ic_racket"],"q":[[-0.15972657,0.494747254,-0.631268503,0.575510777],[-0.637625417,0,0,0.770346564],[-0.217805127,0.007657796,0.015930883,0.975832205]],"fp":"hold","grip":{"anchor":[-0.025547009,-0.098331253,-0.075102375],"axis":[-0.164849869,0.410491672,-0.896839511],"free":[-0.610726086,0.142605682,0.120280985,0.769551656],"freeEl":[-0.190583223,0.008261391,0.039126669,0.980856202]}}],
+  "panda|L": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.33614744,-0.564475885,0.526190312,0.539903352],[-0.165135473,0,0,0.986270894],[-0.568563773,0,0,0.822639189]],"fp":"holdPanda","grip":{"anchor":[0.005417099,-0.123684631,-0.02232999],"axis":[0.099411716,-0.091234697,-0.990854954],"free":[-0.617180466,-0.0358186,-0.064418592,0.783361695],"freeEl":[-0.222037269,0,0,0.975038179]}}],
+  "panda|R": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.33614744,0.564475885,-0.526190312,0.539903352],[-0.165135473,0,0,0.986270894],[-0.568563773,0,0,0.822639189]],"fp":"holdPanda","grip":{"anchor":[-0.005417099,-0.123684631,-0.02232999],"axis":[-0.099411716,-0.091234697,-0.990854954],"free":[-0.617180466,0.0358186,0.064418592,0.783361695],"freeEl":[-0.222037269,0,0,0.975038179]}}],
+  "duck|L": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.381659167,-0.612595882,0.557591733,0.410065879],[-0.171924827,0,0,0.985110072],[-0.547468331,0,0,0.836826402]],"fp":"hold","grip":{"anchor":[0.017085562,-0.097009633,-0.085403808],"axis":[0.323556572,0.522763384,-0.788688525],"free":[-0.6254623,-0.182736452,-0.139538051,0.745609438],"freeEl":[-0.17821805,-0.008753385,-0.039019548,0.983178102]}},{"name":"safe2","rackets":["bc_racket","wn_racket","be_racket","ch_racket","rk_racket","dn_racket","dm_racket"],"q":[[-0.258328383,-0.628474837,0.485250212,0.550289067],[-0.122357549,0,0,0.992486086],[-0.645843717,0,0,0.763469641]],"fp":"hold","grip":{"anchor":[0.017085562,-0.097009633,-0.085403808],"axis":[0.281289662,0.547287841,-0.788258933],"free":[-0.617111112,-0.135178462,-0.133943659,0.763518012],"freeEl":[-0.177429119,-0.00878469,-0.039012512,0.983320782]}}],
+  "duck|R": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.381659167,0.612595882,-0.557591733,0.410065879],[-0.171924827,0,0,0.985110072],[-0.547468331,0,0,0.836826402]],"fp":"hold","grip":{"anchor":[-0.017085562,-0.097009633,-0.085403808],"axis":[-0.323556572,0.522763384,-0.788688525],"free":[-0.6254623,0.182736452,0.139538051,0.745609438],"freeEl":[-0.17821805,0.008753385,0.039019548,0.983178102]}},{"name":"safe2","rackets":["bc_racket","wn_racket","be_racket","ch_racket","rk_racket","dn_racket","dm_racket"],"q":[[-0.258328383,0.628474837,-0.485250212,0.550289067],[-0.122357549,0,0,0.992486086],[-0.645843717,0,0,0.763469641]],"fp":"hold","grip":{"anchor":[-0.017085562,-0.097009633,-0.085403808],"axis":[-0.281289662,0.547287841,-0.788258933],"free":[-0.617111112,0.135178462,0.133943659,0.763518012],"freeEl":[-0.177429119,0.00878469,0.039012512,0.983320782]}}],
+  "dog|L": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.15924413,-0.548059762,0.525813243,0.630707727],[-0.388448669,-0.014048622,-0.01072712,0.921300817],[-0.493355078,0,0,0.869828009]],"fp":"hold","grip":{"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.176461933,0.354280974,-0.918338814],"free":[-0.639478134,-0.146453417,-0.123318099,0.744588315],"freeEl":[-0.182793561,-0.008571624,-0.039059879,0.982337705]}},{"name":"safe2","rackets":["nj_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.222207107,-0.440448105,0.687819875,0.532478439],[-0.475936904,-0.012942476,-0.012038572,0.879301784],[-0.491957158,0,0,0.870619408]],"fp":"hold","grip":{"anchor":[0.025547009,-0.098331253,-0.075102375],"axis":[0.176461933,0.354280974,-0.918338814],"free":[-0.639478134,-0.146453417,-0.123318099,0.744588315],"freeEl":[-0.182793561,-0.008571624,-0.039059879,0.982337705]}}],
+  "dog|R": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.15924413,0.548059762,-0.525813243,0.630707727],[-0.388448669,0.014048622,0.01072712,0.921300817],[-0.493355078,0,0,0.869828009]],"fp":"hold","grip":{"anchor":[-0.025547009,-0.098331253,-0.075102375],"axis":[-0.176461933,0.354280974,-0.918338814],"free":[-0.639478134,0.146453417,0.123318099,0.744588315],"freeEl":[-0.182793561,0.008571624,0.039059879,0.982337705]}},{"name":"safe2","rackets":["nj_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.222207107,0.440448105,-0.687819875,0.532478439],[-0.475936904,0.012942476,0.012038572,0.879301784],[-0.491957158,0,0,0.870619408]],"fp":"hold","grip":{"anchor":[-0.025547009,-0.098331253,-0.075102375],"axis":[-0.176461933,0.354280974,-0.918338814],"free":[-0.639478134,0.146453417,0.123318099,0.744588315],"freeEl":[-0.182793561,0.008571624,0.039059879,0.982337705]}}],
+  "koala|L": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.279308175,-0.591830441,0.437690092,0.616563911],[-0.179938217,0,0,0.983677914],[-0.53918901,-0.027112076,-0.041363465,0.840731355]],"fp":"hold","grip":{"anchor":[0.05520074,-0.090613752,-0.070570616],"axis":[-0.043588963,0.40311805,-0.914109315],"free":[-0.645966035,-0.127012417,-0.12708068,0.741920635],"freeEl":[-0.192420801,-0.008188062,-0.039142081,0.980497368]}}],
+  "koala|R": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.279308175,0.591830441,-0.437690092,0.616563911],[-0.179938217,0,0,0.983677914],[-0.53918901,0.027112076,0.041363465,0.840731355]],"fp":"hold","grip":{"anchor":[-0.05520074,-0.090613752,-0.070570616],"axis":[0.043588963,0.40311805,-0.914109315],"free":[-0.645966035,0.127012417,0.12708068,0.741920635],"freeEl":[-0.192420801,0.008188062,0.039142081,0.980497368]}}],
+  "otter|L": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[0.427785737,0.342203061,-0.345653796,-0.761852927],[-0.001013931,0,0,0.999999486],[0.284496876,-0.085211859,0.647760997,-0.701574057]],"fp":"hold","grip":{"anchor":[0.025792282,-0.099182596,-0.075616177],"axis":[0.038781734,0.509033213,-0.859872761],"free":[-0.574265901,-0.110932902,-0.071001281,0.80800457],"freeEl":[-0.186089715,-0.008440473,-0.039088429,0.981718631]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.066813824,-0.4681624,0.603626935,0.641867902],[-0.587238324,0,0,0.809414079],[-0.361307382,-0.005188925,-0.016897039,0.932279218]],"fp":"hold","grip":{"anchor":[0.025792282,-0.099182596,-0.075616177],"axis":[0.188876029,0.358838985,-0.914089946],"free":[-0.633304455,-0.169984167,-0.117084248,0.745870049],"freeEl":[-0.186089715,-0.008440473,-0.039088429,0.981718631]}},{"name":"safe2","rackets":["nj_racket","rk_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.174667468,-0.494447513,0.627763651,0.575261446],[-0.585299972,0,0,0.810816837],[-0.279054551,-0.006635447,-0.016383093,0.960112557]],"fp":"hold","grip":{"anchor":[0.025792282,-0.099182596,-0.075616177],"axis":[0.188876029,0.358838985,-0.914089946],"free":[-0.633304455,-0.169984167,-0.117084248,0.745870049],"freeEl":[-0.186089715,-0.008440473,-0.039088429,0.981718631]}}],
+  "otter|R": [{"name":"side","side":1,"anyShirt":true,"rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[0.427785737,-0.342203061,0.345653796,-0.761852927],[-0.001013931,0,0,0.999999486],[0.284496876,0.085211859,-0.647760997,-0.701574057]],"fp":"hold","grip":{"anchor":[-0.025792282,-0.099182596,-0.075616177],"axis":[-0.038781734,0.509033213,-0.859872761],"free":[-0.574265901,0.110932902,0.071001281,0.80800457],"freeEl":[-0.186089715,0.008440473,0.039088429,0.981718631]}},{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.066813824,0.4681624,-0.603626935,0.641867902],[-0.587238324,0,0,0.809414079],[-0.361307382,0.005188925,0.016897039,0.932279218]],"fp":"hold","grip":{"anchor":[-0.025792282,-0.099182596,-0.075616177],"axis":[-0.188876029,0.358838985,-0.914089946],"free":[-0.633304455,0.169984167,0.117084248,0.745870049],"freeEl":[-0.186089715,0.008440473,0.039088429,0.981718631]}},{"name":"safe2","rackets":["nj_racket","rk_racket","dt_racket","sm_racket","kn_racket"],"q":[[-0.174667468,0.494447513,-0.627763651,0.575261446],[-0.585299972,0,0,0.810816837],[-0.279054551,0.006635447,0.016383093,0.960112557]],"fp":"hold","grip":{"anchor":[-0.025792282,-0.099182596,-0.075616177],"axis":[-0.188876029,0.358838985,-0.914089946],"free":[-0.633304455,0.169984167,0.117084248,0.745870049],"freeEl":[-0.186089715,0.008440473,0.039088429,0.981718631]}}],
+  "dragon|L": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.311332096,-0.5815887,0.540428169,0.52226842],[-0.177658326,0,0,0.984092231],[-0.601930831,-0.023640148,-0.038272404,0.797280152]],"fp":"hold","grip":{"anchor":[0.053680397,-0.088065383,-0.068592714],"axis":[-0.059090094,0.504431211,-0.861427602],"free":[-0.607474165,-0.143863401,-0.118611614,0.772146194],"freeEl":[-0.177237777,-0.008792281,-0.039010802,0.983355289]}}],
+  "dragon|R": [{"name":"safe","rackets":["-","r_light","r_heavy","r_pro","bc_racket","wn_racket","dv_racket","be_racket","pr_racket","cb_racket","ch_racket","rk_racket","po_racket","pk_racket","as_racket","ry_racket","hr_racket","wz_racket","rb_racket","dn_racket","fa_racket","an_racket","dm_racket","ic_racket"],"q":[[-0.311332096,0.5815887,-0.540428169,0.52226842],[-0.177658326,0,0,0.984092231],[-0.601930831,0.023640148,0.038272404,0.797280152]],"fp":"hold","grip":{"anchor":[-0.053680397,-0.088065383,-0.068592714],"axis":[0.059090094,0.504431211,-0.861427602],"free":[-0.607474165,0.143863401,0.118611614,0.772146194],"freeEl":[-0.177237777,0.008792281,0.039010802,0.983355289]}}]
+};
+const serveMove = {
+  "cat|L|bare": [1,1,0],
+  "cat|L|demon": [1,1,0],
+  "cat|R|bare": [1,1,0],
+  "cat|R|demon": [1,1,0],
+  "bunny|L|bare": [1,1,0],
+  "bunny|L|demon": [1,1,0],
+  "bunny|R|bare": [1,1,0],
+  "bunny|R|demon": [1,1,0],
+  "bear|L|bare": [1,1,1],
+  "bear|L|demon": [1,1,1],
+  "bear|R|bare": [1,1,1],
+  "bear|R|demon": [1,1,1],
+  "fox|L|bare": [1,0,0],
+  "fox|L|demon": [1,0,0],
+  "fox|R|bare": [1,0,0],
+  "fox|R|demon": [1,0,0],
+  "penguin|L|bare": [1,1,0],
+  "penguin|L|demon": [1,1,0],
+  "penguin|R|bare": [1,1,0],
+  "penguin|R|demon": [1,1,0],
+  "duck|L|bare": [1,1,0],
+  "duck|L|demon": [1,1,0],
+  "duck|R|bare": [1,1,0],
+  "duck|R|demon": [1,1,0],
+  "cat|L|helmet": [1,1,3],
+  "cat|R|helmet": [1,1,0],
+  "cat|L|safe": [1,1,0],
+  "cat|R|safe": [1,1,0],
+  "panda|L|helmet": [1,1,0],
+  "panda|R|helmet": [1,1,0],
+  "panda|R|safe": [1,1,0],
+  "cat|L|safe2": [1,0,1],
+  "fox|R|safe": [1,1,0],
+  "frog|R|helmet": [1,1,0],
+  "cat|R|safe2": [1,0,1],
+  "frog|L|helmet": [1,0,0],
+  "bunny|R|helmet": [0,0,0,1],
+  "bunny|L|helmet": [0,0,0],
+  "bunny|L|safe": [0.3,0,0],
+  "bunny|R|safe": [0,0,0],
+  "bear|R|helmet": [0.6,0,0],
+  "bear|R|safe": [0,0,0],
+  "panda|L|bare": [0,0,0],
+  "panda|L|demon": [0,0,0],
+  "fox|R|helmet": [0,0,0,1],
+  "frog|L|bare": [0,0,0],
+  "frog|L|demon": [0,0,0],
+  "penguin|R|helmet": [0.6,0,0],
+  "penguin|R|safe": [0.6,0,0],
+  "duck|L|safe2": [0.6,0,0],
+  "duck|R|helmet": [1,1,0],
+  "duck|R|safe": [0.6,0,0],
+  "hamster|L|bare": [0,0,0],
+  "hamster|L|demon": [0,0,0],
+  "hamster|R|helmet": [0,0,0],
+  "dog|L|bare": [1,1,0],
+  "dog|L|demon": [1,1,0],
+  "dog|L|safe2": [0,0,0],
+  "dog|R|helmet": [0.6,0,0],
+  "dog|R|safe": [1,1,0],
+  "sheep|L|bare": [0.6,0,0],
+  "sheep|L|demon": [0,0,0],
+  "sheep|R|helmet": [0,0,0],
+  "sheep|R|safe": [0.6,0,0],
+  "koala|L|bare": [0.6,0,0],
+  "koala|L|demon": [0,0,0],
+  "koala|R|helmet": [1,1,0],
+  "koala|R|safe": [1,1,0],
+  "tiger|L|bare": [1,1,0],
+  "tiger|L|demon": [1,1,0],
+  "tiger|L|safe2": [1,1,0],
+  "tiger|R|helmet": [1,1,0],
+  "tiger|R|safe": [1,1,0],
+  "otter|L|bare": [0.6,0,0],
+  "otter|L|demon": [0.6,0,0],
+  "otter|L|safe2": [0,0,0],
+  "otter|R|helmet": [0,0,0,1],
+  "otter|R|safe": [0.6,0,0],
+  "unicorn|L|bare": [0.6,0,0],
+  "unicorn|L|demon": [0.6,0,0],
+  "unicorn|L|safe2": [0,0,0],
+  "unicorn|R|helmet": [1,1,0],
+  "unicorn|R|safe": [1,1,0],
+  "dragon|L|bare": [1,1,0],
+  "dragon|L|demon": [1,1,0],
+  "dragon|R|helmet": [0.6,0,0],
+  "dragon|R|safe": [1,1,0],
+  "bear|L|helmet": [0.6,0,0],
+  "bear|L|safe": [0,0,0],
+  "panda|L|safe": [1,1,0],
+  "panda|R|bare": [0.6,0,0],
+  "panda|R|demon": [0.6,0,0],
+  "fox|L|helmet": [0,0,0],
+  "fox|L|safe": [1,1,0],
+  "frog|R|bare": [0,0,0],
+  "frog|R|demon": [0,0,0],
+  "penguin|L|helmet": [0.6,0,0],
+  "penguin|L|safe": [0.6,0,0],
+  "duck|L|helmet": [1,1,0],
+  "duck|L|safe": [0.6,0,0],
+  "duck|R|safe2": [0.6,0,0],
+  "hamster|L|helmet": [0,0,3],
+  "hamster|R|bare": [0,0,0],
+  "hamster|R|demon": [0,0,0],
+  "dog|L|helmet": [0,0,3],
+  "dog|L|safe": [1,1,0],
+  "dog|R|bare": [1,1,0],
+  "dog|R|demon": [1,1,0],
+  "dog|R|safe2": [0,0,0],
+  "sheep|L|helmet": [0.6,0,0],
+  "sheep|L|safe": [0.6,0,0],
+  "sheep|R|bare": [0.6,0,0],
+  "sheep|R|demon": [0.6,0,0],
+  "koala|L|helmet": [1,1,0],
+  "koala|L|safe": [1,1,0],
+  "koala|R|bare": [0.6,0,0],
+  "koala|R|demon": [0.6,0,0],
+  "tiger|L|helmet": [0,0,3],
+  "tiger|L|safe": [1,1,0],
+  "tiger|R|bare": [1,1,0],
+  "tiger|R|demon": [1,1,0],
+  "tiger|R|safe2": [1,1,0],
+  "otter|L|helmet": [0,0,0],
+  "otter|L|safe": [0.6,0,0],
+  "otter|R|bare": [0.6,0,0],
+  "otter|R|demon": [0,0,0],
+  "otter|R|safe2": [0,0,0],
+  "unicorn|L|helmet": [1,1,0],
+  "unicorn|L|safe": [1,1,0],
+  "unicorn|R|bare": [0.6,0,0],
+  "unicorn|R|demon": [0.6,0,0],
+  "unicorn|R|safe2": [0,0,0],
+  "dragon|L|helmet": [0.6,0,0],
+  "dragon|L|safe": [0,0,0],
+  "dragon|R|bare": [1,1,0],
+  "dragon|R|demon": [1,1,0],
+  "cat|L|side": [0,0,1],
+  "cat|R|side": [0,0,1],
+  "fox|L|side": [1,1,0],
+  "fox|R|side": [1,1,0],
+  "unicorn|L|side": [1,1,0],
+  "unicorn|R|side": [1,1,0],
+  "bunny|L|side": [1,1,0],
+  "bunny|R|side": [1,1,0],
+  "bunny|L|side3": [0,0,0],
+  "bunny|R|side3": [1,1,0],
+  "otter|L|side": [1,1,0],
+  "otter|R|side": [1,1,0]
+};
+const serveOwn = {
+  "cat|L|bare": [207880313,63],
+  "cat|L|helmet": [207880313,63],
+  "cat|L|demon": [226486143,63],
+  "cat|R|bare": [224723069,63],
+  "cat|R|helmet": [207880313,63],
+  "cat|R|demon": [226486143,63],
+  "bunny|L|bare": [207880313,63],
+  "bunny|L|helmet": [207880313,63],
+  "bunny|L|demon": [226488191,63],
+  "bunny|R|bare": [207880313,63],
+  "bunny|R|helmet": [0,0],
+  "bunny|R|demon": [226488191,63],
+  "bear|L|bare": [207880313,63],
+  "bear|L|helmet": [207880313,63],
+  "bear|L|demon": [224657529,45],
+  "bear|R|bare": [207880313,63],
+  "bear|R|helmet": [207880313,63],
+  "bear|R|demon": [224657529,45],
+  "panda|L|bare": [226488191,0],
+  "panda|L|helmet": [209643387,63],
+  "panda|L|demon": [226488191,0],
+  "panda|R|bare": [226488191,45],
+  "panda|R|helmet": [226488191,63],
+  "panda|R|demon": [226488191,45],
+  "fox|L|bare": [226488191,63],
+  "fox|L|helmet": [134217728,63],
+  "fox|L|demon": [226488191,63],
+  "fox|R|bare": [226488191,63],
+  "fox|R|helmet": [0,0],
+  "fox|R|demon": [226488191,63],
+  "frog|L|bare": [226488191,45],
+  "frog|L|helmet": [134217728,9],
+  "frog|L|demon": [226488191,45],
+  "frog|R|bare": [226488191,45],
+  "frog|R|helmet": [207880313,9],
+  "frog|R|demon": [226488191,45],
+  "penguin|L|bare": [226488191,63],
+  "penguin|L|helmet": [226488191,63],
+  "penguin|L|demon": [226488191,63],
+  "penguin|R|bare": [226488191,63],
+  "penguin|R|helmet": [226488191,63],
+  "penguin|R|demon": [226488191,63],
+  "duck|L|bare": [226488191,45],
+  "duck|L|helmet": [134217728,9],
+  "duck|L|demon": [226488191,63],
+  "duck|R|bare": [226488191,45],
+  "duck|R|helmet": [134217728,9],
+  "duck|R|demon": [226488191,45],
+  "hamster|L|bare": [226486143,9],
+  "hamster|L|helmet": [134217728,63],
+  "hamster|L|demon": [226486143,9],
+  "hamster|R|bare": [226486143,9],
+  "hamster|R|helmet": [207880313,63],
+  "hamster|R|demon": [226486143,9],
+  "dog|L|bare": [224722981,63],
+  "dog|L|helmet": [226488191,63],
+  "dog|L|demon": [226487079,63],
+  "dog|R|bare": [224722981,63],
+  "dog|R|helmet": [224723069,63],
+  "dog|R|demon": [224722981,63],
+  "sheep|L|bare": [226488191,63],
+  "sheep|L|helmet": [207880313,45],
+  "sheep|L|demon": [226488191,63],
+  "sheep|R|bare": [226488191,63],
+  "sheep|R|helmet": [134217728,45],
+  "sheep|R|demon": [226488191,63],
+  "koala|L|bare": [207880313,45],
+  "koala|L|helmet": [226488191,9],
+  "koala|L|demon": [226488191,63],
+  "koala|R|bare": [207880313,45],
+  "koala|R|helmet": [226488191,9],
+  "koala|R|demon": [226488191,45],
+  "tiger|L|bare": [134217728,9],
+  "tiger|L|helmet": [134217728,9],
+  "tiger|L|demon": [226486143,45],
+  "tiger|R|bare": [134217728,9],
+  "tiger|R|helmet": [134217728,9],
+  "tiger|R|demon": [226486143,45],
+  "otter|L|bare": [219918175,63],
+  "otter|L|helmet": [134217728,63],
+  "otter|L|demon": [16777216,63],
+  "otter|R|bare": [219776351,63],
+  "otter|R|helmet": [0,0],
+  "otter|R|demon": [219775239,63],
+  "unicorn|L|bare": [134217728,63],
+  "unicorn|L|helmet": [207880225,63],
+  "unicorn|L|demon": [16777216,63],
+  "unicorn|R|bare": [226488191,63],
+  "unicorn|R|helmet": [207880225,63],
+  "unicorn|R|demon": [226488191,63],
+  "dragon|L|bare": [207880225,63],
+  "dragon|L|helmet": [207880313,63],
+  "dragon|L|demon": [226488191,63],
+  "dragon|R|bare": [224722981,63],
+  "dragon|R|helmet": [207880313,63],
+  "dragon|R|demon": [16777216,63]
+};
+// A8-TABLES-END
+const SERVE_MEMO = new Map(), SERVE_WARM = new WeakMap();
+const servePushes = [[1, 1], [1, 0], [.6, 0], [.3, 0], [0, 0]];
+const serveCell = .06, servePad = .03, serveGridMax = 46;
+const serveAways = [[.75, 0], [.75, .3], [.45, .45], [.95, -.25]], serveAwayTime = .05;   // [turn outward, lift] (rad) of the hand that let go
+const serveX = new THREE.Vector3(1, 0, 0);
+const serveRackets = S.GEAR.filter(g => g.slot === 'racket').map(g => g.id), serveBands = S.GEAR.filter(g => g.slot === 'wrist').map(g => g.id);   // bit order of serveOwn
+// room (m) between the sampled points of a moving part and the triangles of: [worn item, worn item on the head, body, torso + shirt trim]
+const serveRoom = { ready: [.016, .026, -1, -1], move: [.010, .018, -1, -1], shirt: .008, shirtMove: .005 };
+const sv1 = new THREE.Vector3(), sv2 = new THREE.Vector3(), sm1 = new THREE.Matrix4(), sm2 = new THREE.Matrix4(), sq1 = new THREE.Quaternion(), sq2 = new THREE.Quaternion();
+function serveShown(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; return true; }
+function serveThin(c, k) { const n = Math.floor(c.length / 3 / k), o = new Float32Array(n * 3); for (let i = 0; i < n; i++) { o[i * 3] = c[i * k * 3]; o[i * 3 + 1] = c[i * k * 3 + 1]; o[i * 3 + 2] = c[i * k * 3 + 2]; } return o; }
+// surface points of rigid parts in the frame of `frame`, about `cell` apart (every triangle is sampled, long ones along their length)
+function serveCloud(frame, tops, skip, cell) {
+  frame.updateWorldMatrix(true, true);
+  const inv = new THREE.Matrix4().copy(frame.matrixWorld).invert(), seen = new Set(), out = [], step = cell * 1.4, e = sm1.elements, R = Math.round, C = Math.ceil, k1 = 1 / cell;
+  for (const top of tops) top.traverse((o) => {
+    if (!o.isMesh || o.userData.isOutline || o.material === OUTLINE || o.material.depthFunc === THREE.GreaterDepth || !serveShown(o)) return;
+    if (skip) for (let p = o; p; p = p.parent) if (p === skip) return;
+    const pa = o.geometry.attributes.position, ix = o.geometry.index; if (!pa) return;
+    sm1.multiplyMatrices(inv, o.matrixWorld);
+    const A = pa.array, I = ix ? ix.array : null, n = I ? I.length : pa.count, st = pa.isInterleavedBufferAttribute ? 0 : 3; if (!st) return;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const a = (I ? I[i] : i) * 3, b = (I ? I[i + 1] : i + 1) * 3, c = (I ? I[i + 2] : i + 2) * 3;
+      const ax = e[0] * A[a] + e[4] * A[a + 1] + e[8] * A[a + 2] + e[12], ay = e[1] * A[a] + e[5] * A[a + 1] + e[9] * A[a + 2] + e[13], az = e[2] * A[a] + e[6] * A[a + 1] + e[10] * A[a + 2] + e[14];
+      const ux = e[0] * A[b] + e[4] * A[b + 1] + e[8] * A[b + 2] + e[12] - ax, uy = e[1] * A[b] + e[5] * A[b + 1] + e[9] * A[b + 2] + e[13] - ay, uz = e[2] * A[b] + e[6] * A[b + 1] + e[10] * A[b + 2] + e[14] - az;
+      const vx = e[0] * A[c] + e[4] * A[c + 1] + e[8] * A[c + 2] + e[12] - ax, vy = e[1] * A[c] + e[5] * A[c + 1] + e[9] * A[c + 2] + e[13] - ay, vz = e[2] * A[c] + e[6] * A[c + 1] + e[10] * A[c + 2] + e[14] - az;
+      const du = Math.min(40, Math.max(1, C(Math.sqrt(ux * ux + uy * uy + uz * uz) / step))), dv = Math.min(40, Math.max(1, C(Math.sqrt(vx * vx + vy * vy + vz * vz) / step)));
+      for (let p = 0; p <= du; p++) { const s = p / du, qn = Math.floor((1 - s) * dv + 1e-9);
+        for (let q = 0; q <= qn; q++) { const t = q / dv, x = ax + ux * s + vx * t, y = ay + uy * s + vy * t, z = az + uz * s + vz * t;
+          const key = (R(x * k1) * 73856093) ^ (R(y * k1) * 19349663) ^ (R(z * k1) * 83492791);
+          if (!seen.has(key)) { seen.add(key); out.push(x, y, z); } }
+        if (qn < (1 - s) * dv - 1e-6) { const t = 1 - s, x = ax + ux * s + vx * t, y = ay + uy * s + vy * t, z = az + uz * s + vz * t;   // the far edge itself
+          const key = (R(x * k1) * 73856093) ^ (R(y * k1) * 19349663) ^ (R(z * k1) * 83492791); if (!seen.has(key)) { seen.add(key); out.push(x, y, z); } }
+      }
+    }
+  });
+  return new Float32Array(out);
+}
+// squared distance from a point to triangle o of T
+function servePointTri(px, py, pz, T, o) {
+  const ax = T[o], ay = T[o + 1], az = T[o + 2], abx = T[o + 3] - ax, aby = T[o + 4] - ay, abz = T[o + 5] - az, acx = T[o + 6] - ax, acy = T[o + 7] - ay, acz = T[o + 8] - az;
+  const apx = px - ax, apy = py - ay, apz = pz - az, d1 = abx * apx + aby * apy + abz * apz, d2 = acx * apx + acy * apy + acz * apz;
+  let v = 0, w = 0;
+  if (!(d1 <= 0 && d2 <= 0)) {
+    const ab2 = abx * abx + aby * aby + abz * abz, ac2 = acx * acx + acy * acy + acz * acz, abac = abx * acx + aby * acy + abz * acz, d3 = d1 - ab2, d4 = d2 - abac;
+    if (d3 >= 0 && d4 <= d3) v = 1;
+    else { const vc = d1 * d4 - d3 * d2;
+      if (vc <= 0 && d1 >= 0 && d3 <= 0) v = d1 / (d1 - d3);
+      else { const d5 = d1 - abac, d6 = d2 - ac2;
+        if (d6 >= 0 && d5 <= d6) w = 1;
+        else { const vb = d5 * d2 - d1 * d6;
+          if (vb <= 0 && d2 >= 0 && d6 <= 0) w = d2 / (d2 - d6);
+          else { const va = d3 * d6 - d5 * d4;
+            if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) { w = (d4 - d3) / ((d4 - d3) + (d5 - d6)); v = 1 - w; }
+            else { const den = 1 / (va + vb + vc); v = vb * den; w = vc * den; } } } } }
+  }
+  const dx = apx - abx * v - acx * w, dy = apy - aby * v - acy * w, dz = apz - abz * v - acz * w; return dx * dx + dy * dy + dz * dz;
+}
+// triangles of the subtrees `tops` in the frame of `frame`, in a cell grid over their bounding box. kindOf: node -> kind of
+// everything below it (-1: left out). kind 0 = worn item, 1 = worn item on the head, 3 = torso with the trim a shirt adds to it.
+// A grid in the frame of a rigid part stays valid while that part moves: grid.inv is refreshed before use.
+function serveGrid(frame, tops, kind0, kindOf) {
+  const inv = new THREE.Matrix4().copy(frame.matrixWorld).invert(), s = Math.cbrt(Math.abs(frame.matrixWorld.determinant())) || 1, tris = [], kinds = [];
+  let b0 = 1e9, b1 = 1e9, b2 = 1e9, b3 = -1e9, b4 = -1e9, b5 = -1e9;
+  const visit = (o, kind) => {
+    if (kindOf.has(o)) kind = kindOf.get(o);
+    if (kind < 0 || !o.visible) return;
+    if (o.isMesh && !o.userData.isOutline && o.material !== OUTLINE && o.geometry.attributes.position && !o.geometry.attributes.position.isInterleavedBufferAttribute) {
+      const A = o.geometry.attributes.position.array, I = o.geometry.index ? o.geometry.index.array : null, n = I ? I.length : A.length / 3, e = sm1.multiplyMatrices(inv, o.matrixWorld).elements;
+      for (let i = 0; i + 2 < n; i += 3) {
+        for (let v = 0; v < 3; v++) { const p = (I ? I[i + v] : i + v) * 3, x = e[0] * A[p] + e[4] * A[p + 1] + e[8] * A[p + 2] + e[12], y = e[1] * A[p] + e[5] * A[p + 1] + e[9] * A[p + 2] + e[13], z = e[2] * A[p] + e[6] * A[p + 1] + e[10] * A[p + 2] + e[14];
+          tris.push(x, y, z); if (x < b0) b0 = x; if (x > b3) b3 = x; if (y < b1) b1 = y; if (y > b4) b4 = y; if (z < b2) b2 = z; if (z > b5) b5 = z; }
+        kinds.push(kind);
+      }
+    }
+    for (const k of o.children) visit(k, kind);
+  };
+  for (const top of tops) visit(top, kind0);
+  const cell = serveCell / s, pad = servePad / s, k1 = 1 / cell, nt = kinds.length, F = Math.floor, ox = b0 - pad, oy = b1 - pad, oz = b2 - pad;
+  const dim = (lo, hi) => nt ? Math.max(1, Math.min(serveGridMax, Math.ceil((hi + pad - lo) * k1))) : 1, nx = dim(ox, b3), ny = dim(oy, b4), nz = dim(oz, b5), N = [nx, ny, nz], org = [ox, oy, oz];
+  const T = new Float32Array(tris), start = new Int32Array(nx * ny * nz + 1), box = new Int16Array(nt * 6);
+  for (let t = 0; t < nt; t++) { const o = t * 9;
+    for (let k = 0; k < 3; k++) { const p = T[o + k], q = T[o + 3 + k], r = T[o + 6 + k], lo = (p < q ? (p < r ? p : r) : (q < r ? q : r)) - pad, hi = (p > q ? (p > r ? p : r) : (q > r ? q : r)) + pad;
+      const i0 = F((lo - org[k]) * k1), i1 = F((hi - org[k]) * k1); box[t * 6 + k] = i0 < 0 ? 0 : i0; box[t * 6 + 3 + k] = i1 >= N[k] ? N[k] - 1 : i1; }
+    for (let x = box[t * 6]; x <= box[t * 6 + 3]; x++) for (let y = box[t * 6 + 1]; y <= box[t * 6 + 4]; y++) for (let z = box[t * 6 + 2]; z <= box[t * 6 + 5]; z++) start[(x * ny + y) * nz + z + 1]++; }
+  for (let i = 0; i < nx * ny * nz; i++) start[i + 1] += start[i];
+  const list = new Int32Array(start[nx * ny * nz]), fill = start.slice(0, nx * ny * nz);
+  for (let t = 0; t < nt; t++) for (let x = box[t * 6]; x <= box[t * 6 + 3]; x++) for (let y = box[t * 6 + 1]; y <= box[t * 6 + 4]; y++) for (let z = box[t * 6 + 2]; z <= box[t * 6 + 5]; z++) list[fill[(x * ny + y) * nz + z]++] = t;
+  return { T, kinds, start, list, ox, oy, oz, nx, ny, nz, nt, k1, s, frame, inv };
+}
+// true when every point of the cloud (in the frame of `matrix`) keeps room[kind] metres from every triangle of the grid (room < 0: that kind is not tested)
+function serveCloudClear(grid, cloud, matrix, room, count) {   // count: return how many points are inside their room instead
+  if (!grid.nt) return count ? 0 : true; let hits = 0;
+  const e = sm2.multiplyMatrices(grid.inv, matrix).elements, { T, kinds, start, list, ox, oy, oz, nx, ny, nz, k1, s } = grid, F = Math.floor;
+  const r0 = room[0] < 0 ? -1 : (room[0] / s) ** 2, r1 = room[1] < 0 ? -1 : (room[1] / s) ** 2, r2 = room[2] < 0 ? -1 : (room[2] / s) ** 2, r3 = room[3] < 0 ? -1 : (room[3] / s) ** 2;
+  for (let i = 0; i < cloud.length; i += 3) {
+    const x = cloud[i], y = cloud[i + 1], z = cloud[i + 2], px = e[0] * x + e[4] * y + e[8] * z + e[12], py = e[1] * x + e[5] * y + e[9] * z + e[13], pz = e[2] * x + e[6] * y + e[10] * z + e[14];
+    const cx = F((px - ox) * k1), cy = F((py - oy) * k1), cz = F((pz - oz) * k1);
+    if (cx < 0 || cy < 0 || cz < 0 || cx >= nx || cy >= ny || cz >= nz) continue;
+    const c = (cx * ny + cy) * nz + cz;
+    for (let k = start[c]; k < start[c + 1]; k++) { const t = list[k], kd = kinds[t]; if (servePointTri(px, py, pz, T, t * 9) < (kd === 0 ? r0 : kd === 1 ? r1 : kd === 2 ? r2 : r3)) { if (!count) return false; hits++; break; } }
+  }
+  return count ? hits : true;
+}
+// every setup of a character x hand in the order they are tried
+function serveCandidates(ch, hand) {
+  const out = [], safe = serveSafe[ch + '|' + hand] || [], add = (s) => out.push(Object.assign({ angle: 0, anyBand: true }, s));   // solved with every wristband on, for the rackets they list
+  for (const s of safe) if (s.side) add(s);
+  for (const name of ['bare', 'helmet', 'demon']) {
+    const key = ch + '|' + hand + '|' + name, pose = serveHoldPoses[serveHoldIndex[key]], grip = serviceGrips[key]; if (!pose || !grip) continue;
+    const fp = ch === 'panda' ? 'holdPanda' : ch === 'penguin' ? 'holdPenguin' : (name === 'helmet' && (ch === 'bear' || ch === 'hamster' || ch === 'frog')) ? 'holdHelmet' : 'hold';
+    out.push({ name, q: pose.slice(0, 3), angle: pose[3] || 0, grip, fp, own: serveOwn[key] || [0, 0] });
+  }
+  for (const s of safe) if (!s.side) add(s);
+  for (const s of out) s.mv = serveMove[ch + '|' + hand + '|' + s.name] || [0, 0, 0];
+  return out;
+}
+// put a setup on the model: ready pose, or (push > 0) the release push of that serve kind scaled by mv, free hand `away` on its way out
+function serveApply(mdl, s, push, high, mv, away) {
+  const side = -mdl.h, fp = FREE[s.fp] || FREE.hold;
+  mdl.arm.quaternion.fromArray(s.grip.arm || s.q[0]); mdl.armEl.quaternion.fromArray(s.q[1]); mdl.wrist.quaternion.fromArray(s.q[2]);
+  if (push) { mdl.arm.rotation.x -= (high ? .58 : .14) * mv[0] * push; mdl.armEl.rotation.x -= (high ? .28 : .10) * mv[1] * push; }
+  if (s.grip.free) mdl.free.quaternion.fromArray(s.grip.free); else mdl.free.rotation.set(fp.s[0], 0, fp.s[1] * side);
+  if (s.grip.freeEl) mdl.freeEl.quaternion.fromArray(s.grip.freeEl); else mdl.freeEl.rotation.set(fp.e[0], 0, fp.e[1] * side);
+  if (away) { const w = serveAways[mv[2] || 0]; mdl.free.quaternion.premultiply(sq1.setFromAxisAngle(serveX, -w[1] * away)).premultiply(sq1.setFromAxisAngle(upV, -mdl.h * w[0] * away)); }
+  mdl.arm.updateMatrixWorld(true); mdl.free.updateMatrixWorld(true);
+}
+// the clouds of the movers and the grids of what they must not touch, once per model: built with the match character (startLocal),
+// so the serve itself only runs the candidate tests (one: a single missing piece per call - for timing each piece)
+function serveWarm(mdl, one) {
+  let w = SERVE_WARM.get(mdl); if (!w) SERVE_WARM.set(mdl, w = { n: 0, ms: 0 });
+  const t0 = performance.now(), G = mdl.gear, tops = (g) => (Array.isArray(g) ? g : [g]).filter(Boolean);
+  while (w.n < 4) {
+    if (w.n === 0) { w.cr = serveCloud(mdl.wrist, [mdl.wrist], null, .013 / mdl.wrist.scale.x); w.crq = serveThin(w.cr, 6); }
+    else if (w.n === 1) { w.ca = serveCloud(mdl.armEl, [mdl.armEl], mdl.wrist, .012); w.cf = serveCloud(mdl.freeEl, [mdl.freeEl], null, .012); w.caq = serveThin(w.ca, 4); w.cfq = serveThin(w.cf, 4); }
+    else if (w.n === 2) { mdl.root.updateMatrixWorld(true); const kindOf = new Map([[mdl.arm, -1], [mdl.free, -1], [mdl.head, -1]]); for (const o of [...tops(G.neck), ...tops(G.back)]) kindOf.set(o, 0);
+      w.gu = serveGrid(mdl.arm.parent, [mdl.arm.parent], 3, kindOf); }
+    else { mdl.root.updateMatrixWorld(true); w.gh = serveGrid(mdl.head, [mdl.head], 1, new Map()); }
+    w.n++; if (one) break;
+  }
+  w.ms += performance.now() - t0;
+  return w;
+}
+function serveSetup(mdl, a) {
+  const started = performance.now(), key = [a.char, a.hand, ...(a.gear || []).slice().sort()].join('|');
+  if (SERVE_MEMO.has(key)) return SERVE_MEMO.get(key);
+  const h = mdl.h, down = new THREE.Vector3(0,-1,0), up = mdl.arm.parent;
+  const aim = (x,y,z) => new THREE.Quaternion().setFromUnitVectors(down, new THREE.Vector3(x,y,z).normalize());
+  const relative = (parent,child) => parent.clone().invert().multiply(child);
+  const w = serveWarm(mdl), part = [.008,.011,.008,.008];
+  const turns = [0, .14], gripTurn = new THREE.Vector3(0,h,-.32*h).normalize();
+  const nodes = [mdl.arm,mdl.armEl,mdl.wrist,mdl.free,mdl.freeEl,mdl.rig.chest,mdl.head];
+  const saved = nodes.map(n => n.quaternion.clone());
+  mdl.rig.chest.quaternion.identity(); mdl.head.rotation.set(.02,-h*.34,0);
+  mdl.root.updateMatrixWorld(true);
+  if (!w.lower) w.lower=serveGrid(mdl.root,[mdl.root],2,new Map([[up,-1]]));
+  const obstacles=[w.gu,w.gh,w.lower];
+  for (const grid of obstacles) grid.inv.copy(grid.frame.matrixWorld).invert();
+  const clear = (cloud,node) => obstacles.every(grid => serveCloudClear(grid,cloud,node.matrixWorld,part));
+  const fore = aim(.15*h,-.18,.98), fingers = aim(.05*h,-.08,1);
+  const pawScale = mdl.freePaw.getWorldScale(new THREE.Vector3()).y;
+  const gripDistance = .06 + (.035*shuttleMesh.scale.y + .0015)/pawScale;
+  const anchor = new THREE.Vector3(0,-gripDistance,0), cork = new THREE.Vector3();
+  const poseOptions = [[.75,-.16,.68],[.24,-.25,.95],[.44,-.4,.85],[.82,-.18,.65],[.64,-.20,.80],[.95,-.28,.31],[.39,-.18,.94],[.62,-.55,.56],[.92,.02,.39],[.22,-.4,.90],[.70,-.60,.35],[.98,-.15,-.15],[.15,-.65,.78],[.85,.25,.55],[.35,-.86,.40],[.7,-.70,.15],[.8,-.51,-.28],[.31,-.94,.08],[.93,-.24,-.29],[.5,-.5,-.70]];
+  function* armPoses(free) {
+    const sh = free ? mdl.free : mdl.arm, el = free ? mdl.freeEl : mdl.armEl;
+    const cloud = free ? w.cf : w.ca;
+    for (const [x,y,z] of poseOptions) {
+      const shoulder = aim(x*(free ? -h : h),y,z);
+      for (const forward of (free ? [fingers,aim(-.22*h,-.2,1),aim(.22*h,-.12,1),aim(-.48*h,-.52,.72),aim(.15*h,-.58,.8)] : [fore,aim(.48*h,-.13,.91),aim(.04*h,-.40,.93),aim(.72*h,-.36,.61),aim(.1*h,-.70,.72)])) {
+        const elbow = relative(shoulder,forward);
+        el.quaternion.copy(elbow);
+        let ok = true;
+        for (const t of turns) {
+          sh.quaternion.copy(shoulder);
+          if (free) sh.quaternion.premultiply(sq1.setFromAxisAngle(upV,-h*t*2));
+          else sh.quaternion.premultiply(sq1.setFromAxisAngle(gripTurn,t));
+          sh.updateMatrixWorld(true);
+          if (!clear(cloud,el)) {ok=false; break;}
+        }
+        if (ok) yield {shoulder,elbow,forward};
+      }
+    }
+
+  }
+  if (!w.racketGrid) w.racketGrid=serveGrid(mdl.wrist,[mdl.wrist],0,new Map());
+  const fallback = (side,forward) => { const shoulder=aim(.82*side,-.18,.65); return {shoulder,elbow:relative(shoulder,forward),forward}; };
+
+
+  let selected;
+  const shuttleCloud = serveCloud(shuttleMesh,[shuttleMesh],null,.010/shuttleMesh.scale.y);
+  for (const hand of armPoses(true)) {
+    mdl.free.quaternion.copy(hand.shoulder); mdl.freeEl.quaternion.copy(hand.elbow); mdl.free.updateMatrixWorld(true);
+    mdl.freePaw.localToWorld(cork.copy(anchor));
+    const pawQ=mdl.freePaw.getWorldQuaternion(new THREE.Quaternion());
+    const axis=upV.clone().applyQuaternion(pawQ);
+    const shuttleMatrix=new THREE.Matrix4().compose(cork,new THREE.Quaternion().setFromUnitVectors(upV,axis),shuttleMesh.scale);
+    if (!serveCloudClear(w.gu,shuttleCloud,shuttleMatrix,part) || !serveCloudClear(w.gh,shuttleCloud,shuttleMatrix,part)) continue;
+    const localCork=up.worldToLocal(cork.clone());
+    for (const arm of armPoses(false)) {
+      mdl.armEl.quaternion.copy(arm.elbow);
+      for (const slope of [.50,.58,.64,.38,.28,.72,.18,.83,.05]) {
+        mdl.arm.quaternion.copy(arm.shoulder); mdl.arm.updateMatrixWorld(true);
+        const wp=up.worldToLocal(mdl.wrist.getWorldPosition(new THREE.Vector3()));
+        const dz=.43;
+        const shaft=new THREE.Vector3(-h,-slope,0).normalize().multiplyScalar(Math.sqrt(Math.max(0,1-dz*dz))); shaft.z=dz;
+        const y=shaft.clone().negate(), x=new THREE.Vector3().crossVectors(y,new THREE.Vector3(0,.22,1)).normalize();
+        const face=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,new THREE.Vector3().crossVectors(x,y)));
+        const reach=.71*mdl.wrist.scale.y;
+        const dx=localCork.x-wp.x-shaft.x*reach, dzC=localCork.z-wp.z-shaft.z*reach;
+        if (-h*dx*Math.sin(1.10)+dzC*Math.cos(1.10)<.055) continue;
+        const wrist=relative(arm.forward,face);
+        mdl.wrist.quaternion.copy(wrist);
+        let ok=true;
+        for (const t of turns) {
+          mdl.arm.quaternion.copy(arm.shoulder).premultiply(sq1.setFromAxisAngle(gripTurn,t)); mdl.arm.updateMatrixWorld(true);
+          if (!clear(w.cr,mdl.wrist) || mdl.wrist.localToWorld(sv1.set(0,-.91,0)).y < .068) {ok=false; break;}
+          w.racketGrid.inv.copy(mdl.wrist.matrixWorld).invert();
+          if ((!t && !serveCloudClear(w.racketGrid,shuttleCloud,shuttleMatrix,[.022])) ||
+              !serveCloudClear(w.racketGrid,w.cf,mdl.freeEl.matrixWorld,[.022])) {ok=false;break;}
+          const handSpace=mdl.wrist.worldToLocal(mdl.freePaw.getWorldPosition(sv1));
+          if (handSpace.y < -.48 && (handSpace.x/.22)**2 + ((handSpace.y+.71)/.29)**2 + (handSpace.z/.10)**2 < 1) {ok=false;break;}
+        }
+        const pose={ name:'forehand', fp:'hold', mv:[1,0,0], q:[arm.shoulder.toArray(),arm.elbow.toArray(),wrist.toArray()],
+          grip:{free:hand.shoulder.toArray(),freeEl:hand.elbow.toArray(),anchor:anchor.toArray(),palmAxis:true} };
+        if (!selected || ok) selected=pose;
+        if (ok) {selected.verified=true; break;}
+      }
+      if(selected?.verified) break;
+    }
+    if(selected?.verified) break;
+  }
+  if(!selected) {
+    const arm=fallback(h,fore), hand=fallback(-h,fingers), face=aim(-h,-.60,.10);
+    selected={name:'forehand',fp:'hold',mv:[1,0,0],q:[arm.shoulder.toArray(),arm.elbow.toArray(),relative(arm.forward,face).toArray()],
+      grip:{free:hand.shoulder.toArray(),freeEl:hand.elbow.toArray(),anchor:anchor.toArray(),palmAxis:true}};
+  }
+  nodes.forEach((n,i)=>n.quaternion.copy(saved[i])); mdl.root.updateMatrixWorld(true);
+  selected.ms=performance.now()-started; SERVE_MEMO.set(key,selected); return selected;
+}
+
+
+const SHELL_MEMO = new Map();   /* p116: soft outline hulls by exact key */
+// p180: clip a mesh on a surface. g(x, y, z) of a vertex (mesh coordinates carried into the test frame by the 4 x 4 elements M) < 0 = cut away;
+// crossing triangles are bisected lv times, then clipped on the line g = 0 (linear along the edges). -> [positions, normals] or null if nothing is cut
+const fitClipTris = (ge, M, gF, lv) => { const ix = ge.index ? ge.index.array : null, pa = ge.attributes.position.array, na = ge.attributes.normal ? ge.attributes.normal.array : null, nT = (ix ? ix.length : pa.length / 3) / 3;
+  const mkV = (x, y, z, nx, ny, nz) => [x, y, z, nx, ny, nz, gF(M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[2] * x + M[6] * y + M[10] * z + M[14])];
+  const nV = pa.length / 3, vc = new Array(nV); let nIn = 0; for (let i = 0; i < nV; i++) { const v = vc[i] = mkV(pa[i * 3], pa[i * 3 + 1], pa[i * 3 + 2], na ? na[i * 3] : 0, na ? na[i * 3 + 1] : 0, na ? na[i * 3 + 2] : 1); if (v[6] < 0) nIn++; }
+  if (!nIn) return null;
+  const mid = (a, b) => mkV((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (a[3] + b[3]) / 2, (a[4] + b[4]) / 2, (a[5] + b[5]) / 2), P9 = [], N9 = [], put = (v) => { P9.push(v[0], v[1], v[2]); N9.push(v[3], v[4], v[5]); };
+  const lerp = (a, b) => { const t = a[6] / (a[6] - b[6]); return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t, a[5] + (b[5] - a[5]) * t, 0]; };
+  const tri = (a, b, c, l) => { const ia = a[6] < 0, ib = b[6] < 0, ic = c[6] < 0; if (!ia && !ib && !ic) { put(a); put(b); put(c); return; } if (ia && ib && ic) return;
+    if (l > 0) { const ab = mid(a, b), bc = mid(b, c), ca = mid(c, a); tri(a, ab, ca, l - 1); tri(ab, b, bc, l - 1); tri(ca, bc, c, l - 1); tri(ab, bc, ca, l - 1); return; }
+    const vs = [a, b, c], poly = []; for (let i = 0; i < 3; i++) { const p = vs[i], q = vs[(i + 1) % 3]; if (p[6] >= 0) poly.push(p); if ((p[6] < 0) !== (q[6] < 0)) poly.push(lerp(p, q)); }
+    for (let i = 1; i + 1 < poly.length; i++) { put(poly[0]); put(poly[i]); put(poly[i + 1]); } };
+  for (let t = 0; t < nT; t++) tri(vc[ix ? ix[t * 3] : t * 3], vc[ix ? ix[t * 3 + 1] : t * 3 + 1], vc[ix ? ix[t * 3 + 2] : t * 3 + 2], lv);
+  return [new Float32Array(P9), new Float32Array(N9)]; };
+const FIT_MEMO = new Map();   // fit pass: remembered search results (character x outfit)
+function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false) {
   const GL = {}, GI = {}; { const set = S.gearSet(gearIds); for (const k in set) { GL[k] = set[k].col; GI[k] = set[k].id; } }   // worn gear: colour and item id per slot
   const h = hand === 'L' ? 1 : -1;   // racket side: +x = left hand, -x = right hand (model faces +z)
   const P = Object.assign({ size: 1, torso: [1, 1.08, 0.88], head: 1.18, sq: [1.08, 0.95, 0.98], lift: 0, headY: 0, snout: 'cat', eye: 'big', foot: 1 }, SHAPES[c.id] || {});
@@ -1148,7 +2540,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
   const limbMat = c.patches ? mDark : mBody;
   const pawMat = P.darkPaws ? toon(P.darkPaws) : limbMat;
   const mOrange = toon(0xffa94d);
-  const noOL = (m) => { m.userData.noOutline = true; return m; };
+  const noOL = (m) => { m.userData.noOutline = true; return m; }, BUNNY_FOLD = [0.6, 0.5, 0.42, 0.34, 0.26, 0.2, 0.16, 0.12], DRAGON_WING_LEAN = 0.42, TAIL_AUTO_LOWER = false;   // body-side changes waiting for the owner: 0 / true restore the original   // hinge angles of the bunny's ears under a hat (fit pass)
   const add = (geo, mat, x, y, z, parent) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (parent || body).add(m); return m; };
   const [tx, ty, tz] = P.torso;
 
@@ -1221,6 +2613,16 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
   }
   const U = (geo, mat, x, y, z) => add(geo, mat, x, y, z, up);
   const tc = 0.52 + (ty - 1.08) * 0.27;            // torso centre: grows upward so the bottom stays on the shorts
+  const headY = tc + .27 * ty + .18 + P.headY;
+  const restX = clamp(.27 * tx, .23, .33), restY = tc + .13;
+  // Allow room for the sleeve cap and the small head tilt in the podium idle.
+  const jawBottom = x => headY - (.34 * P.head * P.sq[1] + .085) *
+    Math.sqrt(Math.max(0, 1 - (x / (.34 * P.head * P.sq[0] + .085)) ** 2));
+  const headUnderY = (x) => headY - .34 * P.head * P.sq[1] * Math.sqrt(Math.max(0, 1 - (x / (.34 * P.head * P.sq[0])) ** 2));   // underside of the skull at x (fit pass)
+  const overlap = displayPose ? Math.max(0, restY - jawBottom(restX)) : 0;
+  const shoulderX = restX + Math.min(.035, overlap * .25);
+  const lowerShoulders = overlap > 0;
+  const shoulderY = lowerShoulders ? clamp(jawBottom(shoulderX), restY - .14, restY) : restY;
   const shorts = add(new THREE.CylinderGeometry(0.225, 0.215, 0.1, 18), mShorts, 0, 0.37, 0, upH); shorts.scale.set(tx, 1, 0.88 * tz);
   const thC = Math.acos(Math.max(-0.98, Math.min(0, (0.345 - tc) / (0.27 * ty))));   // the shirt stops at the waistband; the rounded underside belongs to the shorts (no bodysuit tip between the legs)
   const torso = U(new THREE.SphereGeometry(0.27, 20, 16, 0, Math.PI * 2, 0, thC), mShirt, 0, tc, 0); torso.scale.set(tx, ty, tz);
@@ -1237,12 +2639,13 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     const bn = new THREE.Vector3(bx / (ea * ea), by / (eb * eb), bz / (ec * ec)).normalize(), bq = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), bn);
     for (const [r, l, m] of [[0.05, 0.008, toon(0xffffff)], [0.032, 0.011, toon(shadeHex(teamColor, -0.3))]]) { const d = U(new THREE.CircleGeometry(r, 20), m, bx + bn.x * l, tc + by + bn.y * l, bz + bn.z * l); d.quaternion.copy(bq); noOL(d); } }
   if (P.wool) {   // fluffy wool collar and hip ruff poking out of the kit
-    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; U(new THREE.SphereGeometry(0.07, 8, 6), toon(0xfdfbf7), Math.cos(a) * 0.17 * tx, tc + 0.27 * ty - 0.05, Math.sin(a) * 0.14 * tz); }
+    const woolUnder = ['ry_back', 'hr_back', 'wz_back'].includes(GI.back) || ['n_towel', 'st_neck'].includes(GI.neck);   // fit 2026-11-22: tucked under a cape / towel / tie
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; U(new THREE.SphereGeometry(0.07, 8, 6), toon(0xfdfbf7), Math.cos(a) * 0.17 * tx, tc + 0.27 * ty - 0.05, Math.sin(a) * 0.14 * tz).visible = !woolUnder; }
   }
 
   const earJoints = [], earAll = [], hornParts = [], maneTop = [], maneAll = [], markTop = [];   // markTop: species features on the crown (tuft, crest, curl, sprig, forelock)   // earAll / hornParts: so a hat that covers the crown can tuck them away
   // ---- head: features are placed on a skull of radius 0.34 squashed by P.sq
-  const head = new THREE.Group(); head.position.y = tc + 0.27 * ty + 0.18 + P.headY; up.add(head);
+  const head = new THREE.Group(); head.position.y = headY; up.add(head);
   const hs = new THREE.Group(); hs.scale.setScalar(P.head); head.add(hs);
   const fx = P.sq[0] / 1.08, fy = P.sq[1] / 0.95, fz = P.sq[2] / 0.98;
   const H = (geo, mat, x, y, z) => add(geo, mat, x * fx, y * fy, z * fz, hs);
@@ -1262,16 +2665,21 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     else if (gt === 'CapsuleGeometry') { const L = (p.length !== undefined ? p.length : p.height) / 2; f = (q) => { q.y -= clamp(q.y, -L, L); return q.length() - p.radius; }; }
     else return null;
     const inv = toHs(m).invert(), q = new THREE.Vector3(), F = (x, y, z) => f(q.set(x, y, z).applyMatrix4(inv)), e = 0.004;
-    return (v) => { const d = F(v.x, v.y, v.z); if (d <= 0) return d; return d * e / Math.max(1e-6, Math.hypot(F(v.x + e, v.y, v.z) - d, F(v.x, v.y + e, v.z) - d, F(v.x, v.y, v.z + e) - d)); };
+    const sdf = (v) => { const d = F(v.x, v.y, v.z); if (d <= 0) return d; return d * e / Math.max(1e-6, Math.hypot(F(v.x + e, v.y, v.z) - d, F(v.x, v.y + e, v.z) - d, F(v.x, v.y, v.z + e) - d)); };
+    sdf.key = gt + JSON.stringify(p) + inv.elements.join(',');   /* p116 */
+    return sdf;
   };
   const softShell = (m, geo, cut, r0, r1) => {   // geo: hull geometry in m's own space (displaced in place)
     if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
     const M = toHs(m), pos = geo.attributes.position, v = new THREE.Vector3(), l = new THREE.Vector3(), kk = clamp(0.018 / m.geometry.boundingSphere.radius, 0.03, 0.4);
-    for (let i = 0; i < pos.count; i++) {
+    /* p116: identical hulls are remembered */ const ck = geo.parameters ? [geo.type, JSON.stringify(geo.parameters), pos.count, M.elements.join(','), kk, r0, r1].concat(cut.map((sd) => sd.key)).join('|') : null, hit = ck && SHELL_MEMO.get(ck);
+    if (hit) pos.array.set(hit);
+    else for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i); l.copy(v).multiplyScalar(1 + kk).applyMatrix4(M); let w = 1;
       for (const sd of cut) { w = Math.min(w, clamp((sd(l) - r0) / (r1 - r0), 0, 1)); if (!w) break; }
       w = w * w * (3 - 2 * w); v.multiplyScalar(1 + kk * w - 0.012 * (1 - w)); pos.setXYZ(i, v.x, v.y, v.z);
     }
+    if (ck && !hit) { if (SHELL_MEMO.size > 400) SHELL_MEMO.clear(); SHELL_MEMO.set(ck, pos.array.slice()); } pos.needsUpdate = true;
     const o = new THREE.Mesh(geo, OUTLINE); o.userData.noOutline = true; o.userData.isOutline = true; o.userData.ownGeo = true; m.userData.noOutline = true; m.add(o); return o;
   };
   const AX = [0.34 * P.sq[0], 0.34 * P.sq[1], 0.34 * P.sq[2]];
@@ -1317,8 +2725,11 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     // wool: a flat-top fringe across the brow and big side puffs (no single top puff)
     const wool = toon(0xfdfbf7), sz = (x, y) => 0.3332 * Math.sqrt(Math.max(0.04, 1 - Math.pow(x / 0.3672, 2) - Math.pow(y / 0.323, 2)));
     for (let i = 0; i < 11; i++) { const a = -0.75 + i * (Math.PI + 1.5) / 10, x = Math.cos(a) * 0.29, y = Math.sin(a) * 0.255 + 0.015; cutters.push(H(new THREE.SphereGeometry(i % 2 ? 0.085 : 0.095, 10, 8), wool, x, y, sz(x, y))); }   // woolly rim framing the face
-    for (let i = 0; i < 7; i++) { const a = Math.PI + (i / 6 - 0.5) * 2.4; cutters.push(H(new THREE.SphereGeometry(0.13, 10, 8), wool, Math.sin(a) * 0.27, 0.2, Math.cos(a) * 0.24 - 0.03)); }
-    cutters.push(H(new THREE.SphereGeometry(0.15, 10, 8), wool, 0, 0.23, -0.03));
+    const backWoolCovered = ['h_focus', 'wn_head','rb_head','pk_head','dn_head','tt_head','dt_head','cb_head','hu_head','hr_head','kn_head','sm_head','nj_head','bx_head','wz_head','bc_head'].includes(GI.head);
+    if (!backWoolCovered) {
+      for (let i = 0; i < 7; i++) { const a = Math.PI + (i / 6 - 0.5) * 2.4; cutters.push(H(new THREE.SphereGeometry(0.13, 10, 8), wool, Math.sin(a) * 0.27, 0.2, Math.cos(a) * 0.24 - 0.03)); }
+      cutters.push(H(new THREE.SphereGeometry(0.15, 10, 8), wool, 0, 0.23, -0.03));
+    }
   }
   if (P.spots) for (const [x, y, z, r] of [[0.0, 0.2, 0.22, 0.05], [-0.22, 0.12, 0.12, 0.04], [0.24, 0.06, 0.14, 0.035], [0.1, 0.28, 0.05, 0.03]]) { const sp = H(new THREE.SphereGeometry(r, 8, 6), toon(shadeHex(c.body, -0.3)), x, y, z); sp.scale.z = 0.4; sp.lookAt(0, 0, 0); noOL(sp); }
   if (P.spot) { const sp = H(new THREE.SphereGeometry(0.1, 16, 12), toon(c.earCol || 0x8d6e63), 0.13 * -h, 0.04, 0.26); sp.scale.set(1.1, 1.0, 0.45); noOL(sp); }
@@ -1398,20 +2809,33 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     const dir = new THREE.Vector3(s * 0.94, k ? -0.26 : 0.06, 0.08).normalize(), WL = 0.112;
     const w = H(new THREE.CylinderGeometry(0.0045, 0.0025, WL, 4), mDark, s * 0.165 + dir.x * WL / 2, -0.12 - k * 0.03 + dir.y * WL / 2, 0.288 + dir.z * WL / 2); w.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir); noOL(w);
   }
-  if (P.pouches) for (const s of [-1, 1]) { const p = H(new THREE.SphereGeometry(0.16, 20, 14), mBody, s * 0.205, -0.135, 0.08); p.scale.set(1, 0.85, 0.9); softSkin.push([p, 0, 0.03]); }   // full cheeks: face colour, merged into the head silhouette (no own outline on the face)
+  if (P.pouches) for (const s of [-1, 1]) {
+    const pouch = H(new THREE.SphereGeometry(0.16, 20, 14), mBody, s * 0.211, -0.105, 0.105);
+    pouch.scale.set(.96, .72, .9);
+    softSkin.push([pouch, 0, 0.03]);
+  }
   if (P.tuft) for (let i = -1; i <= 1; i++) { const t = H(new THREE.ConeGeometry(0.03, 0.14, 6), mBody, i * 0.04, 0.36, 0.05); markTop.push(t); t.rotation.z = -i * 0.4; t.rotation.x = -0.3; }
 
   const dab = (x, y, z, r, mat, sx = 1, sy = 1) => { const d = H(new THREE.SphereGeometry(r, 10, 8), mat, x, y, z); d.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(x * fx, y * fy, z * fz).normalize()); d.scale.set(sx, sy, 0.35); noOL(d); return d; };
   // fuse static sibling meshes (same parent hs, same material) into one draw call
   const fuse = (parts, mat) => {
-    const pos = [], nor = [];
-    for (const m of parts) { m.updateMatrix(); const ge = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix); for (const v of ge.attributes.position.array) pos.push(v); for (const v of ge.attributes.normal.array) nor.push(v); ge.dispose(); m.geometry.dispose(); hs.remove(m); }
+    const cp = [], cn = [], nm3 = new THREE.Matrix3(), plain = (a) => a && !a.isInterleavedBufferAttribute && !a.normalized && a.itemSize === 3 && a.array instanceof Float32Array; let len = 0;
+    for (const m of parts) { m.updateMatrix(); const g0 = m.geometry, P0 = g0.attributes.position, N0 = g0.attributes.normal, IX = g0.index;
+      if (plain(P0) && plain(N0) && N0.count === P0.count && !g0.attributes.tangent && (!IX || (!IX.isInterleavedBufferAttribute && !IX.normalized && IX.itemSize === 1))) { THREE.MathUtils.generateUUID();   // (the UUID of the old throw-away copy: same draws from Math.random as before)
+        nm3.getNormalMatrix(m.matrix); const nv = P0.count, tp = new Float32Array(nv * 3), tn = new Float32Array(nv * 3); fitBakePN(P0.array, N0.array, nv, m.matrix.elements, nm3.elements, tp, tn);
+        if (IX) { const ia = IX.array, ni = ia.length, op = new Float32Array(ni * 3), on = new Float32Array(ni * 3); for (let i = 0, k = 0; i < ni; i++, k += 3) { const s = ia[i] * 3; op[k] = tp[s]; op[k + 1] = tp[s + 1]; op[k + 2] = tp[s + 2]; on[k] = tn[s]; on[k + 1] = tn[s + 1]; on[k + 2] = tn[s + 2]; } cp.push(op); cn.push(on); len += ni * 3; }
+        else { cp.push(tp); cn.push(tn); len += nv * 3; } }
+      else { const ge = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix); cp.push(new Float32Array(ge.attributes.position.array)); cn.push(new Float32Array(ge.attributes.normal.array)); len += ge.attributes.position.array.length; ge.dispose(); }
+      m.geometry.dispose(); hs.remove(m); }
+    const pos = new Float32Array(len), nor = new Float32Array(len); for (let i = 0, at = 0; i < cp.length; i++) { pos.set(cp[i], at); nor.set(cn[i], at); at += cp[i].length; }
     const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     const out = new THREE.Mesh(ge, mat); hs.add(out); return noOL(out);
   };
   const Hm = (...a) => { const m = H(...a); if (m.position.y > 0.17) markTop.push(m); return m; };   // what the markings put on the crown is remembered, so a hat can cover it
   const fuseM = (parts, mat) => { const top = parts.some((p) => markTop.includes(p)), o = fuse(parts, mat); if (top) markTop.push(o); return o; };
   if (V.marks) V.marks({ H: Hm, U, dab, fuse: fuseM, patch, stripe, band, toon, basic, noOL, cut: (m) => { cutters.push(m); return m; }, mBody, mBelly, mDark, tc, ty, tz, h, col: c });
+  const frogBand = P.eye === 'frog' && ['rk_head'].includes(GI.head);   /* p189 */   // round 2: bands sit behind the frog's raised eyes
+  const fittedFrogHat = P.eye === 'frog' && ['po_head', 'bc_head', 'pr_head', 'wz_head', 'cb_head', 'hu_head', 'sm_head', 'wn_head', 'rb_head', 'pk_head', 'dn_head', 'tt_head', 'dt_head', 'ch_head', 'nj_head', 'hr_head', 'kn_head', 'bx_head', 'h_focus', 'h_band', 'be_head', 'dm_head', 'dc_head', 'fa_head'].includes(GI.head), frogBandTop = fittedFrogHat && ['h_band', 'be_head', 'dm_head', 'dc_head', 'fa_head'].includes(GI.head), frogSeat = [0, 0.06, -0.01, 0.97];
   const eyeAt = [];
   const eyeRim = [], eyeIris = [], eyePupil = [], eyeGlint = [], cheek = [], eyeLo = [];
   const mIris = toon(V.iris), mPupil = toon(0x1c1416), mLid = toon(0x2a1c1a);
@@ -1420,10 +2844,8 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     // eyes
     const frog = P.eye === 'frog';
     const fxe = V.eyeX || 0.17;
-    // a frog in a hat: its eyes ride higher and further forward on bigger bumps, so they stand clear above the hat or band instead of being cut by it
-    const fUp = frog && GI.head && GI.head !== 'dv_head' && GI.head !== 'as_head' ? 1 : 0;   // not under the glass bubble (its top would cut the raised eyes) and not with the dive mask (it is worn over the eyes)
-    const ex = frog ? s * fxe : s * (V.eyeX2 || 0.125), ey = frog ? 0.25 + fUp * 0.085 : 0.02, ez = (frog ? 0.19 : 0.29) + (frog ? 0.05 + fUp * 0.035 : 0) + (V.eyeZ || 0);
-    if (frog) { H(new THREE.SphereGeometry(0.115 + fUp * 0.012, 14, 10), mBody, s * fxe, 0.23 + fUp * 0.085, 0.1 + fUp * 0.035); if (fUp) H(new THREE.CylinderGeometry(0.1, 0.115, 0.12, 14), mBody, s * fxe, 0.2, 0.11); }   // eye bump (no white ball behind the eye: it showed from the side)
+    const ex = frog ? s * fxe : s * (V.eyeX2 || 0.125), ey = frog ? .25 : .02, ez = (frog ? .24 : .29) + (V.eyeZ || 0);
+    if (frog) H(new THREE.SphereGeometry(.115, 14, 10), mBody, s * fxe, .23, .10);
     // house-style eye (v3): big round eye - dark rim, large coloured iris, big pupil, the shared wedge highlight plus a
     // tiny second sparkle, and a soft curved upper lid. Both eyes are fused per material after the loop.
     const er = V.eyeR || (P.eye === 'dot' ? 0.062 : 0.074), wide = 0.94, tall = P.eye === 'fierce' ? 0.98 : 1.06; eyeAt.push([ex, ey, ez, er]);
@@ -1458,7 +2880,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
         }
         add(new THREE.CapsuleGeometry(0.085, 0.33, 4, 10), mEar, 0, 0, 0, ear).scale.z = 0.65; add(new THREE.CapsuleGeometry(0.05, 0.2, 4, 8), mEarIn, 0, -0.02, 0.04, ear).scale.z = 0.5;   // shorter, fatter ears
         if (V.earTip) { const tp = add(new THREE.SphereGeometry(0.089, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), toon(V.earTip), 0, 0.15, 0, ear); tp.scale.set(1.03, 1.3, 0.7); }   // dipped ear tips
-        ear.position.set(s * (V.earTip || V.splay ? 0.15 : 0.13), 0.47 * fy, -0.04); ear.rotation.set(-0.12, 0, -s * (V.earTip || V.splay ? (s === h ? 0.42 : 0.2) : 0.13)); break;   // upright; the dipped pair splays, one ear wider
+        ear.position.set(s * (V.earTip || V.splay ? 0.15 : 0.13), 0.47 * fy, -0.04); ear.rotation.set(-0.12, 0, -s * (V.earTip || V.splay ? 0.31 : 0.13)); break;   // upright; the pair splays, both ears the same (round 8, p97: was 0.42 on the racket side and 0.2 on the other)
       case 'floppy': {
         const e = add(new THREE.SphereGeometry(0.14, 12, 10), mEar, 0, -0.08, 0, ear); e.scale.set(0.6, 1.6, 0.42);
         ear.position.set(s * 0.33 * fx, 0.08, -0.02); ear.rotation.z = s * 0.25; break;
@@ -1476,7 +2898,13 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
           const hn = H(new THREE.ConeGeometry(0.085, 0.42, 12), toon(0xffd23f), 0, 0.42, 0.27); hn.rotation.x = 0.45;   // thick horn rising from the forehead, in front of the mane
           for (const [rt, rb, hh, y] of [[0.014, 0.105, 0.365, 0.0525], [0.105, 0.087, 0.085, -0.1725]]) { const ho = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, hh, 12, 1, true), OUTLINE); ho.position.y = y; ho.userData.noOutline = true; ho.userData.isOutline = true; ho.userData.ownGeo = true; hn.add(ho); } noOL(hn); cutters.push(hn); hornParts.push(hn);   // constant-width outline (the stock hull vanished on the cone)
           for (const f of [0.42, 0.6, 0.78]) { const r = H(new THREE.TorusGeometry(0.085 * (1 - f) + 0.003, 0.009, 4, 12), toon(0xffb84d), 0, 0.231 + 0.378 * f, 0.179 + 0.183 * f); r.rotation.x = Math.PI / 2 + 0.45; noOL(r); hornParts.push(r); }
-          [0xff9fd6, 0x9fd8ff, 0xc5a3ff, 0xffe18a, 0x9ef0b8, 0xff9fd6].forEach((col, i) => { const lk = H(new THREE.SphereGeometry(0.085, 10, 8), toon(col), (i % 2 ? 0.035 : -0.035), 0.2 - i * 0.085, -0.3 - i * 0.012); lk.scale.set(1.15, 1.35, 0.8); maneAll.push(lk); if (i < 3) maneTop.push(lk); });
+          const tied = ['b_pack','b_bag','nj_back','pr_back','as_back','wn_back','dv_back','dt_back','rb_back','th_back','hu_back'].includes(GI.back);
+          [0xff9fd6, 0x9fd8ff, 0xc5a3ff, 0xffe18a, 0x9ef0b8, 0xff9fd6].forEach((col, i) => {
+            const tuck = tied ? Math.max(0, i - 1) : 0;
+            const lk = H(new THREE.SphereGeometry(0.085, 10, 8), toon(col),
+              (i % 2 ? 0.035 : -0.035) + tuck * .024, 0.2 - i * .085 + tuck * .052, -.3 - i * .012 + tuck * .007);
+            lk.scale.set(1.15, 1.35, .8); maneAll.push(lk); if (i < 3) maneTop.push(lk);
+          });
         }
         add(new THREE.SphereGeometry(0.075, 12, 10), mEar, 0, 0, 0, ear).scale.set(0.72, 1.6, 0.45); noOL(add(new THREE.SphereGeometry(0.05, 10, 8), mEarIn, 0, -0.005, 0.02, ear)).scale.set(0.6, 1.55, 0.4); ear.position.set(s * 0.23 * fx, 0.33 * fy, -0.03); ear.rotation.z = -s * 0.45;
         break;
@@ -1504,7 +2932,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
   // sweatband in team colour
   if (cutters.length) softShell(skull, new THREE.SphereGeometry(0.34, 64, 40), cutters.map(sdfOf).filter(Boolean), 0.02, 0.08);
   if (softSkin.length) { const sk = [sdfOf(skull)]; for (const [m, r0, r1] of softSkin) softShell(m, m.geometry.clone(), sk, r0, r1); }
-  fuse(eyeRim, mLid); fuse(eyeIris, mIris); fuse(eyePupil, mPupil); fuse(eyeGlint, basic(0xffffff)); fuse(cheek, toon(0xff9a7a)); if (eyeLo.length) fuse(eyeLo, toon(V.irisLo));
+  const eyeMeshes = [fuse(eyeRim, mLid), fuse(eyeIris, mIris), fuse(eyePupil, mPupil), fuse(eyeGlint, basic(0xffffff))]; for (const e of eyeMeshes) e.userData.fit = 'eye';   // round 2: known to the fit pass fuse(cheek, toon(0xff9a7a)); if (eyeLo.length) fuse(eyeLo, toon(V.irisLo));
   // ---- gear: shirt patterns, neck and back items (all hang on the chest, so they follow the upper body)
   const surfZ = (y) => 0.27 * tz * Math.sqrt(Math.max(0.02, 1 - Math.pow((y - tc) / (0.27 * ty), 2)));   // torso front at height y
   const hoop = (y, tube, mat) => { const r = U(new THREE.TorusGeometry(0.27 * Math.sqrt(Math.max(0.02, 1 - Math.pow((y - tc) / (0.27 * ty), 2))) + 0.003, tube, 6, 28), mat, 0, y, 0); r.rotation.x = Math.PI / 2; r.scale.set(tx, tz, 1); return noOL(r); };
@@ -1520,19 +2948,19 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
   // glasses: in head space, in front of the eyes (they follow the head)
   const faceG = new THREE.Group(); faceG.name = 'faceGear'; hs.add(faceG);
   if (GI.face && eyeAt.length === 2) {
-    const kind = ({ st_face: 'e_pro', id_face: 'e_shade', th_face: 'e_sport' })[GI.face] || GI.face, ownCol = kind !== GI.face, exA = Math.abs(eyeAt[0][0]) * fx, gy = eyeAt[0][1] * fy, gz = eyeAt[0][2] * fz + (kind === 'e_sport' ? 0.05 : kind === 'e_shade' ? 0.042 : 0.036) - (P.eye === 'frog' ? 0.012 : 0);   // close to the face: seen from the side the lenses must not hang in the air
-    const sx = kind === 'e_sport' ? 1.12 : kind === 'e_shade' ? 1.18 : 1.04, sy = kind === 'e_sport' ? 0.88 : kind === 'e_shade' ? 0.86 : 1.08, tube = kind === 'e_shade' ? 0.016 : kind === 'e_sport' ? 0.02 : 0.009;
+    const kind = ({ st_face: 'e_pro', id_face: 'e_shade', th_face: 'e_sport' })[GI.face] || GI.face, ownCol = kind !== GI.face, exA = Math.abs(eyeAt[0][0]) * fx, gy = eyeAt[0][1] * fy, gz = eyeAt[0][2] * fz + (kind === 'e_sport' ? 0.068 : kind === 'e_shade' ? 0.062 : 0.058) ;   // fit 2026-11-22: lens in front of pupil and glint (was .05 / .042 / .036)   // close to the face: seen from the side the lenses must not hang in the air
+    const sx = kind === 'e_sport' ? 1.12 : kind === 'e_shade' ? 1.18 : 1.04, sy = kind === 'e_sport' ? 1.05 : kind === 'e_shade' ? 0.86 : 1.08, tube = Math.min(P.eye === 'frog' ? 0.008 : 1, kind === 'e_shade' ? 0.016 : kind === 'e_sport' ? 0.02 : 0.009);   /* p190 */
     const R = Math.min(eyeAt[0][3] * 1.2, (exA - 0.012) / (sx * 0.955));
     const FG = (geo, mat, x, y, z, par) => noOL(add(geo, mat, x, y, z, par || faceG));
     const rod = (a, b, r, mat) => { const d = new THREE.Vector3().subVectors(b, a), len = d.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); const hl = FG(new THREE.CylinderGeometry(r + 0.007, r + 0.007, len + 0.01, 6), OUTLINE, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); hl.quaternion.copy(q); hl.userData.isOutline = true;
       const m = FG(new THREE.CylinderGeometry(r, r, len, 6), mat, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2); m.quaternion.copy(q); return m; };
     const frameM = toon(ownCol || kind === 'e_sport' ? GL.face : kind === 'e_shade' ? 0x1d1f27 : 0xf2c230);
-    const lensM = GI.face === 'st_face' ? basic(0xeaf6ff, { transparent: true, opacity: 0.28, depthWrite: false }) : kind === 'e_sport' ? basic(0xbfeaff, { transparent: true, opacity: 0.36, depthWrite: false }) : kind === 'e_shade' ? basic(0x14161d) : basic(0xff9d3c, { transparent: true, opacity: 0.8, depthWrite: false });
+    const lensM = GI.face === 'st_face' ? basic(0xeaf6ff, { transparent: true, opacity: 0.28, depthWrite: false }) : kind === 'e_sport' ? basic(0xbfeaff, { transparent: true, opacity: 0.36, depthWrite: false }) : kind === 'e_shade' ? basic(0x2a3142, { transparent: true, opacity: 0.45, depthWrite: false }) : basic(0xff9d3c, { transparent: true, opacity: 0.45, depthWrite: false });   /* p140: see-through lenses */
     const shine = basic(0xffffff, { transparent: true, opacity: 0.7, depthWrite: false });
     const AXx = 0.34 * P.sq[0], AXz = 0.34 * P.sq[2], sideX = AXx * 1.04 * Math.sqrt(Math.max(0.2, 1 - Math.pow(gy / (0.34 * P.sq[1]), 2)));   // head half-width at eye height
     for (const s of [-1, 1]) {
       const lg = new THREE.Group(); lg.position.set(s * exA, gy - (kind === 'e_pro' ? R * 0.12 : 0), gz); lg.rotation.y = s * 0.36; faceG.add(lg);
-      if (kind !== 'e_pro') { const dp = kind === 'e_sport' ? 0.05 : 0.026;   // the frame runs back to the face (goggle cup / thick rim)
+      if (kind === 'e_sport' && GI.face !== 'th_face') { const dp = 0.068;   /* p180 */   /* p188 */   // the goggle cup runs back to the face (sunglasses: a frame and a lens, no cup)
         const hl = FG(new THREE.CylinderGeometry(R + tube + 0.007, R + tube + 0.012, dp, 24, 1, true), OUTLINE, 0, 0, -dp / 2, lg); hl.rotation.x = Math.PI / 2; hl.scale.set(sx, 1, sy); hl.userData.isOutline = true;
         const cup = FG(new THREE.CylinderGeometry(R + tube * 0.6, R + tube + 0.004, dp, 24, 1, true), kind === 'e_sport' ? toon(shadeHex(GL.face, -0.18), { side: THREE.DoubleSide }) : toon(0x1d1f27, { side: THREE.DoubleSide }), 0, 0, -dp / 2, lg); cup.rotation.x = Math.PI / 2; cup.scale.set(sx, 1, sy); }
       { const hl = FG(new THREE.TorusGeometry(R, tube + 0.008, 6, 24), OUTLINE, 0, 0, 0, lg); hl.scale.set(sx, sy, 1); hl.userData.isOutline = true; }
@@ -1541,6 +2969,15 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
       const ln = FG(new THREE.CircleGeometry(R, 24), lensM, 0, 0, 0.002, lg); ln.scale.set(sx, sy, 1); ln.renderOrder = 2;
       const sh = FG(new THREE.PlaneGeometry(R * 0.62, R * 0.13), shine, -R * 0.22, R * 0.34, 0.007, lg); sh.rotation.z = 0.62; sh.renderOrder = 3; }
       if (kind !== 'e_sport' && P.eye !== 'frog') { const tr = kind === 'e_shade' ? 0.012 : 0.007, zm = gz * 0.6, a = new THREE.Vector3(s * (exA + R * sx * 0.93), gy + R * 0.25, gz - 0.035), m = new THREE.Vector3(s * (sideX * Math.sqrt(Math.max(0.1, 1 - Math.pow(zm / AXz, 2))) + 0.012), gy + 0.035, zm), b = new THREE.Vector3(s * (sideX + 0.006), gy + 0.03, -0.02); rod(a, m, tr, frameM); rod(m, b, tr, frameM); }
+      if (kind !== 'e_sport' && P.eye === 'frog') {
+        // Start on the rim itself, then follow the slope below the raised eye.
+        const hinge = lg.localToWorld(new THREE.Vector3(s * R * sx, 0, 0.001));
+        faceG.worldToLocal(hinge);
+        const bend = new THREE.Vector3(s * AXx * 0.94, 0.09, AXz * 0.34);
+        const tip = new THREE.Vector3(s * AXx * 0.99, 0.055, -AXz * 0.15);
+        const radius = kind === 'e_shade' ? 0.012 : 0.007;
+        rod(hinge, bend, radius, frameM); rod(bend, tip, radius, frameM);
+      }
     }
     const bx = Math.max(0.004, exA - R * sx * 0.9);
     rod(new THREE.Vector3(-bx, gy + R * sy * 0.2, gz + 0.022), new THREE.Vector3(bx, gy + R * sy * 0.2, gz + 0.022), kind === 'e_pro' ? 0.007 : tube * 0.8, frameM);
@@ -1549,11 +2986,13 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
       const fgS = P.eye === 'frog', syS = fgS ? 0.075 : gy, sideS = fgS ? AXx * 1.04 * Math.sqrt(Math.max(0.2, 1 - Math.pow(syS / (0.34 * P.sq[1]), 2))) : sideX;   // frog: the elastic goes round the head below the eye bumps, where it can be seen
       const st = new THREE.Group(); st.position.y = syS; st.scale.set(sideS / 1.04, 0.34, AXz * sideS / (AXx * 1.04)); faceG.add(st);
       if (fgS) for (const s of [-1, 1]) rod(new THREE.Vector3(s * (exA + R * sx * 0.9), gy - R * 0.5, gz - 0.04), new THREE.Vector3(s * sideS * 0.86, syS + 0.01, AXz * 0.5), 0.016, toon(shadeHex(GL.face, -0.25)));
-      const hl = FG(new THREE.TorusGeometry(1.03, 0.1, 6, 40, Math.PI * 2 - 0.96), OUTLINE, 0, 0, 0, st); hl.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.48); hl.userData.isOutline = true;
-      const r = FG(new THREE.TorusGeometry(1.03, 0.075, 6, 40, Math.PI * 2 - 0.96), toon(shadeHex(GL.face, -0.25)), 0, 0, 0, st); r.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.48);   // a wide band standing proud of the head, running into both goggle cups
+      const ph0 = fgS ? 0 : Math.asin(THREE.MathUtils.clamp((exA + R * sx * 1.25) * 1.04 / (1.03 * sideS), 0.45, 0.985));   // round 5: the strap ends at the outer edge of the cups, not on the eyes
+      const hl = FG(new THREE.TorusGeometry(1.03, 0.1, 6, 40, Math.PI * 2 - 2 * ph0), OUTLINE, 0, 0, 0, st); hl.rotation.set(Math.PI / 2, 0, Math.PI / 2 + ph0); hl.userData.isOutline = true;
+      const r = FG(new THREE.TorusGeometry(1.03, 0.075, 6, 40, Math.PI * 2 - 2 * ph0), toon(shadeHex(GL.face, -0.25)), 0, 0, 0, st); r.rotation.set(Math.PI / 2, 0, Math.PI / 2 + ph0);   // a wide band standing proud of the head, running into both goggle cups
     }
   }
-  const neckG = new THREE.Group(); neckG.name = 'neckGear'; up.add(neckG);
+  if (GI.face && ['bx_head', 'h_focus', 'dv_head', 'rb_head'].includes(GI.head) && P.eye !== 'frog') { faceG.position.set(0, 0.2, -0.045); faceG.rotation.x = -0.5; }   // round 2: goggles pushed up on the forehead of eye-covering head gear
+  const neckG = new THREE.Group(); neckG.name = 'neckGear'; up.add(neckG); const neckLate = [], chestB = [];   /* p110: late neck builders; heights of shirt trims on the chest */
   const backG = new THREE.Group(); backG.name = 'backGear'; up.add(backG);
   const NK = (geo, mat, x, y, z, ol) => { const m = add(geo, mat, x, y, z, neckG); if (!ol) noOL(m); return m; }, BK = (geo, mat, x, y, z, ol) => { const m = add(geo, mat, x, y, z, backG); if (!ol) noOL(m); return m; };
   const cy = tc + 0.27 * ty - 0.07;                 // collar height
@@ -1567,69 +3006,333 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
       for (const sd of [-1, 1]) { const xx = x + px * sd, yy = y + py * sd; pos.push(xx, yy, chestZ(xx, yy) + t); } }
     for (let k = 0; k < N; k++) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setIndex(idx); ge.computeVertexNormals();
+    if (!back) chestB.push({ pts: [new THREE.Vector3(x0, y0, chestZ(x0, y0)), new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, chestZ((x0 + x1) / 2, (y0 + y1) / 2)), new THREE.Vector3(x1, y1, chestZ(x1, y1))], r: w / 2 + 0.004, top: t + 0.0005 });   /* p110 */
     return NK(ge, mat, 0, 0, 0); };
   const DS = { side: THREE.DoubleSide };
-  if (GI.neck === 'n_towel') {      // towel over the shoulders, both ends hanging down the chest with a blue stripe
-    const tw = toon(0xffffff, DS), bl = toon(0x4fb8e8, DS);
-    for (const sd of [-1, 1]) { strip(sd * 0.125 * tx, cy - 0.02, sd * 0.1 * tx, tc - 0.075, 0.1, 0.02, tw); strip(sd * 0.103 * tx, tc - 0.03, sd * 0.1 * tx, tc - 0.052, 0.1, 0.024, bl, true);
-      const sh = NK(new THREE.SphereGeometry(0.075, 12, 8), toon(0xffffff), sd * 0.15 * tx, cy + 0.0, 0.02, true); sh.scale.set(1.0, 0.55, 1.5); }
-  } else if (GI.neck === 'n_chain') {   // gold chain on the chest with a large gem
-    laceTube(0.012, toon(0xf2c230), 0.13);
-    const pb = lace(0, 0.03, 0.13); NK(new THREE.OctahedronGeometry(0.06), toon(GL.neck), pb.x, pb.y - 0.045, pb.z + 0.004, true).scale.set(0.8, 1.2, 0.5);
-    NK(new THREE.SphereGeometry(0.02, 8, 6), toon(0xf2c230), pb.x, pb.y + 0.005, pb.z);
-  } else if (GI.neck === 'n_medal') {   // wide red and blue ribbon in a V, big gold medal with a star
-    const my = tc + 0.0;
-    strip(-0.13 * tx, cy - 0.03, -0.012, my + 0.05, 0.05, 0.012, toon(0x3f6fd9, DS)); strip(0.13 * tx, cy - 0.03, 0.012, my + 0.05, 0.05, 0.014, toon(0xd9483b, DS));
-    const md = NK(new THREE.CylinderGeometry(0.078, 0.078, 0.02, 24), toon(0xf2c230), 0, my, chestZ(0, my) + 0.03, true); md.rotation.x = Math.PI / 2 - 0.12;
-    const mr = NK(new THREE.TorusGeometry(0.06, 0.008, 5, 24), toon(0xffe9a8), 0, my, chestZ(0, my) + 0.042); mr.rotation.x = -0.12;
-    const ms = NK(new THREE.CircleGeometry(0.042, 5), basic(0xfff3c4), 0, my, chestZ(0, my) + 0.043); ms.rotation.set(-0.12, 0, Math.PI / 10);
-  } else if (GI.neck === 'n_bell') {    // red collar lying on the chest with a big gold bell
-    laceTube(0.024, toon(GL.neck), 0.075, 0.17, true);
-    const pb = lace(0, 0.05, 0.075); NK(new THREE.SphereGeometry(0.062, 14, 10), toon(0xf2c230), pb.x, pb.y - 0.05, pb.z, true);
-    NK(new THREE.BoxGeometry(0.012, 0.05, 0.014), toon(0x5a3d12), pb.x, pb.y - 0.075, pb.z + 0.056); NK(new THREE.SphereGeometry(0.016, 8, 6), toon(0x5a3d12), pb.x, pb.y - 0.047, pb.z + 0.06);
-    NK(new THREE.TorusGeometry(0.063, 0.006, 5, 20), toon(0xffe9a8), pb.x, pb.y - 0.05, pb.z).rotation.x = Math.PI / 2;
-  } else if (GI.neck === 'dc_neck') {   // stethoscope
-    laceTube(0.012, toon(GL.neck), 0.15); const pb = lace(0, 0.03, 0.15); NK(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 16), toon(0xc9d2e0), pb.x, pb.y - 0.04, pb.z + 0.004, true).rotation.x = Math.PI / 2;
-    for (const sd of [-1, 1]) { const q = lace(sd, 0.02, 0.15); NK(new THREE.SphereGeometry(0.02, 8, 6), toon(0xc9d2e0), q.x, q.y + 0.01, q.z); }
-  } else if (GI.neck === 'tt_neck') {   // red envelope on a gold cord
-    laceTube(0.008, toon(0xf2c230), 0.12); const pb = lace(0, 0.03, 0.12); NK(new THREE.BoxGeometry(0.085, 0.12, 0.016), toon(GL.neck), pb.x, pb.y - 0.06, pb.z + 0.004, true); NK(new THREE.CircleGeometry(0.024, 14), basic(0xf2c230), pb.x, pb.y - 0.065, pb.z + 0.014); NK(new THREE.BoxGeometry(0.085, 0.022, 0.018), toon(0xf2c230), pb.x, pb.y - 0.012, pb.z + 0.005);
-  } else if (GI.neck === 'st_neck') {   // red scarf tied in front
-    const rd = toon(GL.neck, DS); for (const sd of [-1, 1]) strip(sd * 0.18 * tx, cy - 0.03, 0, cy - 0.13, 0.12, 0.014, rd);
-    for (const sd of [-1, 1]) strip(0, cy - 0.13, sd * 0.06, cy - 0.29, 0.075, 0.02, rd); NK(new THREE.SphereGeometry(0.04, 10, 8), toon(shadeHex(GL.neck, -0.2)), 0, cy - 0.12, chestZ(0, cy - 0.13) + 0.035, true);
-  } else if (GI.neck === 'ic_neck') {   // snowflake on a silver chain
-    laceTube(0.008, toon(0xdfe5ee), 0.13); const pb = lace(0, 0.03, 0.13);
-    for (let k = 0; k < 3; k++) { const b = NK(new THREE.BoxGeometry(0.014, 0.13, 0.012), toon(0xffffff), pb.x, pb.y - 0.06, pb.z + 0.004); b.rotation.z = k * Math.PI / 3; } NK(new THREE.OctahedronGeometry(0.028), toon(GL.neck), pb.x, pb.y - 0.06, pb.z + 0.012, true);
-  } else if (GI.neck === 'n_bow' || GI.neck === 'id_neck') {     // big bow tie under the chin on a white collar
-    laceTube(0.014, toon(0xffffff), 0.05, 0.17);
-    const pb = lace(0, 0.045, 0.085), dk = toon(shadeHex(GL.neck, -0.28));
-    for (const sd of [-1, 1]) { const lb = NK(new THREE.ConeGeometry(0.075, 0.13, 4), toon(GL.neck), sd * 0.08, pb.y, pb.z, true); lb.rotation.z = sd * Math.PI / 2; lb.scale.z = 0.42;
-      NK(new THREE.BoxGeometry(0.01, 0.07, 0.01), dk, sd * 0.07, pb.y, pb.z + 0.03); }
-    NK(new THREE.SphereGeometry(0.034, 10, 8), dk, 0, pb.y, pb.z + 0.014, true).scale.set(0.9, 1.2, 0.8);
-  } else if (GI.neck === 'n_pearl') {   // string of large pearls on the chest (one mesh) with a pink pearl in the middle
-    const pos = [], nor = [], hp = [], hn = [], N = 15;
-    for (let i = 0; i < N; i++) { const q = lace((i / (N - 1)) * 2 - 1, 0.022, 0.13), ge = new THREE.SphereGeometry(0.029, 10, 8).toNonIndexed().translate(q.x, q.y, q.z);
-      for (const v of ge.attributes.position.array) pos.push(v); for (const v of ge.attributes.normal.array) nor.push(v); ge.dispose();
-      const g2 = new THREE.SphereGeometry(0.037, 10, 8).toNonIndexed().translate(q.x, q.y, q.z); for (const v of g2.attributes.position.array) hp.push(v); for (const v of g2.attributes.normal.array) hn.push(v); g2.dispose(); }
-    const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3)); hg.setAttribute('normal', new THREE.Float32BufferAttribute(hn, 3)); NK(hg, OUTLINE, 0, 0, 0).userData.isOutline = true;
-    NK(bg, toon(GL.neck), 0, 0, 0);
-    const pb = lace(0, 0.03, 0.13); NK(new THREE.SphereGeometry(0.046, 14, 10), toon(0xff9fc4), pb.x, pb.y - 0.03, pb.z, true);
-  }
+  // round 9a (p110): neck items are built LATE (first thing in the fit pass, when every shirt trim exists) from two kinds of
+  // pieces that follow this character's torso: rib() = a flat ribbon whose centre line and both edges are projected on the torso
+  // and that climbs over shirt trims; pend() = a small group seated on the surface normal (local z = normal, flattened in z).
+  // What would lie inside the head is not built. Pendants sit just under the chin line (serve racket passes in front of the chest).
+  if (GI.neck) neckLate.push((invSk) => {
+    const V3 = THREE.Vector3, ea = 0.27 * tx, eb = 0.27 * ty, ec = 0.27 * tz, Zax = new V3(0, 0, 1), q = new V3();
+    const proj = (p) => { q.set(p.x / ea, (p.y - tc) / eb, p.z / ec).normalize(); return new V3(q.x * ea, tc + q.y * eb, q.z * ec); };
+    const nrm = (p) => new V3(p.x / (ea * ea), (p.y - tc) / (eb * eb), p.z / (ec * ec)).normalize();
+    const F = (x, y) => new V3(x, y, chestZ(x, y));
+    const upSk = new THREE.Matrix4().multiplyMatrices(invSk, up.matrixWorld), skS = new V3().setFromMatrixScale(skull.matrixWorld), skMin = Math.min(skS.x, skS.y, skS.z), skD = (p) => (0.34 - q.copy(p).applyMatrix4(upSk).length()) * skMin;
+    const tori = up.children.filter((o) => o.isMesh && !o.userData.isOutline && o !== torso && o.geometry.type === 'TorusGeometry').map((o) => { o.updateMatrix(); const gp = o.geometry.parameters; return [new THREE.Matrix4().copy(o.matrix).invert(), gp.radius, gp.tube]; });
+    const bump = (p, n) => { let lf = 0;
+      for (const [iv, R, t] of tori) { q.copy(p).applyMatrix4(iv); if (Math.hypot(Math.hypot(q.x, q.y) - R, q.z) > t + 0.03) continue; const t2 = (t + 0.0005) ** 2;
+        for (let s = 0.05; s > lf; s -= 0.0015) { q.copy(p).addScaledVector(n, s).applyMatrix4(iv); if ((Math.hypot(q.x, q.y) - R) ** 2 + q.z * q.z < t2) { lf = s + 0.0015; break; } } }
+      for (const b of chestB) { if (b.top <= lf) continue; if (b.c) { if (p.distanceTo(b.c) < b.R) lf = b.top; } else for (let i = 0; i + 1 < b.pts.length; i++) { const a = b.pts[i], d = q.subVectors(b.pts[i + 1], a), L2 = d.lengthSq() || 1e-9, u = THREE.MathUtils.clamp(((p.x - a.x) * d.x + (p.y - a.y) * d.y + (p.z - a.z) * d.z) / L2, 0, 1); if (Math.hypot(a.x + d.x * u - p.x, a.y + d.y * u - p.y, a.z + d.z * u - p.z) < b.r) { lf = b.top; break; } } }
+      return lf; };
+    const EDGE = basic(0x2a1d18, { side: THREE.DoubleSide });
+    // a flat ribbon through the control points (projected on the torso): w wide, t thick, lying `base` above the shirt
+    const rib = (ctl, w, t, mat, base = 0, edge = true) => {
+      if (edge) { const outline = rib(ctl, w + 0.01, Math.max(0.001, t - 0.002), EDGE, base, false); if (outline) outline.userData.isOutline = true; }
+      const cv = new THREE.CatmullRomCurve3(ctl, false, 'centripetal'), M = Math.max(6, Math.ceil(cv.getLength() / 0.008)), st = [], pp = [], nv = [], tmp = new V3();
+      for (let i = 0; i <= M; i++) st.push({ p: proj(cv.getPoint(i / M)) });
+      for (let i = 0; i <= M; i++) { const s = st[i], tg = new V3().subVectors(st[Math.min(M, i + 1)].p, st[Math.max(0, i - 1)].p).normalize(), n = nrm(s.p), sv = new V3().crossVectors(n, tg).normalize();
+        s.n = n; s.sv = sv; s.c = [-1, 0, 1].map((k) => proj(tmp.copy(s.p).addScaledVector(sv, k * w / 2))); s.l = s.c.map((c0) => bump(c0, n)); s.vis = skD(s.p) < 0.004; }
+      for (let j = 0; j < 3; j++) { const l0 = st.map((s) => s.l[j]); st.forEach((s, i) => { s.l[j] = Math.max(l0[i], (l0[i - 1] || 0) * 0.85, (l0[i + 1] || 0) * 0.85, (l0[i - 2] || 0) * 0.45, (l0[i + 2] || 0) * 0.45); }); }
+      for (const s of st) { s.l[1] = Math.max(s.l[1], (s.l[0] + s.l[2]) / 2); if (w >= 0.06) s.l[0] = s.l[1] = s.l[2] = Math.max(s.l[0], s.l[1], s.l[2]);   /* p119: a wide ribbon stays flat across its width */
+        s.i = s.c.map((c0, j) => new V3().copy(c0).addScaledVector(s.n, base + s.l[j] + 0.0005)); s.o = s.i.map((c0) => new V3().copy(c0).addScaledVector(s.n, t)); }
+      const tri = (a, b, c2, n, sg) => { pp.push(a.x, a.y, a.z, b.x, b.y, b.z, c2.x, c2.y, c2.z); for (let k = 0; k < 3; k++) nv.push(n.x * sg, n.y * sg, n.z * sg); };
+      for (let i = 0; i < M; i++) { const a = st[i], b = st[i + 1]; if (!a.vis || !b.vis) continue;
+        for (let j = 0; j < 2; j++) { tri(a.o[j], a.o[j + 1], b.o[j + 1], a.n, 1); tri(a.o[j], b.o[j + 1], b.o[j], a.n, 1); }
+        tri(a.o[2], a.i[2], b.i[2], a.sv, 1); tri(a.o[2], b.i[2], b.o[2], a.sv, 1); tri(a.o[0], b.i[0], a.i[0], a.sv, -1); tri(a.o[0], b.o[0], b.i[0], a.sv, -1);
+        if (i === 0 || !st[i - 1].vis) { const tg = tmp.crossVectors(a.sv, a.n).clone(); for (let j = 0; j < 2; j++) { tri(a.o[j], a.i[j], a.i[j + 1], tg, 1); tri(a.o[j], a.i[j + 1], a.o[j + 1], tg, 1); } }
+        if (i === M - 1 || !st[i + 2].vis) { const tg = tmp.crossVectors(b.n, b.sv).clone(); for (let j = 0; j < 2; j++) { tri(b.o[j], b.i[j + 1], b.i[j], tg, 1); tri(b.o[j], b.o[j + 1], b.i[j + 1], tg, 1); } } }
+      if (!pp.length) return null;
+      const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); ge.setAttribute('normal', new THREE.Float32BufferAttribute(nv, 3));
+      const m = new THREE.Mesh(ge, mat); m.userData.noOutline = true; m.userData.fitNeckRib = [w, t]; neckG.add(m); return m; };
+    // a group seated on the chest at (x, y): local z = surface normal, origin h above the shirt (above any trim within R), flattened
+    const pend = (x, y, h, R = 0.03, flat = 1) => { const p = proj(F(x, y)), n = nrm(p); let l = bump(p, n); for (const [dx, dy] of [[-R, 0], [R, 0], [0, R], [0, -R]]) l = Math.max(l, bump(proj(F(x + dx, y + dy)), n));
+      const g = new THREE.Group(); g.position.copy(p).addScaledVector(n, l + h); g.quaternion.setFromUnitVectors(Zax, n); g.scale.z = flat; neckG.add(g); return g; };
+    const PN = (g, geo, mat, x, y, z, ol) => { const m = add(geo, mat, x, y, z, g); if (!ol) noOL(m); return m; };
+    // The wearable sits at the front of the shirt. Check the skull there
+    // instead of lowering every clasp below the lowest point of the skull.
+    let yU = cy;
+    while (yU > tc && skD(F(0, yU)) > -0.007) yU -= 0.002;
+    const yS = cy - 0.012, xS = 0.15 * tx, yP = Math.min(cy - 0.07, yU - 0.009);
+    const yH = tc - 0.149 * ty, yF = (f, m) => Math.min(cy - f * (cy - yH), yU - m);   /* p112 */
+    const lace = (yBot, W = xS) => { const pts = []; for (let k = -6; k <= 6; k++) { const u = k / 6; pts.push(F(u * W, yS - (yS - yBot) * (1 - u * u))); } return pts; };
+    const DS2 = { side: THREE.DoubleSide }, gold = toon(0xf2c230), goldR = toon(0xf2c230, DS2);   /* p119: goldR for ribbons */
+    { const bx = 0.11 * tx, by = 0.1 + (V.badgeY || 0), bc = new V3(bx, tc + by, chestZ(bx, tc + by)); let top = 0.011;   /* p114: kit badge; p119: rim height for the towel */
+      if (GI.neck === 'n_towel') { const bn = nrm(bc), bu = new V3(0, 1, 0).cross(bn).normalize(), bw = new V3().crossVectors(bn, bu), p = new V3();
+        for (const [r, l] of [[0.05, 0.008], [0.032, 0.011]]) for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; p.copy(bc).addScaledVector(bn, l).addScaledVector(bu, r * Math.cos(a)).addScaledVector(bw, r * Math.sin(a));
+          const X = p.x / ea, Y = (p.y - tc) / eb, Z = p.z / ec, L = Math.hypot(X, Y, Z); top = Math.max(top, (L - 1) / (Math.hypot(X / ea, Y / eb, Z / ec) / L)); } }
+      chestB.push({ c: bc, R: 0.05 + 0.006, top: top + 0.0012 }); }
+    if (GI.neck === 'n_towel') {      // towel round the neck, both ends lying flat on the upper chest with a blue stripe
+      const yE = yF(0.70, 0.07), xT = Math.min(0.1 * tx, 0.115), tw = toon(0xffffff, DS2), ctl = [];
+      for (const sd of [-1, 1]) { const part = [F(sd * xT, yE), F(sd * xT * 1.03, (yE + cy - 0.03) / 2), F(sd * xT * 1.2, cy - 0.03), new V3(sd * xT * 1.3, cy + 0.05, 0.02), new V3(sd * xT * 1.1, cy + 0.03, -0.1)]; if (sd > 0) part.reverse(); ctl.push(...part); if (sd < 0) ctl.push(new V3(0, cy - 0.01, -0.2)); }
+      rib(ctl, 0.075, 0.007, tw);
+      for (const sd of [-1, 1]) rib([F(sd * xT, yE + 0.031), F(sd * xT, yE + 0.022), F(sd * xT, yE + 0.013)], 0.075, 0.0012, toon(0x4fb8e8, DS2), 0.0072, false);
+    } else if (GI.neck === 'n_chain') {   // gold chain with a flat-cut gem
+      const yC = yF(0.42, 0.06); rib(lace(yC + 0.036), 0.016, 0.005, goldR);   /* p115 */
+      const g = pend(0, yC, 0.007, 0.036); PN(g, new THREE.OctahedronGeometry(0.044), toon(GL.neck), 0, 0, 0, true).scale.set(0.8, 1.15, 0.16); PN(g, new THREE.SphereGeometry(0.011, 8, 6), gold, 0, 0.045, 0).scale.z = 0.5;
+    } else if (GI.neck === 'n_medal') {   // red and blue ribbon in a V, flat gold medal with a star
+      const yM = yF(0.45, 0.072); rib([F(-0.12 * tx, yS), F(-0.066 * tx, (yS + yM + 0.035) / 2), F(-0.008, yM + 0.03)], 0.036, 0.004, toon(0x3f6fd9, DS2)); rib([F(0.12 * tx, yS), F(0.066 * tx, (yS + yM + 0.035) / 2), F(0.008, yM + 0.03)], 0.036, 0.004, toon(0xd9483b, DS2), 0.0005);
+      const g = pend(0, yM, 0.008, 0.054); PN(g, new THREE.CylinderGeometry(0.054, 0.054, 0.007, 24), gold, 0, 0, 0, true).rotation.x = Math.PI / 2;
+      PN(g, new THREE.RingGeometry(0.037, 0.044, 24), basic(0xffe9a8), 0, 0, 0.0038); PN(g, new THREE.CircleGeometry(0.031, 5), basic(0xfff3c4), 0, 0, 0.004).rotation.z = Math.PI / 10;
+    } else if (GI.neck === 'n_bell') {    // red collar with a flat round gold bell
+      const yB = yF(0, 0.058); rib(lace(yB + 0.044), 0.046, 0.002, toon(0xffffff, DS2)); rib(lace(yB + 0.044), 0.03, 0.006, toon(GL.neck, DS2), 0.002, false);   /* p124 */
+      const g = pend(0, yB, 0.0178, 0.05, 0.36), dk = toon(0x5a3d12); PN(g, new THREE.SphereGeometry(0.05, 16, 12), gold, 0, 0, 0, true);
+      PN(g, new THREE.BoxGeometry(0.011, 0.042, 0.012), dk, 0, -0.025, 0.04); PN(g, new THREE.SphereGeometry(0.01, 8, 6), dk, 0, -0.006, 0.041); PN(g, new THREE.TorusGeometry(0.0495, 0.0042, 5, 22), toon(0xffe9a8), 0, 0, 0).rotation.x = Math.PI / 2;
+    } else if (GI.neck === 'dc_neck') {   // stethoscope: tube round the neck, chest piece on one end, the two ear tubes on the other (p117)
+      const yD = yF(0.45, 0.05), tube = toon(GL.neck, DS2), steel = toon(0xc9d2e0), xe = 0.055;   /* p117 */
+      rib([F(-xS, yS), F(-xS * 0.8, (yS + yD) / 2 + 0.02), F(-xe, yD + 0.03)], 0.016, 0.006, tube);
+      const g = pend(-xe, yD, 0.0055, 0.04); PN(g, new THREE.CylinderGeometry(0.04, 0.04, 0.008, 18), steel, 0, 0, 0, true).rotation.x = Math.PI / 2; PN(g, new THREE.CircleGeometry(0.024, 14), basic(0x8a93a6), 0, 0, 0.0043);
+      const yY = yD + 0.05; rib([F(xS, yS), F(xS * 0.8, (yS + yY) / 2 + 0.01), F(xe, yY)], 0.016, 0.006, tube, 0.0004);
+      for (const sd of [-1, 1]) { const tx2 = xe + sd * 0.03, ty2 = yY - 0.058; rib([F(xe, yY), F(xe + sd * 0.017, yY - 0.028), F(tx2, ty2)], 0.013, 0.004, toon(0xc9d2e0, DS2), 0.0008); PN(pend(tx2, ty2 - 0.005, 0.007, 0.016, 0.5), new THREE.SphereGeometry(0.015, 10, 8), toon(0x2a2a33), 0, 0, 0); }
+    } else if (GI.neck === 'tt_neck') {   // red envelope on a gold cord
+      const yT = yF(0.45, 0.08); rib(lace(yT + 0.05), 0.013, 0.004, goldR);   /* p118 */
+      const g = pend(0, yT - 0.004, 0.004, 0.06); PN(g, new THREE.BoxGeometry(0.08, 0.11, 0.006), toon(GL.neck), 0, 0, 0, true); PN(g, new THREE.BoxGeometry(0.08, 0.026, 0.007), gold, 0, 0.042, 0.0005);
+      for (const sd of [-1, 1]) { PN(g, new THREE.BoxGeometry(0.005, 0.084, 0.0065), gold, sd * 0.0375, -0.013, 0.0003); } PN(g, new THREE.BoxGeometry(0.08, 0.005, 0.0065), gold, 0, -0.0525, 0.0003);
+      PN(g, new THREE.CircleGeometry(0.023, 16), basic(0xf2c230), 0, -0.008, 0.0035); PN(g, new THREE.CircleGeometry(0.012, 16), basic(0xd9483b), 0, -0.008, 0.0037);
+    } else if (GI.neck === 'st_neck') {   // red scarf tied in front, two short ends
+      const rd = toon(GL.neck, DS2), yK = yF(0, 0.03);
+      const wh = toon(0xffffff, DS2);   /* p124: white piping under the red */
+      for (const sd of [-1, 1]) { const ct = [F(sd * 0.17 * tx, yS), F(sd * 0.09 * tx, (yS + yK) / 2 + 0.004), F(0, yK)]; rib(ct, 0.09, 0.002, wh, sd > 0 ? 0.0003 : 0); rib(ct, 0.07, 0.006, rd, 0.0026 + (sd > 0 ? 0.0006 : 0), false); }
+      for (const sd of [-1, 1]) { const ct = [F(0, yK), F(sd * 0.024, yK - 0.04), F(sd * 0.046, yK - 0.085)]; rib(ct, 0.066, 0.002, wh, 0.0006 + sd * 0.0002); rib(ct, 0.048, 0.006, rd, 0.0034 + sd * 0.0003, false); }
+      PN(pend(0, yK, 0.0075, 0.028, 0.3), new THREE.SphereGeometry(0.028, 10, 8), toon(shadeHex(GL.neck, -0.2)), 0, 0, 0, true);
+    } else if (GI.neck === 'ic_neck') {   // snowflake on a silver chain
+      const yI = yF(0.42, 0.066); rib(lace(yI + 0.035), 0.011, 0.004, toon(0xdfe5ee, DS2));
+      const g = pend(0, yI, 0.0045, 0.05); for (let k = 0; k < 3; k++) PN(g, new THREE.BoxGeometry(0.014, 0.1, 0.005), toon(0xffffff), 0, 0, 0).rotation.z = k * Math.PI / 3;
+      PN(g, new THREE.OctahedronGeometry(0.024), toon(GL.neck), 0, 0, 0.002, true).scale.z = 0.25;
+    } else if (GI.neck === 'n_bow' || GI.neck === 'id_neck') {     // bow tie under the chin on a white collar
+      const yW = yF(0, 0.042); rib(lace(yW + 0.012), 0.018, 0.005, toon(0xffffff, DS2));
+      const dk = toon(shadeHex(GL.neck, -0.28));
+      for (const sd of [-1, 1]) { const g = pend(sd * 0.052, yW, 0.0075, 0.04); const lb = PN(g, new THREE.ConeGeometry(0.042, 0.085, 4), toon(GL.neck), 0, 0, 0, true); lb.rotation.z = sd * Math.PI / 2; lb.scale.z = 0.17; PN(g, new THREE.BoxGeometry(0.007, 0.045, 0.004), dk, -sd * 0.006, 0, 0.0052); }
+      PN(pend(0, yW, 0.008, 0.026), new THREE.SphereGeometry(0.026, 10, 8), dk, 0, 0, 0, true).scale.set(0.9, 1.2, 0.32);
+    } else if (GI.neck === 'n_pearl') {   // string of flat round pearls (one mesh) with a pink pearl in the middle
+      const yQ = yF(0.36, 0.05), cv = new THREE.CatmullRomCurve3(lace(yQ + 0.024)), N = Math.max(9, Math.round(cv.getLength() / 0.037)), pos = [], nor = [], hp = [], hn = [], m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), sc = new V3(1, 1, 0.34);
+      for (let i = 0; i <= N; i++) { const p = proj(cv.getPointAt(i / N)); if (skD(p) > 0.002) continue; const n = nrm(p); m4.compose(p.addScaledVector(n, bump(p, n) + 0.0072), qt.setFromUnitVectors(Zax, n), sc);
+        const ge = new THREE.SphereGeometry(0.02, 10, 8).toNonIndexed().applyMatrix4(m4); for (const v of ge.attributes.position.array) pos.push(v); for (const v of ge.attributes.normal.array) nor.push(v); ge.dispose();
+        const g2 = new THREE.SphereGeometry(0.025, 10, 8).toNonIndexed().applyMatrix4(m4); for (const v of g2.attributes.position.array) hp.push(v); for (const v of g2.attributes.normal.array) hn.push(v); g2.dispose(); }
+      if (pos.length) { const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); NK(bg, toon(GL.neck), 0, 0, 0); }
+      if (hp.length) { const hg = new THREE.BufferGeometry(); hg.setAttribute('position', new THREE.Float32BufferAttribute(hp, 3)); hg.setAttribute('normal', new THREE.Float32BufferAttribute(hn, 3)); NK(hg, OUTLINE, 0, 0, 0).userData.isOutline = true; }
+      PN(pend(0, yQ - 0.006, 0.0093, 0.031, 0.3), new THREE.SphereGeometry(0.031, 14, 10), toon(0xff9fc4), 0, 0, 0, true);
+    }
+    // Dress the fox over its chest fur. Warp in depth at each vertex so the
+    // two wings of a bow and the ribbons follow the same underlying surface.
+    const ruff = c.id === 'fox' && up.children.find(o => o.isMesh && o.material === mBelly &&
+      o.geometry.type === 'SphereGeometry' && o.position.z > 0 && o.visible);
+    if (ruff) {
+      const r = ruff.geometry.parameters.radius, radii = ruff.scale.clone().multiplyScalar(r);
+      const p = new V3(), toChest = new THREE.Matrix4(), toMesh = new THREE.Matrix4();
+      neckG.updateWorldMatrix(true, true);
+      const invChest = up.matrixWorld.clone().invert();
+      /* p120 */ if (GI.neck === 'tt_neck') for (const grp of neckG.children) { if (!grp.isGroup) continue; let rise = 0;
+        grp.traverse((mesh) => { if (!mesh.isMesh) return; toChest.multiplyMatrices(invChest, mesh.matrixWorld); const pos = mesh.geometry.attributes.position;
+          for (let i = 0; i < pos.count; ++i) { p.fromBufferAttribute(pos, i).applyMatrix4(toChest); const section = 1 - ((p.x - ruff.position.x) / radii.x) ** 2 - ((p.y - ruff.position.y) / radii.y) ** 2; if (section <= 0 || p.z <= 0) continue;
+            rise = Math.max(rise, ruff.position.z + radii.z * Math.sqrt(section) - chestZ(p.x, p.y)); } mesh.userData.ruffRigid = true; });
+        if (rise > 0) { grp.position.z += rise + 0.001; grp.updateMatrixWorld(true); } }
+      neckG.traverse(mesh => {
+        if (!mesh.isMesh || mesh.userData.ruffRigid) return;
+        toChest.multiplyMatrices(invChest, mesh.matrixWorld);
+        toMesh.copy(toChest).invert();
+        const pos = mesh.geometry.attributes.position;
+        for (let i = 0; i < pos.count; ++i) {
+          p.fromBufferAttribute(pos, i).applyMatrix4(toChest);
+          const section = 1 - ((p.x - ruff.position.x) / radii.x) ** 2 -
+            ((p.y - ruff.position.y) / radii.y) ** 2;
+          if (section <= 0 || p.z <= 0) continue;
+          const furZ = ruff.position.z + radii.z * Math.sqrt(section);
+          const rise = furZ - chestZ(p.x, p.y);
+          if (rise <= 0) continue;
+          p.z += rise + 0.001;
+          p.applyMatrix4(toMesh);
+          pos.setXYZ(i, p.x, p.y, p.z);
+        }
+        mesh.geometry.computeVertexNormals();
+        mesh.geometry.computeBoundingSphere();
+      });
+    }
+  });
   const bz = -surfZ(tc + 0.03);                     // torso back
+  let finishSwordSling, attachCordEnds;
   if (GI.back === 'b_pack') {       // small backpack with a water bottle in the side pocket
     const bp = BK(new THREE.SphereGeometry(0.15, 14, 10), toon(GL.back), 0, tc + 0.03, bz - 0.05, true); bp.scale.set(1.0, 1.15, 0.62);
     const fl = BK(new THREE.SphereGeometry(0.12, 12, 8), toon(shadeHex(GL.back, 0.25)), 0, tc + 0.1, bz - 0.085); fl.scale.set(1.0, 0.55, 0.5);
     BK(new THREE.SphereGeometry(0.018, 8, 6), toon(0xffd23f), 0, tc + 0.06, bz - 0.145);
     BK(new THREE.CapsuleGeometry(0.03, 0.09, 3, 8), toon(0x8fe07a), 0.165, tc - 0.01, bz - 0.04, true); BK(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 8), toon(0xffffff), 0.165, tc + 0.085, bz - 0.04);
     for (const sd of [-1, 1]) { const stp = BK(new THREE.TorusGeometry(0.272, 0.014, 6, 24), toon(shadeHex(GL.back, -0.3)), sd * 0.105, tc + 0.02, 0); stp.rotation.y = Math.PI / 2; stp.scale.set(tz * 1.02, ty * 0.96, 1); }
-  } else if (GI.back === 'b_bag') {   // racket bag slung across the back
-    const bag = BK(new THREE.CapsuleGeometry(0.085, 0.42, 4, 12), toon(GL.back), 0, tc + 0.05, bz - 0.075, true); bag.rotation.z = -0.6 * h; bag.scale.z = 0.7;
-    for (const k of [-0.13, 0.13]) { const bd = BK(new THREE.TorusGeometry(0.087, 0.012, 6, 16), toon(0xffffff), -Math.sin(-0.6 * h) * k, tc + 0.05 + Math.cos(0.6) * k, bz - 0.075); bd.rotation.set(Math.PI / 2, 0, 0); bd.rotation.z = -0.6 * h; bd.rotation.order = 'ZXY'; bd.scale.z = 1; }
-    const hd = BK(new THREE.CylinderGeometry(0.014, 0.014, 0.16, 8), toon(0x3a3a46), Math.sin(0.6 * h) * 0.34, tc + 0.05 + Math.cos(0.6) * 0.34, bz - 0.075); hd.rotation.z = -0.6 * h;
-    const stp = BK(new THREE.TorusGeometry(0.266, 0.016, 6, 26), toon(shadeHex(GL.back, -0.35)), 0, tc + 0.02, 0); stp.rotation.set(Math.PI / 2, 0.62 * h, 0); stp.scale.set(tx * 1.03, tz * 1.03, ty);
+  } else if (GI.back === 'b_bag' || GI.back === 'nj_back' || GI.back === 'wn_back' || GI.back === 'cb_back' || GI.back === 'ch_back') {
+    const sword = GI.back === 'nj_back';
+    const snowboard = GI.back === 'wn_back';
+    const rope = GI.back === 'cb_back';
+    const pan = GI.back === 'ch_back';
+    const pack = new THREE.Group();
+    const roomForTail = !!c.tail || ['dragon','otter','unicorn','duck','penguin'].includes(c.id);
+    const shortRig = P.size < 1 && P.lift < 0;
+    const slingSide = shortRig && !P.pouches && (!P.webbed || c.id === 'penguin') ? -h : h;
+    const size = clamp(ty / 1.04, .78, 1);
+    pack.scale.setScalar(size);
+    const ropeTailShift = rope && roomForTail ? (c.tail === 'puff' ? -.25 : c.tail === 'fox' ? -.22 : -.20) : 0;
+    const panTailShift = pan && roomForTail ? -(c.id === 'otter' ? .26 : .20) * slingSide : 0;
+    const tailOffset = rope ? ropeTailShift * slingSide : (roomForTail ? (panTailShift || -.10 * slingSide) : 0);
+    pack.position.set(tailOffset, tc + .015, bz - .052);
+    if (pan && c.id === 'otter') pack.position.y += .035;
+    pack.rotation.set(-.38, 0, -(roomForTail ? (rope ? .82 : 1.00) : .78) * slingSide, 'ZXY');
+    if (sword && c.id === 'dragon') {
+      pack.position.x = -.135 * slingSide;
+      pack.rotation.z = -.90 * slingSide;
+    }
+    backG.add(pack);
+    if (rope) {
+      for (const [r, k] of [[0.13, 0], [0.105, 1], [0.08, 2]]) add(new THREE.TorusGeometry(r, 0.02, 6, 22), toon(k % 2 ? shadeHex(GL.back, -0.15) : GL.back), 0, 0.02 - k * 0.012, 0, pack);
+      const knot = add(new THREE.CapsuleGeometry(0.02, 0.12, 3, 6), toon(GL.back), 0.1, -0.12, 0, pack); knot.rotation.z = 0.5;
+    } else if (sword) {
+      add(new THREE.CapsuleGeometry(.03, .5, 3, 8), toon(GL.back), 0, 0, 0, pack).scale.z = .6;
+      add(new THREE.BoxGeometry(.11, .022, .05), toon(0xf2c230), 0, .27, 0, pack);
+      noOL(add(new THREE.CylinderGeometry(.02, .02, .15, 8), toon(0x2b2f45), 0, .355, 0, pack));
+    } else if (snowboard) {
+      const board = add(new THREE.CapsuleGeometry(.085, .5, 4, 12), toon(GL.back), 0, 0, 0, pack);
+      board.scale.z = .22;
+      board.rotation.z = -.55 * h;
+      for (const k of [-.13, .13]) {
+        const binding = noOL(add(new THREE.BoxGeometry(.15, .05, .03), toon(0x2b2f45), -Math.sin(-.55 * h) * k, Math.cos(.55) * k, -.025, pack));
+        binding.rotation.z = -.55 * h;
+      }
+      const stripe = noOL(add(new THREE.BoxGeometry(.03, .5, .012), toon(0xffffff), 0, 0, -.027, pack));
+      stripe.rotation.z = -.55 * h;
+    } else if (pan) {
+      const face = add(new THREE.CylinderGeometry(0.15, 0.125, 0.045, 22), toon(GL.back), 0, 0.065, -0.003, pack);
+      face.rotation.x = Math.PI / 2;
+      const inner = add(new THREE.CylinderGeometry(0.12, 0.12, 0.01, 22), toon(0x5a6478), 0, 0.065, -0.028, pack);
+      inner.rotation.x = Math.PI / 2;
+      const shortPan = ['frog', 'hamster', 'koala'].includes(c.id);
+      const handleLength = shortPan ? 0.14 : 0.2;
+      const handleY = shortPan ? -0.05 : -0.115;
+      const handleX = 0.13;
+      const handleZ = -0.003;
+      const hd = add(new THREE.CapsuleGeometry(0.02, handleLength, 3, 8), toon(0x7a5230), handleX * h, handleY, handleZ, pack);
+      hd.rotation.z = 0.62 * h;
+    } else {
+      add(new THREE.CapsuleGeometry(.085, .42, 4, 12), toon(GL.back), 0, 0, 0, pack).scale.z = .7;
+      noOL(add(new THREE.CylinderGeometry(.014, .014, .16, 8), toon(0x3a3a46), 0, .34, 0, pack));
+    }
+    if (!rope && !pan) for (const k of [-.13, .13]) {
+      const band = noOL(add(new THREE.TorusGeometry(sword ? .032 : .087, sword ? .008 : .012, 6, 16), toon(sword ? 0x2b2f45 : 0xffffff), 0, k, 0, pack));
+      band.rotation.x = Math.PI / 2;
+      band.scale.y = .7;
+    }
+    // Clear the nape at the final angle before sewing either end of the sling to its band.
+    pack.updateMatrix();
+    const skullR = P.sq.map(s => .34 * P.head * s + .012);
+    const vertex = new THREE.Vector3(), transform = new THREE.Matrix4();
+    let outset = 0;
+    for (const part of pack.children) {
+      part.updateMatrix();
+      transform.multiplyMatrices(pack.matrix, part.matrix);
+      const pos = part.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        vertex.fromBufferAttribute(pos, i).applyMatrix4(transform);
+        const section = 1 - (vertex.x / skullR[0]) ** 2 - ((vertex.y - head.position.y) / skullR[1]) ** 2;
+        if (section > 0) outset = Math.max(outset, vertex.z + skullR[2] * Math.sqrt(section));
+        const shirt = 1 - (vertex.x / (.27 * tx)) ** 2 - ((vertex.y - tc) / (.27 * ty)) ** 2;
+        if (shirt > 0) outset = Math.max(outset, vertex.z + .27 * tz * Math.sqrt(shirt) + .005);
+      }
+    }
+    pack.position.z -= outset;
+    if (snowboard) pack.position.z -= .008;
+    pack.updateMatrix();
+    const anchor = side => new THREE.Vector3(
+      side * slingSide * (sword ? .028 : .078),
+      pan ? .065 + side * .08 : (c.id === 'sheep' ? (side > 0 ? .24 : .08) : side * .13),
+      pan ? (side > 0 ? .028 : -.028) : (sword ? -.011 : -.028)
+    ).applyMatrix4(pack.matrix);
+    const radii = new THREE.Vector3(.27 * tx, .27 * ty, .27 * tz);
+    const center = new THREE.Vector3(0, tc, 0);
+    const path = [anchor(1)];
+    for (const [x,y,z] of [[.72,.48,-.55],[.82,.58,-.24],[.82,.60,.12],[.60,.52,.62],
+      [.18,.28,.95],[-.40,-.05,.92],[-.82,-.28,.49],[-.94,-.31,.02],[-.83,-.33,-.40]]) {
+      const tailClearance = c.id === 'otter' && z < .5 ? .12 : 0;
+      path.push(new THREE.Vector3(slingSide*x,y,z).normalize().multiplyScalar(1.09).multiply(radii).add(center).add(new THREE.Vector3(0, tailClearance, 0)));
+    }
+    path.push(anchor(-1));
+    const sling = new THREE.CatmullRomCurve3(path);
+    const collarPath = () => {
+      const points = sling.getPoints(80);
+      const padding = .009;
+      
+      const jaw = P.sq.map(s => .34 * P.head * s + padding + .008);
+      const radialLimit = (dx, dz, rx, ry, rz, dy) =>
+        Math.sqrt(Math.max(0, 1 - (dy / ry) ** 2) / ((dx / rx) ** 2 + (dz / rz) ** 2));
+      for (const p of points.slice(1, -1)) {
+        const r = Math.hypot(p.x, p.z), dx = p.x / r, dz = p.z / r;
+        const overShoulder = THREE.MathUtils.smoothstep(dx * slingSide, .24, .95);
+        const shirtAt = y => radialLimit(dx, dz, radii.x + padding, radii.y + padding, radii.z + padding, y - tc);
+        const jawAt = y => radialLimit(dx, dz, jaw[0], jaw[1], jaw[2], y - headY);
+        // The collar lies in the groove where the shirt narrows beneath the widening jaw.
+        let low = tc, high = tc + radii.y;
+        for (let i = 0; i < 9; i++) {
+          const mid = (low + high) / 2;
+          if (shirtAt(mid) > jawAt(mid)) low = mid; else high = mid;
+        }
+        // Slope the front of the sling under protruding cheek pouches and wool.
+        const cheekDrop = (P.pouches ? .025 : 0) * THREE.MathUtils.smoothstep(dz, -.40, .55);
+  
+        const crest = high;
+        p.y = lerp(p.y, crest - cheekDrop, overShoulder);
+        const shirt = shirtAt(p.y);
+        let radius = Math.max(lerp(r, shirt, overShoulder), shirt, jawAt(p.y));
+        p.x = dx * radius; p.z = dz * radius;
+      }
+      return new THREE.CatmullRomCurve3(points);
+    };
+    const strapPath = collarPath();
+    const mountAtSewing = pack.matrix.clone().invert();
+    const sewSling = curve => {
+      const cord = BK(new THREE.TubeGeometry(curve, 80, .009, 8, false),
+        toon(sword || snowboard ? 0x2b2f45 : shadeHex(GL.back, -.55)), 0, 0, 0);
+      cord.userData.fitStrap = true;
+      attachCordEnds = () => {
+        pack.updateMatrix();
+        const delta = new THREE.Matrix4().multiplyMatrices(pack.matrix, mountAtSewing);
+        const points = curve.getSpacedPoints(80);
+        for (let i = 0; i < points.length; i++) {
+          const weight = 1 - THREE.MathUtils.smoothstep(Math.min(i, 80-i), 0, 12);
+          if (weight) points[i].lerp(points[i].clone().applyMatrix4(delta), weight);
+        }
+        cord.geometry.dispose();
+        cord.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 80, .009, 8, false);
+      };
+    };
+    if ((sword || snowboard) && (GI.shirt || GI.shorts)) {
+      finishSwordSling = () => {
+        // Raised chest panels and shoulder plates are built after back items.
+        up.updateWorldMatrix(true, true); upH.updateWorldMatrix(true, true);
+        const fabric = [...up.children, ...upH.children].filter(part => part.isMesh && part.visible);
+        const points = strapPath.getPoints(160), ray = new THREE.Raycaster(), rayC = new Map();   /* p130 */
+        const origin = new THREE.Vector3(), direction = new THREE.Vector3();
+        const lift = points.map((p, i) => {
+          if (i === 0 || i === points.length - 1) return 0;
+          const r = Math.hypot(p.x, p.z);
+          up.localToWorld(origin.set(p.x / r, p.y, p.z / r));
+          up.localToWorld(direction.copy(p)).sub(origin).normalize();
+          ray.set(origin, direction);
+          const hit = fitRayHit(ray, fabric, rayC, true);
+          if (!hit) return 0;
+          const skin = up.worldToLocal(hit);
+          return Math.max(0, Math.hypot(skin.x, skin.z) + .006 - r);
+        });
+        // Spread local rises over adjacent stitches and leave the two keepers fixed.
+        for (let i = 1; i < points.length - 1; i++) {
+          const p = points[i], r = Math.hypot(p.x, p.z);
+          const rise = Math.max(lift[i], lift[i - 1] * .8, lift[i + 1] * .8);
+          p.x += p.x / r * rise; p.z += p.z / r * rise;
+        }
+        sewSling(new THREE.CatmullRomCurve3(points));
+      };
+    } else sewSling(strapPath);
   } else if (GI.back === 'b_wings') {   // a pair of little feathered wings
     for (const sd of [-1, 1]) {
-      const wg2 = new THREE.Group(); wg2.position.set(sd * 0.08, tc + 0.1, bz - 0.03); wg2.rotation.set(0.15, sd * 0.5, -sd * 0.25); backG.add(wg2);
+      const lowHead = ['frog','hamster','koala'].includes(c.id);
+      const y=tc+(lowHead ? .055 : .10), x=sd*.10, skin=-chestZ(x,y), wingZ=bz-(lowHead ? .048 : .03);
+      BK(new THREE.SphereGeometry(1,12,8),toon(GL.back),x,y,(skin+wingZ)/2)
+        .scale.set(.052,.046,(skin-wingZ)/2+.012);
+      const wg2 = new THREE.Group(); wg2.position.set(sd * 0.08, y, wingZ); wg2.rotation.set(0.15, sd * 0.5, -sd * 0.25); backG.add(wg2);
       for (const [x, y, len, rot] of [[0.1, 0.1, 0.2, 0.9], [0.15, 0.03, 0.19, 1.35], [0.15, -0.05, 0.16, 1.8], [0.1, -0.1, 0.12, 2.25]]) {
         const f = add(new THREE.SphereGeometry(0.05, 10, 8), toon(GL.back), sd * x, y, -0.02, wg2); f.scale.set(0.62, len / 0.1, 0.3); f.rotation.z = -sd * rot; }
       const rt = add(new THREE.SphereGeometry(0.06, 10, 8), toon(0xffffff), sd * 0.03, 0, 0, wg2); rt.scale.set(1, 1.1, 0.5); noOL(rt);
@@ -1638,8 +3341,8 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
   const setHead = { nj_head: ['ninja', 0xc22a3a], bc_head: ['straw', 0xe0303a], pr_head: ['tricorn', 0xf2c230], as_head: ['astro', 0x4f8fe8], ry_head: ['royal', 0xfff3c4], hr_head: ['hero', 0xffd23f], wz_head: ['wizard', 0xf2c230], cb_head: ['cowboy', 0x3a2a1a], wn_head: ['beanie', 0xffffff], ch_head: ['chef', 0xdfe5ee], dv_head: ['diver', 0xff8a3d], rk_head: ['mohawk', 0x7dff9a], dt_head: ['deer', 0x5a3d22], rb_head: ['robot', 0xffd23f], an_head: ['halo', 0xffe18a], sm_head: ['kabuto', 0xf2c230], dm_head: ['horns', 0xffe9c4], be_head: ['antenna', 0xffd23f], dn_head: ['dino', 0xffd23f], po_head: ['police', 0xf2c230], fa_head: ['flowers', 0xffffff], pk_head: ['pumpkin', 0x4f8f3a], dc_head: ['mirror', 0xc9d2e0], bx_head: ['pad', 0xffffff], tt_head: ['turban', 0xf2c230], kn_head: ['hero', 0xc22a3a], ic_head: ['crown', 0xffffff], hu_head: ['cowboy', 0x5a3d22] }[GI.head];
   // ---- outfit sets: shirt details and back pieces
   const decal = (geo, mat, x, y, lift, par) => { const z = chestZ(x, y), n = new THREE.Vector3(x / Math.pow(0.27 * tx, 2), (y - tc) / Math.pow(0.27 * ty, 2), z / Math.pow(0.27 * tz, 2)).normalize();
-    const m = add(geo, mat, x + n.x * lift, y + n.y * lift, z + n.z * lift, par || up); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); return noOL(m); };
-  const seam = (x0, y0, x1, y1, r, mat) => { const pts = []; for (let k = 0; k <= 8; k++) { const x = x0 + (x1 - x0) * k / 8, y = y0 + (y1 - y0) * k / 8; pts.push(new THREE.Vector3(x, y, chestZ(x, y) + 0.004)); } return noOL(U(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, r, 5), mat, 0, 0, 0)); };
+    const m = add(geo, mat, x + n.x * lift, y + n.y * lift, z + n.z * lift, par || up); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); if (!par) { if (!geo.boundingBox) geo.computeBoundingBox(); const bb = geo.boundingBox; chestB.push({ c: new THREE.Vector3(x, y, z), R: Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.y, bb.max.y)) + 0.004, top: lift + Math.max(0, bb.max.z) + 0.0005 }); }   /* p110 */ return noOL(m); };
+  const seam = (x0, y0, x1, y1, r, mat) => { const pts = []; for (let k = 0; k <= 8; k++) { const x = x0 + (x1 - x0) * k / 8, y = y0 + (y1 - y0) * k / 8; pts.push(new THREE.Vector3(x, y, chestZ(x, y) + 0.004)); } chestB.push({ pts, r: r + 0.003, top: 0.004 + r + 0.0005 });   /* p110 */ return noOL(U(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, r, 5), mat, 0, 0, 0)); };
   const gold = toon(0xf2c230);
   if (GI.shirt === 'nj_shirt') { const gr2 = toon(0x8a93a6); seam(0.14 * tx, cy - 0.01, -0.05 * tx, tc - 0.09, 0.013, gr2); seam(-0.14 * tx, cy - 0.01, 0.02 * tx, tc - 0.02, 0.013, gr2); hoop(tc - 0.105, 0.024, toon(0xc22a3a)); decal(new THREE.BoxGeometry(0.05, 0.055, 0.02), toon(0xc22a3a), 0.1 * h, tc - 0.105, 0.012); }
   else if (GI.shirt === 'ry_shirt') { for (const dy of [0.13, 0.05, -0.03]) decal(new THREE.SphereGeometry(0.02, 8, 6), gold, 0, tc + dy, 0.006); hoop(tc - 0.115, 0.014, gold); seam(-0.035 * tx, cy - 0.02, -0.035 * tx, tc - 0.1, 0.006, gold); seam(0.035 * tx, cy - 0.02, 0.035 * tx, tc - 0.1, 0.006, gold);
@@ -1650,34 +3353,31 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     for (const [x, dy, k] of [[-0.1, 0.13, 0], [0.09, 0.1, 1], [-0.02, 0.03, 1], [-0.17, 0.0, 1], [0.16, -0.01, 0], [0.06, -0.07, 0], [-0.09, -0.08, 1], [0.21, 0.09, 1], [-0.22, 0.1, 0]]) { const f = decal(new THREE.CircleGeometry(0.036, 5), k ? wh : pk2, x * tx, tc + dy, 0.006); f.rotateZ(x * 9); decal(new THREE.CircleGeometry(0.012, 8), ye, x * tx, tc + dy, 0.009); } }
   else if (GI.shirt === 'hr_shirt') { const ye = toon(0xffd23f); decal(new THREE.CircleGeometry(0.085, 24), basic(0xffd23f), 0, tc + 0.07, 0.007); decal(new THREE.CircleGeometry(0.058, 5), basic(0xe0303a), 0, tc + 0.07, 0.01).rotateZ(Math.PI / 10); hoop(tc - 0.105, 0.026, ye); decal(new THREE.BoxGeometry(0.07, 0.06, 0.02), toon(0xffffff), 0, tc - 0.105, 0.016); }
   const cape = (col, clasp) => {   // hangs from the shoulders to the knees, open at the front
-    const cp = BK(new THREE.SphereGeometry(0.3, 20, 10, Math.PI * 1.02, Math.PI * 0.96, 0.4, 1.5), toon(col, { side: THREE.DoubleSide }), 0, tc - 0.12, -0.015); cp.scale.set(tx * 1.14, ty * 1.3, tz * 1.3);
+    const longTail = c.tail === 'fox' || c.tail === 'long' || ['dragon', 'otter', 'unicorn'].includes(c.id);   // fit 2026-11-22: the cape ends above the root of a long tail
+    const cp = BK(new THREE.SphereGeometry(0.3, 20, 10, Math.PI * 1.02, Math.PI * 0.96, 0.4, longTail ? 1.1 : 1.5), toon(col, { side: THREE.DoubleSide }), 0, tc - 0.12, -0.015);
+    cp.scale.set(tx * 1.14, ty * 1.3, tz * 1.3);
     const rl = BK(new THREE.TorusGeometry(0.155, 0.032, 8, 22), toon(clasp), 0, cy + 0.005, 0, true); rl.rotation.x = Math.PI / 2;
     BK(new THREE.SphereGeometry(0.03, 10, 8), gold, 0, cy - 0.02, 0.165);
   };
   if (GI.back === 'ry_back') cape(GL.back, 0xffffff);
   else if (GI.back === 'hr_back') cape(GL.back, 0xffd23f);
-  else if (GI.back === 'nj_back') {   // wooden sword slung across the back
-    const sw = BK(new THREE.CapsuleGeometry(0.03, 0.5, 3, 8), toon(GL.back), 0, tc + 0.05, bz - 0.06, true); sw.rotation.z = -0.6 * h; sw.scale.z = 0.6;
-    const at = (k) => [Math.sin(0.6 * h) * k, tc + 0.05 + Math.cos(0.6) * k, bz - 0.06];
-    const gd = BK(new THREE.BoxGeometry(0.11, 0.022, 0.05), gold, ...at(0.27), true); gd.rotation.z = -0.6 * h;
-    const hd = BK(new THREE.CylinderGeometry(0.02, 0.02, 0.15, 8), toon(0x2b2f45), ...at(0.355)); hd.rotation.z = -0.6 * h;
-    const stp = BK(new THREE.TorusGeometry(0.266, 0.014, 6, 26), toon(0x2b2f45), 0, tc + 0.02, 0); stp.rotation.set(Math.PI / 2, 0.62 * h, 0); stp.scale.set(tx * 1.03, tz * 1.03, ty);
-  } else if (GI.back === 'as_back') {   // jetpack: two tanks, nozzles and flames
-    BK(new THREE.BoxGeometry(0.2, 0.2, 0.09), toon(GL.back), 0, tc + 0.04, bz - 0.05, true);
+  else if (GI.back === 'as_back') {   // jetpack: two tanks, nozzles and flames
+    BK(new THREE.BoxGeometry(0.2, 0.2, 0.13), toon(GL.back), 0, tc + 0.04, bz - 0.03, true);
     for (const sd of [-1, 1]) { BK(new THREE.CapsuleGeometry(0.062, 0.2, 4, 10), toon(0xf4f6fa), sd * 0.105, tc + 0.04, bz - 0.085, true);
-      BK(new THREE.CylinderGeometry(0.04, 0.058, 0.06, 10), toon(0x5a6478), sd * 0.105, tc - 0.15, bz - 0.085);
-      const fl = BK(new THREE.ConeGeometry(0.045, 0.16, 8), basic(0xff8a3d), sd * 0.105, tc - 0.26, bz - 0.085); fl.rotation.x = Math.PI; const f2 = BK(new THREE.ConeGeometry(0.024, 0.1, 8), basic(0xffe18a), sd * 0.105, tc - 0.235, bz - 0.085); f2.rotation.x = Math.PI; }
+      BK(new THREE.CylinderGeometry(0.04, 0.058, 0.06, 10), toon(0x5a6478), sd * 0.105, tc - 0.15, bz - 0.085).userData.fitNozzle = 0.03;
+      const fl = BK(new THREE.ConeGeometry(0.045, 0.16, 8), basic(0xff8a3d), sd * 0.105, tc - 0.26, bz - 0.085); fl.rotation.x = Math.PI; const f2 = BK(new THREE.ConeGeometry(0.024, 0.1, 8), basic(0xffe18a), sd * 0.105, tc - 0.235, bz - 0.085); f2.rotation.x = Math.PI; fl.userData.fitFlame = 0.08; f2.userData.fitFlame = 0.05;   /* p99 */ }
     for (const sd of [-1, 1]) { const stp = BK(new THREE.TorusGeometry(0.272, 0.014, 6, 24), toon(0x5a6478), sd * 0.105, tc + 0.02, 0); stp.rotation.y = Math.PI / 2; stp.scale.set(tz * 1.02, ty * 0.96, 1); }
   } else if (GI.back === 'pr_back') {   // treasure chest carried like a backpack
     BK(new THREE.BoxGeometry(0.3, 0.17, 0.15), toon(GL.back), 0, tc - 0.005, bz - 0.075, true);
-    const lid = BK(new THREE.CylinderGeometry(0.076, 0.076, 0.3, 14, 1, false, 0, Math.PI), toon(shadeHex(GL.back, -0.18)), 0, tc + 0.08, bz - 0.075, true); lid.rotation.set(0, 0, Math.PI / 2); lid.rotation.order = 'ZXY'; lid.rotation.x = -Math.PI / 2;
+    const lid = BK(new THREE.CylinderGeometry(0.076, 0.076, 0.3, 14, 1, false, 0, Math.PI), toon(shadeHex(GL.back, -0.18)), 0, tc + 0.08, bz - 0.075, true); lid.rotation.z = Math.PI / 2;
     for (const k of [-0.1, 0.1]) BK(new THREE.BoxGeometry(0.03, 0.26, 0.162), gold, k, tc + 0.03, bz - 0.075);
     BK(new THREE.SphereGeometry(0.026, 8, 6), gold, 0, tc + 0.07, bz - 0.158);
     for (const sd of [-1, 1]) { const stp = BK(new THREE.TorusGeometry(0.272, 0.014, 6, 24), toon(0x5a3d22), sd * 0.105, tc + 0.02, 0); stp.rotation.y = Math.PI / 2; stp.scale.set(tz * 1.02, ty * 0.96, 1); }
-  } else if (GI.back === 'bc_back') {   // swim ring round the waist
-    const ry = tc - 0.09, rr2 = 0.27 * Math.sqrt(Math.max(0.05, 1 - Math.pow((ry - tc) / (0.27 * ty), 2))) + 0.06;
-    const rg = BK(new THREE.TorusGeometry(rr2, 0.075, 10, 30), toon(GL.back), 0, ry, 0, true); rg.rotation.x = Math.PI / 2; rg.scale.set(tx, tz, 1);
-    for (let q = 0; q < 5; q++) { const wq = BK(new THREE.TorusGeometry(rr2, 0.078, 10, 6, 0.5), toon(0xffffff), 0, ry, 0); wq.rotation.set(Math.PI / 2, 0, q * Math.PI * 0.4 + 0.3); wq.scale.set(tx, tz, 1); }
+  } else if (GI.back === 'bc_back') {   // swim ring. Round 2: carried flat on the back on a cord (round the waist the hanging arms always passed through it)
+    const puff = ['bear','panda','sheep'].includes(c.id);
+    const rr2 = puff ? .136 : .15, ry = tc - .015 + (puff ? .082 : 0), rz = bz - .062;
+    BK(new THREE.TorusGeometry(rr2, 0.055, 10, 30), toon(GL.back), 0, ry, rz, true);
+    for (let q = 0; q < 5; q++) { const wq = BK(new THREE.TorusGeometry(rr2, 0.057, 10, 6, 0.5), toon(0xffffff), 0, ry, rz); wq.rotation.z = q * Math.PI * 0.4 + 0.3; }
   }
   // ---- more sets: wizard, cowboy, winter, chef
   if (GI.shirt === 'wz_shirt') { for (const [x, dy, r] of [[-0.11, 0.13, 0.03], [0.1, 0.09, 0.04], [-0.03, 0.02, 0.026], [0.16, -0.03, 0.03], [-0.16, -0.02, 0.036], [0.03, -0.08, 0.03], [0.22, 0.11, 0.026], [-0.22, 0.09, 0.026]]) decal(new THREE.CircleGeometry(r, 5), basic(0xffe18a), x * tx, tc + dy, 0.006).rotateZ(x * 7); hoop(tc - 0.115, 0.016, gold); }
@@ -1687,21 +3387,6 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
   else if (GI.shirt === 'ch_shirt') { const dkb = toon(0x3a3a46); for (const sx2 of [-0.05, 0.05]) for (const dy of [0.1, 0.03, -0.04]) decal(new THREE.SphereGeometry(0.018, 8, 6), dkb, sx2 * tx, tc + dy, 0.004);
     strip(-0.12 * tx, cy - 0.035, 0.12 * tx, cy - 0.035, 0.05, 0.012, toon(0xd9483b, DS)); decal(new THREE.CircleGeometry(0.06, 3), basic(0xd9483b), 0, cy - 0.095, 0.014).rotateZ(-Math.PI / 2); hoop(tc - 0.115, 0.012, dkb); }
   if (GI.back === 'wz_back') cape(GL.back, 0xf2c230);
-  else if (GI.back === 'cb_back') {   // coiled rope hanging on the back
-    for (const [r, k] of [[0.13, 0], [0.105, 1], [0.08, 2]]) { const rp = BK(new THREE.TorusGeometry(r, 0.02, 6, 22), toon(k % 2 ? shadeHex(GL.back, -0.15) : GL.back), 0, tc + 0.04, bz - 0.035 - k * 0.012, k === 0); }
-    const kn = BK(new THREE.CapsuleGeometry(0.02, 0.12, 3, 6), toon(GL.back), 0.1, tc - 0.1, bz - 0.04, true); kn.rotation.z = 0.5;
-    const stp = BK(new THREE.TorusGeometry(0.266, 0.014, 6, 26), toon(0x7a5230), 0, tc + 0.02, 0); stp.rotation.set(Math.PI / 2, 0.62 * h, 0); stp.scale.set(tx * 1.03, tz * 1.03, ty);
-  } else if (GI.back === 'wn_back') {   // snowboard strapped across the back
-    const sb = BK(new THREE.CapsuleGeometry(0.085, 0.5, 4, 12), toon(GL.back), 0, tc + 0.06, bz - 0.05, true); sb.rotation.z = -0.55 * h; sb.scale.z = 0.22;
-    for (const k of [-0.13, 0.13]) { const bd = BK(new THREE.BoxGeometry(0.15, 0.05, 0.03), toon(0x2b2f45), -Math.sin(-0.55 * h) * k, tc + 0.06 + Math.cos(0.55) * k, bz - 0.075); bd.rotation.z = -0.55 * h; }
-    const st2 = BK(new THREE.BoxGeometry(0.03, 0.5, 0.012), toon(0xffffff), 0, tc + 0.06, bz - 0.071); st2.rotation.z = -0.55 * h;
-    const stp = BK(new THREE.TorusGeometry(0.266, 0.014, 6, 26), toon(0x2b2f45), 0, tc + 0.02, 0); stp.rotation.set(Math.PI / 2, 0.62 * h, 0); stp.scale.set(tx * 1.03, tz * 1.03, ty);
-  } else if (GI.back === 'ch_back') {   // frying pan carried on the back
-    const pan = BK(new THREE.CylinderGeometry(0.15, 0.125, 0.045, 22), toon(GL.back), 0, tc + 0.08, bz - 0.055, true); pan.rotation.x = Math.PI / 2;
-    BK(new THREE.CylinderGeometry(0.12, 0.12, 0.01, 22), toon(0x5a6478), 0, tc + 0.08, bz - 0.08).rotation.x = Math.PI / 2;
-    const hd = BK(new THREE.CapsuleGeometry(0.02, 0.2, 3, 8), toon(0x7a5230), 0.13 * h, tc - 0.1, bz - 0.055, true); hd.rotation.z = 0.62 * h;
-    const stp = BK(new THREE.TorusGeometry(0.266, 0.014, 6, 26), toon(0x5a3d22), 0, tc + 0.02, 0); stp.rotation.set(Math.PI / 2, -0.62 * h, 0); stp.scale.set(tx * 1.03, tz * 1.03, ty);
-  }
   // ---- sets: diver, rock, detective, robot, angel, samurai
   if (GI.shirt === 'dv_shirt') { const ye = toon(0xffd23f); for (const sd of [-1, 1]) seam(sd * 0.2 * tx, cy - 0.02, sd * 0.17 * tx, tc - 0.11, 0.012, ye); seam(0, cy - 0.03, 0, tc - 0.11, 0.007, toon(0xc9d2e0)); hoop(tc + 0.2, 0.014, ye); decal(new THREE.BoxGeometry(0.03, 0.04, 0.012), toon(0xc9d2e0), 0, cy - 0.05, 0.008); }
   else if (GI.shirt === 'rk_shirt') { const sv = toon(0xc9d2e0); seam(0.13 * tx, cy - 0.01, -0.06 * tx, tc - 0.11, 0.008, sv); for (const sd of [-1, 1]) for (let q = -1; q <= 1; q++) noOL(U(new THREE.ConeGeometry(0.018, 0.04, 5), sv, sd * (0.2 + q * 0.035) * tx, tc + 0.215 - Math.abs(q) * 0.012, q * 0.03));
@@ -1711,15 +3396,29 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
   else if (GI.shirt === 'rb_shirt') { const dk2 = toon(0x3a4254); hoop(tc + 0.17, 0.016, dk2); hoop(tc - 0.11, 0.02, dk2); decal(new THREE.BoxGeometry(0.2, 0.12, 0.03), dk2, 0, tc + 0.045, 0.008);
     [0xff5e5e, 0x7dff9a, 0xffd23f, 0x5ad1ff].forEach((cc, i) => decal(new THREE.BoxGeometry(0.03, 0.05 + (i % 2) * 0.025, 0.012), basic(cc), (i - 1.5) * 0.045, tc + 0.045, 0.028)); for (const sd of [-1, 1]) decal(new THREE.SphereGeometry(0.02, 8, 6), toon(0xc9d2e0), sd * 0.17 * tx, tc + 0.13, 0.004); }
   else if (GI.shirt === 'an_shirt') { hoop(tc - 0.1, 0.02, gold); hoop(tc + 0.2, 0.014, gold); seam(0, cy - 0.04, 0, tc - 0.1, 0.008, gold); decal(new THREE.CircleGeometry(0.045, 5), basic(0xffe18a), 0.1 * tx * -h, tc + 0.08, 0.006).rotateZ(Math.PI / 10); }
-  else if (GI.shirt === 'sm_shirt') { const dk3 = toon(0x2a2440); for (const dy of [0.14, 0.06, -0.02, -0.1]) { hoop(tc + dy, 0.024, dk3); hoop(tc + dy + 0.027, 0.007, gold); }
-    for (const sd of [-1, 1]) { const sp = U(new THREE.BoxGeometry(0.16, 0.035, 0.2), toon(GL.shirt), sd * 0.235 * tx, tc + 0.185, 0); sp.rotation.z = -sd * 0.35; noOL(U(new THREE.BoxGeometry(0.165, 0.012, 0.205), gold, sd * 0.245 * tx, tc + 0.165, 0)).rotation.z = -sd * 0.35; }
-    decal(new THREE.CircleGeometry(0.04, 16), basic(0xf2c230), 0, tc + 0.1, 0.03); }
-  const strapX = (col) => { const stp = BK(new THREE.TorusGeometry(0.266, 0.014, 6, 26), toon(col), 0, tc + 0.02, 0); stp.rotation.set(Math.PI / 2, 0.62 * h, 0); stp.scale.set(tx * 1.03, tz * 1.03, ty); };
+  else if (GI.shirt === 'sm_shirt') { const dk3 = toon(0x2a2440); for (const dy of [0.14, 0.06, -0.02, -0.1]) { hoop(tc + dy, 0.012, dk3); hoop(tc + dy + 0.010, 0.004, gold); }
+    const plateY = Math.min(tc + 0.185, headUnderY(0.3 * tx) - 0.035), plateX = Math.max(0.235 * tx, shoulderX - 0.02);   // fit 2026-11-22: under the head, on the shoulder
+    for (const sd of [-1, 1]) { const sp = U(new THREE.BoxGeometry(0.16, 0.035, 0.2), toon(GL.shirt), sd * plateX, plateY, 0); sp.rotation.z = -sd * 0.35; noOL(U(new THREE.BoxGeometry(0.165, 0.012, 0.205), gold, sd * (plateX + 0.01 * tx), plateY - 0.02, 0)).rotation.z = -sd * 0.35; }
+    decal(new THREE.CylinderGeometry(0.030, 0.030, 0.004, 20).rotateX(Math.PI / 2), gold, 0, tc + 0.071, 0.014); }
+  const strapX = (col) => {
+    const slingY = GI.back === 'dv_back'
+      ? tc + (c.tail === 'fox' ? 0.10 : c.tail && c.tail !== 'none' ? 0.05 : 0.02)
+      : tc + 0.02;
+    const stp = BK(new THREE.TorusGeometry(0.266, 0.014, 6, 26), toon(col), 0, slingY, 0);
+    stp.rotation.set(Math.PI / 2, 0.62 * h, 0); stp.scale.set(tx * 1.03, tz * 1.03, ty); stp.renderOrder = 6;
+  };
+  if (GI.back === 'bc_back') strapX(0xf4f6fa);   // the cord the ring hangs on
   if (GI.back === 'dv_back') {   // air tank with a valve
-    BK(new THREE.CapsuleGeometry(0.085, 0.24, 4, 12), toon(GL.back), 0, tc + 0.03, bz - 0.08, true); BK(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8), toon(0xc9d2e0), 0, tc + 0.25, bz - 0.08); BK(new THREE.BoxGeometry(0.1, 0.02, 0.03), toon(0x3a4254), 0, tc + 0.285, bz - 0.08);
-    for (const dy of [0.11, -0.05]) { const bd = BK(new THREE.TorusGeometry(0.087, 0.012, 6, 16), toon(0x23232b), 0, tc + dy, bz - 0.08); bd.rotation.x = Math.PI / 2; } strapX(0x23232b);
+    const dv = new THREE.Group(); dv.name = 'airTankPayload';
+    // Keep the bottle on the shoulder blades and clear the native tail root.
+    dv.position.set(0, tc + 0.11, bz - 0.08); dv.scale.set(1, 0.88, 1); backG.add(dv);
+    add(new THREE.CapsuleGeometry(0.085, 0.24, 4, 12), toon(GL.back), 0, 0, 0, dv);
+    add(new THREE.CylinderGeometry(0.03, 0.03, 0.06, 8), toon(0xc9d2e0), 0, 0.22, 0, dv);
+    add(new THREE.BoxGeometry(0.1, 0.02, 0.03), toon(0x3a4254), 0, 0.255, 0, dv);
+    for (const dy of [0.08, -0.08]) { const bd = add(new THREE.TorusGeometry(0.087, 0.012, 6, 16), toon(0x23232b), 0, dy, 0.003, dv); bd.rotation.x = Math.PI / 2; }
+    strapX(0x23232b);
   } else if (GI.back === 'rk_back') {   // electric guitar across the back
-    const gg = new THREE.Group(); gg.position.set(0, tc + 0.02, bz - 0.06); gg.rotation.z = 0.6 * h; backG.add(gg);
+    const gg = new THREE.Group(); gg.position.set(0, tc + 0.025, bz - 0.048); gg.rotation.set(-.16,0,.72*h); backG.add(gg);
     add(new THREE.SphereGeometry(0.12, 14, 10), toon(GL.back), 0, -0.12, 0, gg).scale.set(1.15, 0.95, 0.3); add(new THREE.SphereGeometry(0.09, 14, 10), toon(GL.back), 0, 0.02, 0, gg).scale.set(1.1, 0.9, 0.3);
     noOL(add(new THREE.BoxGeometry(0.045, 0.36, 0.025), toon(0x3a2a1a), 0, 0.24, -0.01, gg)); add(new THREE.BoxGeometry(0.075, 0.09, 0.03), toon(0x23232b), 0, 0.46, -0.01, gg);
     noOL(add(new THREE.BoxGeometry(0.07, 0.05, 0.012), toon(0xc9d2e0), 0, -0.1, -0.04, gg)); noOL(add(new THREE.BoxGeometry(0.012, 0.5, 0.008), toon(0xc9d2e0), 0, 0.14, -0.03, gg)); strapX(0x23232b);
@@ -1733,10 +3432,10 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     for (const sd of [-1, 1]) { const stp = BK(new THREE.TorusGeometry(0.272, 0.014, 6, 24), toon(0x3a4254), sd * 0.105, tc + 0.02, 0); stp.rotation.y = Math.PI / 2; stp.scale.set(tz * 1.02, ty * 0.96, 1); }
   } else if (GI.back === 'an_back') {   // large feathered wings
     for (const sd of [-1, 1]) { const wg3 = new THREE.Group(); wg3.position.set(sd * 0.07, tc + 0.12, bz - 0.03); wg3.rotation.set(0.1, sd * 0.45, -sd * 0.15); backG.add(wg3);
-      for (const [x, y, len, rot] of [[0.14, 0.2, 0.34, 0.75], [0.24, 0.1, 0.34, 1.15], [0.27, -0.02, 0.3, 1.5], [0.24, -0.13, 0.26, 1.85], [0.17, -0.22, 0.2, 2.2], [0.09, -0.27, 0.14, 2.6]]) { const f = add(new THREE.SphereGeometry(0.06, 10, 8), toon(GL.back), sd * x, y, -0.02, wg3); f.scale.set(0.7, len / 0.12, 0.28); f.rotation.z = -sd * rot; }
+      for (const [x, y, len, rot] of [[0.14, 0.2, 0.34, 0.75], [0.24, 0.1, 0.34, 1.15], [0.27, -0.02, 0.3, 1.5], [0.235, -0.112, 0.26, 1.85], [0.188, -0.182, 0.2, 2.2], [0.115, -0.232, 0.14, 2.6]]) { const f = add(new THREE.SphereGeometry(0.06, 10, 8), toon(GL.back), sd * x, y, -0.02, wg3); f.scale.set(0.7, len / 0.12, 0.28); f.rotation.z = -sd * rot; }
       noOL(add(new THREE.SphereGeometry(0.09, 10, 8), toon(0xfff3c4), sd * 0.05, 0.02, 0, wg3)).scale.set(1.2, 1.5, 0.5); }
   } else if (GI.back === 'sm_back') {   // war banner on a pole
-    const bn = new THREE.Group(); bn.position.set(0.1 * h, tc - 0.02, bz - 0.06); bn.rotation.set(-0.5, 0, -0.5 * h); backG.add(bn);   // leans out past the head so it shows from every side
+    const bn = new THREE.Group(); bn.position.set(0.1 * h, tc - 0.02, -chestZ(0.1 * h, tc - 0.02)-.025); bn.rotation.set(-.34, 0, -.66 * h); backG.add(bn);
     add(new THREE.CylinderGeometry(0.014, 0.014, 0.95, 6), toon(0x3a2a1a), 0, 0.42, 0, bn);
     add(new THREE.BoxGeometry(0.24, 0.46, 0.014), toon(GL.back, DS), 0.135 * h, 0.62, 0, bn); noOL(add(new THREE.CircleGeometry(0.07, 16), basic(0xf2c230, DS), 0.135 * h, 0.68, -0.009, bn)); noOL(add(new THREE.CircleGeometry(0.07, 16), basic(0xf2c230, DS), 0.135 * h, 0.68, 0.009, bn));
     noOL(add(new THREE.BoxGeometry(0.24, 0.035, 0.016), toon(0xffffff), 0.135 * h, 0.46, 0, bn)); noOL(add(new THREE.SphereGeometry(0.03, 8, 6), gold, 0, 0.91, 0, bn)); strapX(0x2a2440);
@@ -1755,23 +3454,85 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     hoop(tc - 0.118, 0.022, toon(0x16181f)); decal(new THREE.CircleGeometry(0.05, 5), basic(0xff3d2a), 0, tc + 0.1, 0.006).rotateZ(-Math.PI / 10 + Math.PI); hoop(tc + 0.2, 0.014, toon(0xff7a1f)); }
   const fan = (col, col2, sd, n, len, wide, y0) => { const wg4 = new THREE.Group(); wg4.position.set(sd * 0.07, tc + y0, bz - 0.03); wg4.rotation.set(0.1, sd * 0.5, 0); backG.add(wg4);
     for (let i = 0; i < n; i++) { const a = 0.55 + i * (1.5 / n), m = add(new THREE.ConeGeometry(wide, len * (1 - i * 0.1), 3), toon(i % 2 ? col2 : col, DS), sd * Math.sin(a) * len * 0.5, Math.cos(a) * len * 0.5, -0.02 - i * 0.004, wg4); m.rotation.z = -sd * a; m.scale.z = 0.12; } return wg4; };
-  if (GI.back === 'dm_back') { for (const sd of [-1, 1]) { const w = fan(0xc22a3a, GL.back, sd, 3, 0.5, 0.2, 0.14); const bone = add(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 5), toon(0x23232b), sd * 0.15, 0.13, -0.035, w); bone.rotation.z = -sd * 0.85; noOL(bone); noOL(add(new THREE.ConeGeometry(0.02, 0.06, 5), toon(0xfff3c4), sd * 0.31, 0.275, -0.035, w)); } }
-  else if (GI.back === 'be_back') {   // two pairs of clear wings and a stinger
-    const wm = basic(GL.back, { transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide });
-    for (const sd of [-1, 1]) for (const [y, len, rot] of [[0.14, 0.3, 1.0], [0.02, 0.22, 1.7]]) { const w = BK(new THREE.SphereGeometry(0.07, 12, 8), wm, sd * (0.08 + Math.sin(rot) * len * 0.5), tc + y + Math.cos(rot) * len * 0.5, bz - 0.04); w.scale.set(0.9, len / 0.14, 0.12); w.rotation.set(0, sd * 0.4, -sd * rot); w.renderOrder = 3;
-      const hl = BK(new THREE.TorusGeometry(0.07, 0.006, 4, 20), toon(0x8fb8d9), w.position.x, w.position.y, w.position.z - 0.002); hl.scale.set(0.9, len / 0.14, 1); hl.rotation.copy(w.rotation); }
-    const stg = BK(new THREE.ConeGeometry(0.035, 0.13, 8), toon(0x23232b), 0, tc - 0.1, bz - 0.06, true); stg.rotation.x = -2.2;
-  } else if (GI.back === 'dn_back') {   // thick tail with spikes
+  if (GI.back === 'dm_back') { const wingY = clamp(head.position.y - .34 * P.head * P.sq[1] - tc + .03, .035, .11); for (const sd of [-1, 1]) { const w = fan(0xc22a3a, GL.back, sd, 3, 0.5, 0.2, wingY); const bone = add(new THREE.CylinderGeometry(0.014, 0.014, 0.42, 5), toon(0x23232b), sd * 0.15, 0.13, -0.035, w); bone.rotation.z = -sd * 0.85; noOL(bone); noOL(add(new THREE.ConeGeometry(0.02, 0.06, 5), toon(0xfff3c4), sd * 0.31, 0.275, -0.035, w)); } }
+  else if (GI.back === 'be_back') {
+    const y = Math.min(tc+.025,head.position.y-.34*P.head*P.sq[1]-.020), z = -chestZ(0,y) - .049;
+    const amber = toon(0xe9a63d), dark = toon(0x594538);
+    BK(new THREE.SphereGeometry(1,18,12),amber,0,y,z).scale.set(.089,.124,.065);
+    const band = BK(new THREE.TorusGeometry(1,.075,6,24),dark,0,y-.022,z);
+    band.rotation.x = Math.PI/2; band.scale.set(.088,.064,.11);
+    const sting = BK(new THREE.ConeGeometry(.025,.072,8),dark,0,y-.13,z);
+    sting.rotation.z = Math.PI;
+    const film = basic(GL.back,{transparent:true,opacity:.72,depthWrite:false,side:THREE.DoubleSide});
+    const reach = .34 * P.head * P.sq[0] + .13;
+    for (const side of [-1,1]) for (const upper of [true,false]) {
+      const base = new THREE.Vector3(side*.042,y+(upper?.035:-.018),z-.012);
+      const tip = new THREE.Vector3(side*reach*(upper?1:.78),y+(upper?.17:-.16),z-(upper?.18:.12));
+      const axis = tip.clone().sub(base), length = axis.length(), center = base.clone().lerp(tip,.5);
+      const leaf = BK(new THREE.SphereGeometry(1,20,12),film,center.x,center.y,center.z);
+      const along = axis.normalize(), normal = new THREE.Vector3(0,0,1);
+      const across = along.clone().cross(normal).normalize(); normal.crossVectors(across,along);
+      leaf.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(across,along,normal));
+      leaf.scale.set(upper?.069:.057,length/2,.012); leaf.renderOrder=3;
+      const rim = BK(new THREE.TorusGeometry(1,.032,5,32),toon(0x7cabc5),center.x,center.y,center.z);
+      rim.quaternion.copy(leaf.quaternion); rim.scale.set(leaf.scale.x,length/2,.038);
+    }
+  } else if (GI.back === 'dn_back') {
     const segs = [[0.1, -0.02, 0.105], [0.05, -0.12, 0.085], [0.0, -0.21, 0.062], [-0.03, -0.29, 0.04]];
     segs.forEach(([y, z, r], i) => { BK(new THREE.SphereGeometry(r, 12, 10), toon(GL.back), 0, tc - 0.18 + y, bz + z, true).scale.set(1, 0.9, 1.5); if (i < 3) { const sp = BK(new THREE.ConeGeometry(0.03, 0.08, 4), toon(0xffd23f), 0, tc - 0.18 + y + r * 0.95, bz + z - 0.01, true); sp.scale.x = 0.5; } });
   } else if (GI.back === 'po_back') {   // baton across the back
     const bt = BK(new THREE.CapsuleGeometry(0.024, 0.44, 3, 8), toon(GL.back), 0, tc + 0.05, bz - 0.055, true); bt.rotation.z = -0.6 * h;
     const hd2 = BK(new THREE.CapsuleGeometry(0.02, 0.08, 3, 6), toon(GL.back), Math.sin(0.6 * h) * 0.13 + 0.05 * h, tc + 0.05 + Math.cos(0.6) * 0.13 - 0.04, bz - 0.055, true); hd2.rotation.z = 0.95 * h; strapX(0x16181f);
   } else if (GI.back === 'fa_back') {   // butterfly wings: two large upper, two small lower, white dots
-    for (const sd of [-1, 1]) for (const [y, len, rot, cc, wd] of [[0.13, 0.36, 0.95, GL.back, 1.5], [0.0, 0.24, 1.9, 0xff9fd6, 1.3]]) { const cx = sd * (0.07 + Math.sin(rot) * len * 0.5), cyw = tc + y + Math.cos(rot) * len * 0.5;
-      const w = BK(new THREE.SphereGeometry(0.07, 14, 10), toon(cc), cx, cyw, bz - 0.04, true); w.scale.set(wd, len / 0.14, 0.14); w.rotation.set(0, sd * 0.4, -sd * rot);
-      const d = BK(new THREE.SphereGeometry(0.028, 8, 6), toon(0xffffff), cx + sd * 0.03, cyw + 0.03, bz - 0.052); d.scale.z = 0.3; }
-    BK(new THREE.CapsuleGeometry(0.02, 0.2, 3, 6), toon(0x5a3d6a), 0, tc + 0.06, bz - 0.04);
+    const outline = new THREE.Shape();
+    outline.moveTo(0, .08);
+    outline.bezierCurveTo(.18, .34, .64, .70, .95, .65);
+    outline.bezierCurveTo(1.03, .60, .96, .24, .79, .11);
+    outline.quadraticCurveTo(.71, .045, .62, .02);
+    outline.bezierCurveTo(.80, -.10, .72, -.28, .62, -.29);
+    outline.bezierCurveTo(.48, -.50, .23, -.40, 0, -.08);
+    outline.closePath();
+
+    // Both membranes meet along the straight inner edge. Their markings follow
+    // the membrane UVs so the veins stay joined while the wings fold back.
+    const pattern = canvasTex(256, 256, (g, w, ht) => {
+      g.setTransform(w, 0, 0, -ht / 1.2, 0, ht * .70 / 1.2);
+      const dye = g.createLinearGradient(0, -.28, .16, .46);
+      dye.addColorStop(0, '#ff9fd6');
+      dye.addColorStop(.44, '#ad9bea');
+      dye.addColorStop(1, '#' + GL.back.toString(16).padStart(6, '0'));
+      g.fillStyle = dye;
+      g.fillRect(0, -.50, 1, 1.2);
+      g.strokeStyle = '#524374';
+      g.lineWidth = .018;
+      for (const [cx, cy, x, y] of [[.34,.28,.93,.60],[.27,.04,.83,.21],[.33,-.03,.62,.02],[.23,-.16,.57,-.31]]) {
+        g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(cx, cy, x, y); g.stroke();
+      }
+      g.beginPath();
+      for (const [i, v] of outline.getPoints(12).entries()) {
+        if (i === 0) g.moveTo(v.x, v.y); else g.lineTo(v.x, v.y);
+      }
+      g.closePath(); g.lineWidth = .041; g.stroke();
+      g.fillStyle = '#fff2dc';
+      for (const [x, y, r] of [[.85,.51,.041],[.87,.38,.029],[.52,-.25,.031]]) {
+        g.beginPath(); g.ellipse(x, y, r, r * .73, .48, 0, Math.PI * 2); g.fill();
+      }
+    });
+    const membrane = toon(0xffffff, {map: pattern, side: THREE.DoubleSide});
+    const y = Math.min(tc + .055, head.position.y - .34 * P.head * P.sq[1] - .015);
+    const rootZ = -chestZ(0, y);
+    const span = .53 * P.head * P.sq[0];
+    for (const side of [-1, 1]) {
+      const geo = new THREE.ExtrudeGeometry(outline, {depth: .012, bevelEnabled: false, curveSegments: 14});
+      const pos = geo.attributes.position, uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) {
+        const u = pos.getX(i), v = pos.getY(i);
+        uv.setXY(i, u, (v + .50) / 1.2);
+        pos.setXYZ(i, side * u * span, v * .40, -u * .24 - pos.getZ(i));
+      }
+      geo.computeVertexNormals();
+      BK(geo, membrane, 0, y, rootZ);
+    }
   } else if (GI.back === 'pk_back') {   // witch's broom
     const bg2 = new THREE.Group(); bg2.position.set(0, tc + 0.04, bz - 0.06); bg2.rotation.z = -0.6 * h; backG.add(bg2);
     add(new THREE.CylinderGeometry(0.014, 0.014, 0.62, 6), toon(GL.back), 0, 0.06, 0, bg2); add(new THREE.ConeGeometry(0.085, 0.24, 10), toon(0xe0b84a), 0, -0.33, 0, bg2).rotation.x = 0; noOL(add(new THREE.CylinderGeometry(0.045, 0.05, 0.035, 10), toon(0xc22a3a), 0, -0.24, 0, bg2)); strapX(0x5a3d22);
@@ -1793,31 +3554,255 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     const sh2 = BK(new THREE.CylinderGeometry(0.2, 0.2, 0.035, 26), toon(GL.back), 0, tc + 0.04, bz - 0.06, true); sh2.rotation.x = Math.PI / 2;
     BK(new THREE.TorusGeometry(0.2, 0.018, 6, 28), toon(0xc9d2e0), 0, tc + 0.04, bz - 0.07); BK(new THREE.BoxGeometry(0.04, 0.3, 0.012), toon(0xffffff), 0, tc + 0.04, bz - 0.082); BK(new THREE.BoxGeometry(0.3, 0.04, 0.012), toon(0xffffff), 0, tc + 0.06, bz - 0.083); BK(new THREE.SphereGeometry(0.03, 10, 8), gold, 0, tc + 0.06, bz - 0.09); strapX(0x5a3d22);
   } else if (GI.back === 'tt_back') {   // peach-blossom branch
-    const br2 = new THREE.Group(); br2.position.set(0.05 * h, tc - 0.05, bz - 0.06); br2.rotation.set(-0.35, 0, -0.45 * h); backG.add(br2);
-    add(new THREE.CylinderGeometry(0.01, 0.018, 0.85, 6), toon(0x5a3d22), 0, 0.38, 0, br2); const tw = add(new THREE.CylinderGeometry(0.008, 0.012, 0.3, 5), toon(0x5a3d22), 0.08 * h, 0.52, 0, br2); tw.rotation.z = -0.7 * h; noOL(tw);
-    for (const [x, y] of [[0, 0.82], [0.03, 0.66], [-0.03, 0.52], [0.16, 0.62], [0.1, 0.5], [0.02, 0.36], [-0.03, 0.22]]) { noOL(add(new THREE.SphereGeometry(0.045, 8, 6), toon(GL.back), x * h, y, 0, br2)); noOL(add(new THREE.SphereGeometry(0.016, 6, 5), toon(0xffd23f), x * h, y, 0.04, br2)); noOL(add(new THREE.SphereGeometry(0.016, 6, 5), toon(0xffd23f), x * h, y, -0.04, br2)); }
-    strapX(0x8a1020);
+    const y=tc+.018, z=-chestZ(0,y);
+    const stem = new THREE.Group(); stem.position.set(0,y,z-.007); backG.add(stem); stem.userData.fitStem = true;
+    const at=(x,dy,dz)=>{
+      const section=1-(x/(.34*P.head*P.sq[0]+.035))**2-((y+dy-head.position.y)/(.34*P.head*P.sq[1]+.035))**2;
+      if(section>0) dz=Math.min(dz,-(.34*P.head*P.sq[2]+.035)*Math.sqrt(section)-stem.position.z-.016);
+      return new THREE.Vector3(x*h,dy,dz);
+    };
+    const nodes=[at(-.055,-.09,.01),at(0,0,0),at(.13,.16,-.028),at(.28,.34,-.09),at(.38,.54,-.16),at(.47,.71,-.19)];
+    const shoot=(a,b,base,tip)=>{
+      const d=b.clone().sub(a),mid=a.clone().lerp(b,.5);
+      const piece=add(new THREE.CylinderGeometry(tip,base,d.length()+.009,8),toon(0x73482e),mid.x,mid.y,mid.z,stem);
+      piece.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize()); noOL(piece);
+    };
+    for(let j=1;j<nodes.length;j++)shoot(nodes[j-1],nodes[j],.019-j*.0018,.017-j*.0018);
+    for(const [from,x,y,z] of [[2,.09,.26,-.069],[2,.23,.22,-.061],[3,.22,.44,-.11],[3,.40,.40,-.13],[4,.50,.56,-.17],[4,.34,.64,-.18],[5,.47,.73,-.20]]){
+      const tip=at(x,y,z);shoot(nodes[from],tip,.011,.006);
+      for(let k=0;k<5;k++){
+        const a=k*Math.PI*2/5;
+        noOL(add(new THREE.SphereGeometry(.024,9,7),toon(GL.back),tip.x+Math.sin(a)*.022,tip.y+Math.cos(a)*.022,tip.z,stem)).scale.z=.55;
+      }
+      noOL(add(new THREE.SphereGeometry(.014,8,6),toon(0xffcf55),tip.x,tip.y,tip.z-.009,stem));
+    }
+    // The sash passes over the stem at its first joint and follows the jersey round the chest.
+    const mkSash=(slopeAbs,lift,proud)=>{ const sash=[],triangles=[],slope=slopeAbs*h;   // pz02: the sash as a function (slope, lift of its back half, extra stand-off)
+    for(let j=0;j<=40;j++){
+      const a=j*Math.PI/20;
+      for(const edge of [-.072,.072]){
+        const x=Math.sin(a)*Math.cos(slope)*Math.cos(edge)-Math.sin(slope)*Math.sin(edge);
+        const dy=Math.sin(a)*Math.sin(slope)*Math.cos(edge)+Math.cos(slope)*Math.sin(edge);
+        const dyShirt=.018*Math.cos(a)**2+lift*Math.max(0,Math.cos(a))**2;
+        const section=Math.sqrt(Math.max(.001,1-x*x-(dy+dyShirt/(.27*ty))**2));
+        const front=Math.cos(a)>=0?-1:1;
+        const z=front*(.27*tz*section+.004+proud+.026*Math.max(0,Math.cos(a))**12);
+        sash.push(.27*tx*x,tc+.27*ty*dy+dyShirt,z);
+      }
+      if(j){const n=j*2;triangles.push(n-2,n-1,n,n,n-1,n+1);}
+    }
+    const ribbon=new THREE.BufferGeometry();ribbon.setAttribute('position',new THREE.Float32BufferAttribute(sash,3));
+    ribbon.setIndex(triangles);ribbon.computeVertexNormals(); return ribbon; };
+    { const sm = BK(mkSash(.63,0,0),toon(0xaf3848,{side:THREE.DoubleSide}),0,0,0); sm.userData.fitSash = true; sm.userData.fitSashMake = mkSash; }   // pose round: the fit sees the usual sash; final place / shape at the end of the gear fit
   } else if (GI.back === 'st_back') {   // school bag
     BK(new THREE.BoxGeometry(0.3, 0.26, 0.12), toon(GL.back), 0, tc + 0.02, bz - 0.07, true); BK(new THREE.BoxGeometry(0.31, 0.11, 0.125), toon(shadeHex(GL.back, -0.25)), 0, tc + 0.1, bz - 0.072); BK(new THREE.BoxGeometry(0.05, 0.05, 0.02), toon(0xffd23f), 0, tc + 0.05, bz - 0.137);
     for (const sd of [-1, 1]) { const stp = BK(new THREE.TorusGeometry(0.272, 0.014, 6, 24), toon(shadeHex(GL.back, -0.3)), sd * 0.105, tc + 0.02, 0); stp.rotation.y = Math.PI / 2; stp.scale.set(tz * 1.02, ty * 0.96, 1); }
-  } else if (GI.back === 'ic_back') { for (const sd of [-1, 1]) { const w = fan(GL.back, 0xffffff, sd, 5, 0.6, 0.085, 0.14); w.traverse((o) => { if (o.isMesh) { o.material = basic(o.material.color.getHex(), { transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide }); o.renderOrder = 3; } }); } }
+  } else if (GI.back === 'ic_back') { const wingY = clamp(head.position.y - .34 * P.head * P.sq[1] - tc + .03, .035, .11); for (const sd of [-1, 1]) { const w = fan(GL.back, 0xffffff, sd, 5, 0.6, 0.085, wingY); w.traverse((o) => { if (o.isMesh) { o.material = basic(o.material.color.getHex(), { transparent: true, opacity: 0.78, depthWrite: false, side: THREE.DoubleSide }); o.renderOrder = 3; } }); } }
   else if (GI.back === 'hu_back') {   // quiver with three arrows
-    const qv = new THREE.Group(); qv.position.set(0, tc + 0.03, bz - 0.07); qv.rotation.z = -0.5 * h; backG.add(qv);
+    const qv = new THREE.Group(); qv.position.set(0, tc + .022, bz - .07); qv.rotation.z = -(c.id === 'hamster' ? .70 : .50) * h; backG.add(qv);
     add(new THREE.CylinderGeometry(0.065, 0.05, 0.38, 12), toon(GL.back), 0, 0, 0, qv); noOL(add(new THREE.TorusGeometry(0.066, 0.01, 5, 14), gold, 0, 0.17, 0, qv)).rotation.x = Math.PI / 2;
     for (const [x, z] of [[-0.03, 0], [0.03, 0.01], [0, -0.03]]) { noOL(add(new THREE.CylinderGeometry(0.006, 0.006, 0.26, 5), toon(0xe6d2a8), x, 0.3, z, qv)); noOL(add(new THREE.ConeGeometry(0.03, 0.09, 4), toon(0xd9483b), x, 0.4, z, qv)).scale.z = 0.3; }
     strapX(0x5a3d22);
   }
-  const headGear = setHead ? buildHeadGear(setHead[0], GL.head, setHead[1], P, fy, V.gearAt) : GI.head === 'h_band' ? buildHeadGear('bandana', GL.head, 0xffffff, P, fy, V.gearAt) : GI.head === 'h_focus' ? buildHeadGear('visor', GL.head, 0xffffff, P, fy, V.gearAt)
+  // Pull the rear arc of each existing strap over the item it carries.
+  function fitStraps(pieces) {
+    const straps = backG.children.filter(o=>o.geometry?.type==='TorusGeometry' && o.geometry.parameters.radius>.25);
+    if (!straps.length || !pieces.length) return;
+    backG.updateWorldMatrix(true,true);
+    const inv=backG.matrixWorld.clone().invert(), mat=new THREE.Matrix4(), p=new THREE.Vector3();
+    for (const strap of straps) {
+      const x=strap.position.x, y=tc+.02, skin=-chestZ(x,y);
+      let best=Infinity, target=null;
+      for(const piece of pieces)piece.traverse(o=>{
+        if(!o.isMesh || o.userData.isOutline)return;
+        mat.multiplyMatrices(inv,o.matrixWorld);
+        const pos=o.geometry.attributes.position;
+        for(let j=0;j<pos.count;j++){
+          p.fromBufferAttribute(pos,j).applyMatrix4(mat);
+          if(p.z>skin+.018)continue;
+          const score=(p.x-x)**2+(p.y-y)**2+.025*(p.z-skin);
+          if(score<best){best=score;target=p.clone();}
+        }
+      });
+      if (!target) continue;
+      mat.multiplyMatrices(inv,strap.matrixWorld);const undo=mat.clone().invert(),pos=strap.geometry.attributes.position;
+      const rear=strap.geometry.parameters.radius*(Math.abs(strap.rotation.y-Math.PI/2)<.01?strap.scale.x:strap.scale.y);
+      for(let j=0;j<pos.count;j++){
+        p.fromBufferAttribute(pos,j).applyMatrix4(mat);
+        const weight=THREE.MathUtils.smoothstep(-p.z/rear,.42,1);
+        p.x+=(target.x-x)*weight;p.y+=(target.y-y)*weight;p.z+=(target.z-.003+rear)*weight;
+        p.applyMatrix4(undo);pos.setXYZ(j,p.x,p.y,p.z);
+      }
+      strap.geometry.computeVertexNormals();strap.geometry.computeBoundingSphere();
+      // Keep the visible front half of the sling outside the torso surface.
+      // The rear half is fitted to the carried item above, so only the chest
+      // side needs this clearance pass.
+      const strapToBack = new THREE.Matrix4().multiplyMatrices(inv, strap.matrixWorld);
+      const backToStrap = strapToBack.clone().invert();
+      const strapPos = strap.geometry.attributes.position;
+      for (let j = 0; j < strapPos.count; j++) {
+        p.fromBufferAttribute(strapPos, j).applyMatrix4(strapToBack);
+        if (p.z > 0) p.z = Math.max(p.z, chestZ(p.x, p.y) + 0.012);
+        p.applyMatrix4(backToStrap);
+        strapPos.setXYZ(j, p.x, p.y, p.z);
+      }
+      strap.geometry.computeVertexNormals();
+      strap.geometry.computeBoundingSphere();
+    }
+  }
+  const wing = ['b_wings','an_back','dm_back','ic_back'].includes(GI.back);
+  const pack = GI.back === 'pr_back' || GI.back === 'st_back';
+  if (wing || pack || GI.back === 'rk_back' || GI.back === 'sm_back') {
+    const payload = new THREE.Group();
+    payload.name = 'mountedPayload';
+    payload.position.set(0, tc, bz);
+    for (const part of backG.children.slice()) {
+      if (part.geometry?.type === 'TorusGeometry' && part.geometry.parameters.radius > .25) continue;
+      part.position.sub(payload.position);
+      payload.add(part);
+    }
+    backG.add(payload);
+    if (wing) {
+      const span = new THREE.Box3().setFromObject(payload).getSize(new THREE.Vector3()).x;
+      const headWidth = .68 * P.head * P.sq[0];
+      payload.scale.x = clamp(headWidth * 1.52 / span, 1.10, 2.05);
+      payload.rotation.x = -.32;
+    } else if (pack) {
+      payload.scale.y = .83;
+      payload.position.y += .025;
+    }
+
+    // Hold the mounting height at the shoulder blades and fit the depth to the nape.
+    backG.updateWorldMatrix(true, true);
+    const inv = backG.matrixWorld.clone().invert(), matrix = new THREE.Matrix4(), v = new THREE.Vector3();
+    const radius = P.sq.map(s => .34 * P.head * s + .034);
+    let outset = 0;
+    payload.traverse(o => {
+      if (!o.isMesh) return;
+      matrix.multiplyMatrices(inv, o.matrixWorld);
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos,i).applyMatrix4(matrix);
+        const section = 1 - (v.x/radius[0])**2 - ((v.y-head.position.y)/radius[1])**2;
+        if (section > 0) outset = Math.max(outset, v.z + radius[2]*Math.sqrt(section));
+      }
+    });
+    payload.position.z -= outset;
+    payload.updateWorldMatrix(true, true);
+    if (wing) {
+      // Curve the roots into the shirt, keeping the outer feathers in their fitted pose.
+      const p=new THREE.Vector3(), toBack=backG.matrixWorld.clone().invert();
+      payload.traverse(o=>{
+        if(!o.isMesh)return;
+        const mat=new THREE.Matrix4().multiplyMatrices(toBack,o.matrixWorld), undo=mat.clone().invert();
+        const pos=o.geometry.attributes.position;
+        for(let j=0;j<pos.count;j++){
+          p.fromBufferAttribute(pos,j).applyMatrix4(mat);
+          const rootWeight=(1-THREE.MathUtils.smoothstep(Math.abs(p.x),.09,.29))*
+            (1-THREE.MathUtils.smoothstep(Math.abs(p.y-tc-.055),.035,.14));
+          const section=1-(p.x/radius[0])**2-((p.y-head.position.y)/radius[1])**2;
+          const shirt=-chestZ(p.x,p.y)+.008;
+          const limit=section>0 ? Math.min(shirt,-radius[2]*Math.sqrt(section)) : shirt;
+          p.z+=Math.max(0,limit-p.z)*rootWeight;
+          p.applyMatrix4(undo);pos.setXYZ(j,p.x,p.y,p.z);
+        }
+        o.geometry.computeVertexNormals();o.geometry.computeBoundingSphere();
+      });
+    } else fitStraps([payload]);
+    if (GI.back === 'dm_back') {
+      const mountY = Math.min(tc + .055, head.position.y - .34 * P.head * P.sq[1] - .02);
+      BK(new THREE.SphereGeometry(.075, 14, 10), toon(GL.back), 0, mountY, -chestZ(0,mountY)-.035, true).scale.set(.9,1,.45);
+    } else if (GI.back === 'ic_back') {
+      const mountY = Math.min(tc + .055, head.position.y - .34 * P.head * P.sq[1] - .02);
+      const clasp = BK(new THREE.OctahedronGeometry(.07), toon(GL.back), 0, mountY, -chestZ(0,mountY)-.035, true);
+      clasp.scale.set(.8,1.15,.45);
+    }
+  }
+  // Lower rigid back pieces only as far as needed to clear this character's nape.
+  // The straps stay against the shirt. The skull and the carrier share chest space at rest.
+  if (['b_pack','as_back','cb_back','ch_back','th_back','kn_back'].includes(GI.back)) {
+    const pieces = backG.children.filter(o => !o.userData.fitStrap && !(o.geometry?.type === 'TorusGeometry' && o.geometry.parameters.radius > .25));
+    const radius = P.sq.map(s => .34 * P.head * s + .028);
+    const point = new THREE.Vector3(), matrix = new THREE.Matrix4();
+    backG.updateWorldMatrix(true, true);
+    const toBack = backG.matrixWorld.clone().invert();
+    let drop = 0;
+    for (const piece of pieces) piece.traverse(o => {
+      if (!o.isMesh || o.userData.isOutline) return;
+      matrix.multiplyMatrices(toBack, o.matrixWorld);
+      const pos = o.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        point.fromBufferAttribute(pos, i).applyMatrix4(matrix);
+        const section = 1 - (point.x / radius[0]) ** 2 - (point.z / radius[2]) ** 2;
+        if (section > 0 && point.y < head.position.y + radius[1] * Math.sqrt(section)) {
+          drop = Math.max(drop, point.y - head.position.y + radius[1] * Math.sqrt(section));
+        }
+      }
+    });
+    for (const piece of pieces) piece.position.y -= drop;
+    if (GI.back === 'as_back') {
+      // Head clearance can push short characters' gear below their shoe line.
+      root.updateWorldMatrix(true, true);
+      const feetBox = new THREE.Box3();
+      for (const foot of feet) feetBox.expandByObject(foot);
+      let gearMinY = Infinity;
+      for (const piece of pieces) gearMinY = Math.min(gearMinY, new THREE.Box3().setFromObject(piece).min.y);
+      const lift = Math.max(0, feetBox.min.y + 0.002 - gearMinY);
+      if (lift > 0) for (const part of backG.children) part.position.y += lift;
+    }
+    if (['as_back','b_pack','cb_back','ch_back','kn_back','th_back'].includes(GI.back)) fitStraps(pieces);
+  }
+  if (finishSwordSling) finishSwordSling();
+  // Long equipment hangs from its keeper. Its upper end angles away from the
+  // occiput, while the strap remains fitted to the chest and follows the rig.
+  if (['po_back','hu_back','pk_back','dt_back','dv_back','rb_back'].includes(GI.back)) {
+    const payload = backG.children.filter(o => !(o.geometry?.type === 'TorusGeometry' && o.geometry.parameters.radius > .25));
+    const carrier = new THREE.Group();
+    carrier.position.set(0, tc, bz - .06); backG.add(carrier);
+    for (const part of payload) { part.position.sub(carrier.position); carrier.add(part); }
+    carrier.rotation.x = -.48;
+    if (c.id === 'fox' && ['dt_back','po_back'].includes(GI.back)) {
+      carrier.position.x += .045 * h;
+      carrier.rotation.z = -.17 * h;
+    }
+    // Find the shirt surface behind the lowest corner of the tilted equipment.
+    // Work in the torso parent's coordinates, before merging the rigid meshes.
+    carrier.updateWorldMatrix(true,true);
+    const inv=new THREE.Matrix4().copy(backG.matrixWorld).invert(), transform=new THREE.Matrix4(), v=new THREE.Vector3();
+    let outset=0;
+    carrier.traverse(o=>{
+      if (!o.isMesh||o.userData.isOutline) return;
+      const p=o.geometry.attributes.position;transform.multiplyMatrices(inv,o.matrixWorld);
+      for (let i=0;i<p.count;i++) {
+        v.fromBufferAttribute(p,i).applyMatrix4(transform);
+        const section=1-(v.x/(.27*tx))**2-((v.y-tc)/(.27*ty))**2;
+        if(section>0) outset=Math.max(outset,v.z+.27*tz*Math.sqrt(section));
+      }
+    });
+    carrier.position.z-=outset;
+    // The air tank already owns its sling geometry. Fitting the complete ring to
+    // the tank pulls the rear arc through the torso and native tail.
+    if (GI.back !== 'dv_back') fitStraps([carrier]);
+  }
+  const headGear = setHead ? buildHeadGear(setHead[0], GL.head, setHead[1], P, fy, V.gearAt, GI) : GI.head === 'h_band' ? buildHeadGear('bandana', GL.head, 0xffffff, P, fy, V.gearAt) : GI.head === 'h_focus' ? buildHeadGear('visor', GL.head, 0xffffff, P, fy, V.gearAt)
     : GI.head === 'h_pro' ? buildHeadGear('crown', GL.head, 0xfff3c4, P, fy, V.gearAt) : buildHeadGear(V.gear, teamColor, V.accent, P, fy, V.gearAt); hs.add(headGear);
   // a hat that covers the crown has short ears under it (they used to poke through its side); long ears and floppy ears stay out.
   // The unicorn's horn goes under the closed hats too, and keeps poking through the brimmed ones.
   if (GI.head) { const hk = setHead ? setHead[0] : GI.head === 'h_focus' ? 'visor' : GI.head === 'h_pro' ? 'crown' : 'bandana';
     const cover = ['visor', 'ninja', 'straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'beanie', 'kabuto', 'police', 'pumpkin', 'hero', 'turban', 'dino', 'pad', 'robot', 'deer'].includes(hk);
-    if (P.eye === 'frog' && ['straw', 'tricorn', 'wizard', 'cowboy', 'police', 'kabuto'].includes(hk)) headGear.position.y -= 0.02;   // frog: a brim sits under the raised eyes, not across them
-    if (cover && c.ear !== 'bunny' && c.ear !== 'floppy') for (const e of earAll) e.visible = false;   // ears and horns go under the hat (long and floppy ears stay out)
-    if (['chef', 'pumpkin', 'beanie', 'turban', 'dino', 'astro', 'visor', 'ninja', 'hero', 'robot', 'pad'].includes(hk)) for (const h of hornParts) h.visible = false;   // the unicorn's horn: under closed hats and inside the glass bubble
+    if (fittedFrogHat) {
+      headGear.scale.set(0.90, 1, 0.90);
+      const deep = ['beanie', 'robot', 'pumpkin', 'dino', 'turban', 'deer', 'hero', 'pad', 'ninja'].includes(hk);
+      headGear.position.set(0, deep ? 0.17 : 0.11, -0.075); if (frogBandTop) { headGear.scale.set(frogSeat[3], 1, frogSeat[3]); headGear.position.set(0, frogSeat[1] - (hk === 'flowers' ? 0.005 : 0), frogSeat[2]); }
+    } else if (frogBand) { headGear.scale.set(0.72, 1, 0.72); headGear.position.set(0, 0.075, -0.085); headGear.rotation.x -= 0.32;
+    } else if (hk === 'police' && P.wool) headGear.position.y += 0.045;
+    else if (P.wool && ['visor', 'ninja', 'hero', 'robot'].includes(hk)) headGear.scale.multiplyScalar(1.045);   /* p148: wool puffs stay under the shell */
+    else if (P.wool && ['bandana', 'antenna', 'mirror', 'horns', 'flowers'].includes(hk)) { headGear.scale.x *= ['antenna', 'mirror', 'horns', 'bandana'].includes(hk) ? 1.12 : 1.07; if (hk === 'flowers') headGear.scale.z *= 1.07; else { headGear.scale.z *= 1.0 + (hk === 'bandana' ? 0.02 : 0); headGear.position.z += (0.006 + (hk === 'bandana' ? 0.004 : 0)) * P.sq[2]; } }   /* p158: bands lie on the wool */   /* p187 */   /* p192 */
+    if (cover && c.ear !== 'bunny' && c.ear !== 'floppy' && c.id !== 'koala') for (const e of earAll) e.visible = false;   /* p170 */   /* round 7b: the chef hat hid the bunny's ears */
+    if (['chef', 'pumpkin', 'beanie', 'turban', 'dino', 'visor', 'ninja', 'hero', 'robot', 'pad'].includes(hk) && c.id !== 'unicorn' /* p191 */) for (const h of hornParts) h.visible = false;   // round 4: not in the glass bubble any more (the bubble is made tall enough)   // the unicorn's horn: under closed hats and inside the glass bubble
     if (cover) for (const m of maneTop.concat(markTop)) m.visible = false;
-    if (hk === 'crown' || hk === 'royal') { if (c.id === 'unicorn') { headGear.scale.set(1.5, 1.12, 1.5); headGear.position.z -= 0.03; } else if (P.eye === 'frog') { headGear.scale.set(0.8, 1.45, 0.8); } }   // crown: wide enough to ring the horn; tall and narrow between the frog's eyes
+    if (hk === 'royal' && c.id === 'duck') for (const m of markTop) m.visible = false;   /* p160: the duck's curl goes under the velvet cap (for all characters it also hid the penguin's side tufts and the koala's twig) */
+    if (hk === 'crown' || hk === 'royal') { if (c.id === 'unicorn') { /* p171: normal size, seated behind the horn by the fit pass */ if (GI.head === 'ic_head') headGear.traverse((o) => { if (o.isGroup && o.position.y === 0.84 && o.rotation.x === -0.1) { o.scale.y *= 1.3; o.scale.x *= 1.1; o.scale.z *= 1.1; } }); } else if (P.eye === 'frog') { headGear.scale.set(0.8, 1.45, 0.8); headGear.position.y -= hk === 'royal' ? 0.035 : 0.045; } }   // fit 2026-11-22: seated on the head (it hovered 3-4 cm)   // crown: wide enough to ring the horn; tall and narrow between the frog's eyes
     if (hk === 'mohawk') for (const m of maneAll) m.visible = false; }   // a mohawk takes the place of the mane down the back of the head   // top locks of the mane, hair tuft, crest, curl, leaf sprig: under the hat
   const wristGear = [];
   // back / tails
@@ -1826,6 +3811,8 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
   // Each segment is an ellipsoid overlapping the next (reads as one smooth tapered tail) with its own
   // constant-thickness outline (the shared outline helper scales uniformly and bulges on long thin parts).
   const tailJoints = [];
+  let stubTail = null;   // cone / puff tail mesh (fit pass)
+  const nativeWings = [];
   const TAIL_GEO = new THREE.SphereGeometry(1, 16, 10);
   function ellip(parent, y, a, b, c, mat) {
     const e = new THREE.Mesh(TAIL_GEO, mat); e.position.y = y; e.scale.set(a, b, c); e.userData.noOutline = true; parent.add(e);
@@ -1840,8 +3827,9 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
       const g = new THREE.Group(); g.position.y = off; g.rotation.x = sg.rx; parent.add(g);
       const m = sg.mat || mat, r = (sg.r0 + sg.r1) / 2, fl = sg.flat || 1;
       const half = sg.len * 0.62 + r * 0.9;   // generous overlap: neighbours blend into one tapered shape, not beads
-      ellip(g, sg.len * 0.5, r * fl, sg.cone ? sg.len * 0.75 : half, r / fl, m);
-      const rec = { g, len: sg.len, r0: sg.r0, rx: sg.rx, k: (i + 1) / segs.length };
+      const tailMesh = ellip(g, sg.len * 0.5, r * fl, sg.cone ? sg.len * 0.75 : half, r / fl, m);
+      if (c.id === 'otter') tailMesh.userData.collisionRole = 'native-tail';
+      const rec = { g, len: sg.len, r0: sg.r0, r1: sg.r1, rx: sg.rx, k: (i + 1) / segs.length, ec: sg.len * 0.5, eh: sg.cone ? sg.len * 0.75 : half, ea: r * fl, eb: r / fl };   // ec / eh / ea / eb: the segment's ellipsoid (fit pass)
       if (deco) deco(rec, i);
       tailJoints.push(rec);
       parent = g; off = sg.len * (sg.fluff ? 0.62 : 0.72);
@@ -1849,42 +3837,51 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
   }
   if (c.id === 'dragon') {
     for (let i = 0; i < 4; i++) { const sp = U(new THREE.ConeGeometry(0.05, 0.13, 4), toon(V.fin || 0xffd23f), 0, tc + 0.25 - i * 0.14, back - 0.02 + i * 0.01); sp.rotation.x = -0.6; }
-    for (const s of [-1, 1]) { const wing = U(new THREE.ConeGeometry(0.2, 0.42, 3), toon(V.fin || 0x5cb874), s * 0.32, tc + 0.22, back); wing.rotation.set(0.5, 0, -s * 1.05); wing.scale.z = 0.22; }
-    // dragon tail: thick tapering chain with golden spikes along the top
-    tailChain(0.3, back - 0.04, [
-      { len: 0.17, r0: 0.095, r1: 0.08, rx: -1.3 }, { len: 0.17, r0: 0.08, r1: 0.06, rx: 0.15 },
-      { len: 0.15, r0: 0.06, r1: 0.04, rx: 0.2 }, { len: 0.13, r0: 0.04, r1: 0.016, rx: 0.25, cone: true },
-    ], mBody, (seg, i) => { const sp = add(new THREE.ConeGeometry(0.03 - i * 0.004, 0.075, 6), toon(V.fin || 0xffd23f), 0, seg.len * 0.5, -seg.r0 * 0.85, seg.g); sp.rotation.x = -0.5; });
-  } else if (c.tail === 'fox') {   // big fluffy brush tail that swells, then a white tip
-    const lowF = GI.back ? 1 : 0;   // something on the back: the brush hangs low, under it
-    tailChain(0.4 - lowF * 0.16, back - 0.02, [
-      { len: 0.1, r0: 0.07, r1: 0.1, rx: -1.0 - lowF * 0.85, fluff: true }, { len: 0.12, r0: 0.11, r1: 0.13, rx: 0.3, fluff: true },
-      { len: 0.12, r0: 0.13, r1: 0.11, rx: 0.3, fluff: true }, { len: 0.1, r0: 0.1, r1: 0.06, rx: 0.25, fluff: true, mat: mBelly },
-    ], mBody);
-  } else if (c.id === 'otter') {   // thick, flat rudder tail held low
-    tailChain(0.24, back - 0.02, [
-      { len: 0.17, r0: 0.085, r1: 0.075, rx: -1.7, flat: 1.25 }, { len: 0.17, r0: 0.075, r1: 0.058, rx: 0.1, flat: 1.35 },
-      { len: 0.15, r0: 0.058, r1: 0.032, rx: 0.1, flat: 1.45 }, { len: 0.1, r0: 0.032, r1: 0.014, rx: 0.08, flat: 1.5, cone: true },
-    ], mBody);
-  } else if (c.tail === 'long') {   // cat / dog / tiger: one smooth S-curve that sways
-    const tipMat = c.id === 'dog' ? mBelly : mBody;
-    const lowT = GI.back ? 1 : 0;
-    tailChain(0.38 - lowT * 0.1, back - 0.02, [
-      { len: 0.11, r0: 0.046, r1: 0.044, rx: -1.15 - lowT * 0.8 }, { len: 0.11, r0: 0.044, r1: 0.042, rx: 0.35 - lowT * 0.1 },
-      { len: 0.11, r0: 0.042, r1: 0.04, rx: 0.4 }, { len: 0.1, r0: 0.04, r1: 0.038, rx: 0.35 },
-      { len: 0.085, r0: 0.038, r1: 0.032, rx: -0.15, mat: tipMat },
-    ], mBody, c.stripes || V.tailRings ? (seg, i) => { if (i < 4) { const r = add(new THREE.TorusGeometry(seg.r0 + 0.003, 0.011, 6, 18), c.stripes ? mDark : toon(shadeHex(c.body, -0.45)), 0, seg.len * 0.55, 0, seg.g); r.rotation.x = Math.PI / 2; noOL(r); } } : null);
-  } else if (c.id === 'unicorn') {   // rainbow tail: soft flowing locks
-    const cols = [0xff9fd6, 0x9fd8ff, 0xc5a3ff, 0xffe18a, 0x9ef0b8];
-    tailChain(0.42, back - 0.02, cols.map((col, i) => ({ len: 0.1, r0: 0.07 - i * 0.008, r1: 0.064 - i * 0.008, rx: i === 0 ? -2.2 : 0.16, fluff: true, mat: toon(col) })), mBody);
-  } else if (c.id === 'duck' || c.id === 'penguin') {
-    const t = U(new THREE.ConeGeometry(0.08, 0.14, 6), c.id === 'duck' ? mBody : mDark, 0, 0.36, back - 0.06); t.rotation.x = c.id === 'duck' ? -2.2 : -1.9; t.scale.z = 0.5;
-  } else if (c.tail === 'puff') U(new THREE.SphereGeometry(c.id === 'sheep' ? 0.12 : c.id === 'bunny' ? 0.1 : 0.08, 10, 8), c.id === 'panda' ? mDark : c.id === 'sheep' ? toon(0xfdfbf7) : mBelly, 0, 0.36, back - 0.02);
+    const coverWings = ['b_wings','ry_back','hr_back','wz_back','fa_back','an_back','dm_back','be_back','ic_back'].includes(GI.back);
+    if (!coverWings) for (const s of [-1, 1]) { const wing = U(new THREE.ConeGeometry(0.2, 0.42, 3), toon(V.fin || 0x5cb874), s * 0.32, tc + 0.22, back); wing.rotation.set(0.5, 0, -s * 1.05); wing.scale.z = 0.22; wing.userData.fitWingSide = s; nativeWings.push(wing);
+      if (DRAGON_WING_LEAN) { const b0 = new THREE.Vector3(0, -0.21, 0).applyEuler(wing.rotation); wing.rotation.x -= DRAGON_WING_LEAN; wing.position.add(b0).sub(new THREE.Vector3(0, -0.21, 0).applyEuler(wing.rotation)); } }   // lean back about the base centre: the wing corner was 4 cm inside the back of the head
+  }
+  // The wearable dinosaur tail covers the natural tail from the hips to the tip.
+  if (GI.back !== 'dn_back') {
+    if (c.id === 'dragon') {
+      // dragon tail: thick tapering chain with golden spikes along the top
+      tailChain(0.3, back - 0.04, [
+        { len: 0.17, r0: 0.095, r1: 0.08, rx: -1.3 }, { len: 0.17, r0: 0.08, r1: 0.06, rx: 0.15 },
+        { len: 0.15, r0: 0.06, r1: 0.04, rx: 0.2 }, { len: 0.13, r0: 0.04, r1: 0.016, rx: 0.25, cone: true },
+      ], mBody, (seg, i) => { const sp = add(new THREE.ConeGeometry(0.03 - i * 0.004, 0.075, 6), toon(V.fin || 0xffd23f), 0, seg.len * 0.5, -seg.r0 * 0.85, seg.g); sp.rotation.x = -0.5; });
+    } else if (c.tail === 'fox') {   // big fluffy brush tail that swells, then a white tip
+      const lowF = TAIL_AUTO_LOWER && GI.back ? 1 : 0;   // original: lowered under any back item; now only if TAIL_AUTO_LOWER
+      tailChain(0.4, back - 0.02, [
+        { len: 0.1, r0: 0.07, r1: 0.1, rx: -1.0 - lowF * 0.85, fluff: true }, { len: 0.12, r0: 0.11, r1: 0.13, rx: 0.3, fluff: true },
+        { len: 0.12, r0: 0.13, r1: 0.11, rx: 0.3, fluff: true }, { len: 0.1, r0: 0.1, r1: 0.06, rx: 0.25, fluff: true, mat: mBelly },
+      ], mBody);
+    } else if (c.id === 'otter') {   // thick, flat rudder tail held low
+      tailChain(0.34, back - 0.02, [
+        { len: 0.17, r0: 0.085, r1: 0.075, rx: -1.7, flat: 1.25 }, { len: 0.17, r0: 0.075, r1: 0.058, rx: 0.1, flat: 1.35 },
+        { len: 0.15, r0: 0.058, r1: 0.032, rx: 0.1, flat: 1.45 }, { len: 0.1, r0: 0.032, r1: 0.014, rx: 0.08, flat: 1.5, cone: true },
+      ], mBody);
+    } else if (c.tail === 'long') {   // cat / dog / tiger: one smooth S-curve that sways
+      const tipMat = c.id === 'dog' ? mBelly : mBody;
+      const lowT = TAIL_AUTO_LOWER && GI.back ? 1 : 0;   // original: lowered under any back item; now only if TAIL_AUTO_LOWER
+      tailChain(0.38, back - 0.02, [
+        { len: 0.11, r0: 0.046, r1: 0.044, rx: -1.15 - lowT * 0.8 }, { len: 0.11, r0: 0.044, r1: 0.042, rx: 0.35 - lowT * 0.1 },
+        { len: 0.11, r0: 0.042, r1: 0.04, rx: 0.4 }, { len: 0.1, r0: 0.04, r1: 0.038, rx: 0.35 },
+        { len: 0.085, r0: 0.038, r1: 0.032, rx: -0.15, mat: tipMat },
+      ], mBody, c.stripes || V.tailRings ? (seg, i) => { if (i < 4) { const r = add(new THREE.TorusGeometry(seg.r0 + 0.003, 0.011, 6, 18), c.stripes ? mDark : toon(shadeHex(c.body, -0.45)), 0, seg.len * 0.55, 0, seg.g); r.rotation.x = Math.PI / 2; noOL(r); } } : null);
+    } else if (c.id === 'unicorn') {   // rainbow tail: soft flowing locks
+      const cols = [0xff9fd6, 0x9fd8ff, 0xc5a3ff, 0xffe18a, 0x9ef0b8];
+      tailChain(0.42, back - 0.02, cols.map((col, i) => ({ len: 0.1, r0: 0.07 - i * 0.008, r1: 0.064 - i * 0.008, rx: i === 0 ? -2.2 : 0.16, fluff: true, mat: toon(col) })), mBody);
+    } else if (c.id === 'duck' || c.id === 'penguin') {
+      // Keep the duck's native tail at the same hip height as its curled base.
+      const tailY = c.id === 'duck' ? 0.44 : 0.36;
+      const tailZ = c.id === 'duck' ? back - 0.03 : back - 0.06;
+      const t = U(new THREE.ConeGeometry(0.08, 0.14, 6), c.id === 'duck' ? mBody : mDark, 0, tailY, tailZ); t.rotation.x = c.id === 'duck' ? -2.2 : -1.9; t.scale.z = 0.5; stubTail = t;
+    } else if (c.tail === 'puff') stubTail = U(new THREE.SphereGeometry(c.id === 'sheep' ? 0.12 : c.id === 'bunny' ? 0.1 : 0.08, 10, 8), c.id === 'panda' ? mDark : c.id === 'sheep' ? toon(0xfdfbf7) : mBelly, 0, 0.36, back - 0.02);
+  }
 
   // ---- arms: shoulder -> upper arm -> elbow -> forearm -> wrist (rest pose hangs down, -y)
-  const shX = clamp(0.27 * tx, 0.23, 0.33), shY = tc + 0.13;
   const mkArm = (side) => {
-    const sh = new THREE.Group(); sh.position.set(shX * side, shY, 0.0); up.add(sh);
+    const sh = new THREE.Group(); sh.position.set(shoulderX * side, shoulderY, 0); up.add(sh);
     const tk = GI.shirt, longSl = tk === 't_comp';   // t_cool: sleeveless; t_comp: long sleeves to the elbow; t_pro: dark cuffs
     add(new THREE.SphereGeometry(0.076, 14, 10), tk === 't_cool' ? limbMat : tk ? mShirt : V.kit === 'sleeves' ? mKit : mShirt, 0, 0, 0, sh);   // sleeve
     if (tk !== 't_cool') { const cuff = add(new THREE.TorusGeometry(0.058, tk === 't_pro' ? 0.016 : 0.012, 6, 18), tk === 't_pro' ? toon(0x2a1f5a) : tk === 't_comp' ? toon(0x7dff9a) : V.kit === 'sleeves' ? mShirt : mKit, 0, longSl ? -0.15 : -0.045, 0, sh); cuff.rotation.x = Math.PI / 2; cuff.scale.setScalar(longSl ? 0.86 : 1); noOL(cuff); }   // sleeve hem
@@ -1896,26 +3893,26 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     const wg = new THREE.Group(); wg.name = 'wristGear'; el.add(wg); wristGear.push(wg);
     const WK = ({ dc_wrist: 'w_band', bx_wrist: 'w_weight', hu_wrist: 'w_pro' })[GI.wrist] || GI.wrist;
     if (WK === 'w_band') {          // thick terry band with a red stripe
-      noOL(add(new THREE.CylinderGeometry(0.056, 0.056, 0.056, 16), mWristG, 0, -0.11, 0, wg)); noOL(add(new THREE.CylinderGeometry(0.0575, 0.0575, 0.012, 16), toon(0xe8503a), 0, -0.11, 0, wg));
+      noOL(add(new THREE.CylinderGeometry(0.054, 0.054, 0.05, 16), mWristG, 0, -0.068, 0, wg)); noOL(add(new THREE.CylinderGeometry(0.0555, 0.0555, 0.012, 16), toon(0xe8503a), 0, -0.068, 0, wg));   // round 2: on the forearm, above the wrist joint
     } else if (WK === 'w_weight') {   // heavy training cuff with bolts
-      add(new THREE.CylinderGeometry(0.066, 0.066, 0.075, 16), mWristG, 0, -0.105, 0, wg);
-      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; noOL(add(new THREE.SphereGeometry(0.012, 6, 5), toon(0xffd23f), Math.sin(a) * 0.066, -0.105, Math.cos(a) * 0.066, wg)); }
-      for (const y of [-0.07, -0.14]) { const r = add(new THREE.TorusGeometry(0.066, 0.008, 6, 18), toon(0x8a8fa8), 0, y, 0, wg); r.rotation.x = Math.PI / 2; noOL(r); }
+      add(new THREE.CylinderGeometry(0.062, 0.062, 0.066, 16), mWristG, 0, -0.066, 0, wg);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; noOL(add(new THREE.SphereGeometry(0.012, 6, 5), toon(0xffd23f), Math.sin(a) * 0.062, -0.066, Math.cos(a) * 0.062, wg)); }
+      for (const y of [-0.035, -0.097]) { const r = add(new THREE.TorusGeometry(0.062, 0.008, 6, 18), toon(0x8a8fa8), 0, y, 0, wg); r.rotation.x = Math.PI / 2; noOL(r); }
     } else if (WK === 'w_pro') {     // forearm sleeve with dark bands
-      noOL(add(new THREE.CapsuleGeometry(0.047, 0.085, 4, 12), mWristG, 0, -0.07, 0, wg));
-      for (const y of [-0.03, -0.125]) { const r = add(new THREE.TorusGeometry(0.048, 0.009, 6, 18), toon(0x2a1f5a), 0, y, 0, wg); r.rotation.x = Math.PI / 2; noOL(r); }
-    } else if (V.wrist === 'double') for (const y of [-0.1, -0.128]) noOL(add(new THREE.CylinderGeometry(0.05, 0.05, 0.016, 14), mWristG || mKit, 0, y, 0, wg));
-    else noOL(add(new THREE.CylinderGeometry(0.05, 0.05, V.wrist === 'tape' ? 0.06 : 0.04, 14), mWristG || (V.wrist === 'tape' ? mTrim : mKit), 0, V.wrist === 'tape' ? -0.108 : -0.115, 0, wg));
+      noOL(add(new THREE.CapsuleGeometry(0.047, 0.03, 4, 12), mWristG, 0, -0.04, 0, wg));
+      for (const y of [-0.018, -0.07]) { const r = add(new THREE.TorusGeometry(0.048, 0.009, 6, 18), toon(0x2a1f5a), 0, y, 0, wg); r.rotation.x = Math.PI / 2; noOL(r); }
+    } else if (V.wrist === 'double') for (const y of [-0.06, -0.088]) noOL(add(new THREE.CylinderGeometry(0.05, 0.05, 0.016, 14), mWristG || mKit, 0, y, 0, wg));
+    else noOL(add(new THREE.CylinderGeometry(0.05, 0.05, V.wrist === 'tape' ? 0.06 : 0.04, 14), mWristG || (V.wrist === 'tape' ? mTrim : mKit), 0, V.wrist === 'tape' ? -0.07 : -0.074, 0, wg));
     const paw = add(new THREE.SphereGeometry(0.06, 14, 12), V.pads ? toon(V.pads) : pawMat, 0, -0.155, 0, el); paw.scale.set(1.05, 1.0, 1.12);
     const wr = new THREE.Group(); wr.position.set(0, -0.155, 0); el.add(wr);
-    return { sh, el, wr };
+    return { sh, el, wr, paw };
   };
   const F = mkArm(-h), A = mkArm(h);
   const free = F.sh, arm = A.sh, wrist = A.wr;
   wrist.scale.setScalar(1.15);   // a slightly long racket so the smaller players still reach the hit zone
   // racket in the paw, pointing on from the forearm (-y); the butt sticks out a little behind the paw
-  add(new THREE.CylinderGeometry(0.021, 0.021, 0.24, 12), gripMat, 0, -0.03, 0, wrist);          // towel grip
-  add(new THREE.CylinderGeometry(0.026, 0.024, 0.022, 12), toon(0x2f2f3a), 0, 0.095, 0, wrist);   // butt cap
+  add(new THREE.CylinderGeometry(0.021, 0.021, 0.15, 12), gripMat, 0, -0.075, 0, wrist);          // towel grip (fit 2026-11-22: ends at the back of the paw, no longer through the wristband)
+  add(new THREE.CylinderGeometry(0.026, 0.024, 0.022, 12), toon(0x2f2f3a), 0, 0, 0, wrist);   // butt cap: ends below the wristbands
   const collar2 = add(new THREE.CylinderGeometry(0.021, 0.024, 0.025, 12), mJersey, 0, -0.16, 0, wrist); noOL(collar2);
   add(new THREE.CylinderGeometry(0.011, 0.008, 0.34, 8), toon(0x3a3a46), 0, -0.34, 0, wrist);   // shaft
   const throat = add(new THREE.ConeGeometry(0.032, 0.09, 8), mJersey, 0, -0.53, 0, wrist); noOL(throat); // T-joint
@@ -1932,7 +3929,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     const W = (geo, mat, x, y, z, ol) => { const m = add(geo, mat, x, y, z, wrist); if (!ol) noOL(m); return m; }, ac = toon(rkS[2]), top = -0.71 - 0.15 * fSy, thr = -0.71 + 0.15 * fSy, D2 = { side: THREE.DoubleSide };
     switch (rkS[1]) {
       case 'rings': for (const y of [-0.26, -0.33, -0.4, -0.47]) W(new THREE.TorusGeometry(0.017, 0.008, 5, 12), ac, 0, y, 0).rotation.x = Math.PI / 2; break;
-      case 'guard': W(new THREE.CylinderGeometry(0.055, 0.055, 0.014, 14), ac, 0, -0.185, 0, true); W(new THREE.SphereGeometry(0.022, 8, 6), ac, 0, 0.02, 0); break;
+      case 'guard': W(new THREE.CylinderGeometry(0.035, 0.035, 0.014, 14), ac, 0, -0.145, 0, true);   /* p104: was 0.055 - 13 mm inside the belly in the serve-ready pose */ W(new THREE.SphereGeometry(0.022, 8, 6), ac, 0, 0.02, 0); break;
       case 'gem': W(new THREE.OctahedronGeometry(0.04), ac, 0, thr + 0.03, 0, true).scale.set(0.8, 1.2, 0.6); W(new THREE.TorusGeometry(0.03, 0.007, 5, 12), toon(0xf2c230), 0, thr + 0.03, 0).scale.set(0.9, 1.3, 1); break;
       case 'star': for (const z of [0.012, -0.012]) W(new THREE.CircleGeometry(0.055, 5), basic(rkS[2], D2), 0, thr + 0.035, z).rotation.z = Math.PI / 10 + Math.PI; break;
       case 'spikes': for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, sp = W(new THREE.ConeGeometry(0.014, 0.045, 5), ac, Math.sin(a) * 0.15 * fSx * 1.12, -0.71 + Math.cos(a) * 0.15 * fSy * 1.1, 0); sp.rotation.z = -a; } break;
@@ -1946,13 +3943,991 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     }
   }
   addOutlines(body, 0.018);
+  backG.traverse((o) => {
+    if (o.isMesh && o.geometry?.type === 'TorusGeometry' && o.geometry.parameters.radius >= .25) o.renderOrder = 6;
+  });
+  let fitBubbleK = null;   // astronaut helmet stretch for this head (set by the fit pass, read by the serve-hold pose)
+  // ---- fit pass (2026-11-22, review/fit-audit): measured on the finished model, per character.
+  {
+    root.updateMatrixWorld(true);
+    const fv = new THREE.Vector3(), fq = new THREE.Vector3();
+    // (1) backpack strap loops: the top of the torso is inside the head and the bottom is inside the hips, so a full loop went
+    // through both. The loop now stops just under the head and just above the shorts, with rounded ends.
+    const invSk = new THREE.Matrix4().copy(skull.matrixWorld).invert(), invUp = new THREE.Matrix4().copy(up.matrixWorld).invert(), loops = [];
+    if (neckLate.length) { for (const f of neckLate) f(invSk); addOutlines(neckG, 0.018); root.updateMatrixWorld(true); }   /* p110 */
+    // decisions of the searches below are remembered per character x outfit: a second build of the same outfit only applies them
+    const memoKey = [c.id, hand, displayPose ? 1 : 0].concat(gearIds || []).join('|'), memo = FIT_MEMO.get(memoKey) || {};
+    // fit hinge (round 3): cut a part where it leaves its home (head / body); the stump stays, the rest rides on hinge groups.
+    const homeHead = (p, e = 0) => fq.copy(p).applyMatrix4(invSk).length() < 0.34 + e,
+      homeBody = (p, e = 0) => { fq.copy(p).applyMatrix4(invUp); if ((fq.x / (0.27 * tx + e)) ** 2 + ((fq.y - tc) / (0.27 * ty + e)) ** 2 + (fq.z / (0.27 * tz + e)) ** 2 < 1) return true; return fq.y > 0.30 && fq.y < 0.43 && (fq.x / (0.225 * tx + e)) ** 2 + (fq.z / (0.198 * tz + e)) ** 2 < 1; };
+    homeHead.c = skull.getWorldPosition(new THREE.Vector3()); homeBody.c = new THREE.Vector3(0, tc, 0).applyMatrix4(up.matrixWorld);
+    /* p141: eye keep-out (round 9b). Per side an ellipsoid round the eye meshes in skull space; eyeHit(meshes, mg) is true when a
+       surface sample (vertices + points on large triangles, <= 5 mm apart) of one of the meshes comes within mg metres of it. */
+    const eyeBox = [[9, 9, 9, -9, -9, -9], [9, 9, 9, -9, -9, -9]], eyeSmp = new Map(), skScE = new THREE.Vector3().setFromMatrixScale(skull.matrixWorld), skME = Math.min(skScE.x, skScE.y, skScE.z);
+    let eyeBoxDone = false; const eyeBoxInit = () => { eyeBoxDone = true; for (const em of eyeMeshes) { const pa = em.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { fq.fromBufferAttribute(pa, i).applyMatrix4(em.matrixWorld).applyMatrix4(invSk); const e = eyeBox[fq.x < 0 ? 0 : 1]; e[0] = Math.min(e[0], fq.x); e[1] = Math.min(e[1], fq.y); e[2] = Math.min(e[2], fq.z); e[3] = Math.max(e[3], fq.x); e[4] = Math.max(e[4], fq.y); e[5] = Math.max(e[5], fq.z); } } };   // built on first use only (not on every build)
+    const triSmpE = (m) => { const pa = m.geometry.attributes.position, ix = m.geometry.index, pts = [], A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(); for (let i = 0; i < pa.count; i++) pts.push(new THREE.Vector3().fromBufferAttribute(pa, i));
+      const sc = fq.setFromMatrixScale(m.matrixWorld), k = Math.max(sc.x, sc.y, sc.z), nt = (ix ? ix.count : pa.count) / 3;
+      for (let t = 0; t < nt; t++) { A.fromBufferAttribute(pa, ix ? ix.getX(t * 3) : t * 3); B.fromBufferAttribute(pa, ix ? ix.getX(t * 3 + 1) : t * 3 + 1); C.fromBufferAttribute(pa, ix ? ix.getX(t * 3 + 2) : t * 3 + 2);
+        const e = Math.max(A.distanceTo(B), B.distanceTo(C), C.distanceTo(A)) * k; if (e < 0.005) continue; const n = Math.min(12, Math.ceil(e / 0.005));
+        for (let u = 0; u <= n; u++) for (let w2 = 0; w2 <= n - u; w2++) if ((u && w2) || (u && u < n) || (w2 && w2 < n)) pts.push(new THREE.Vector3().copy(A).multiplyScalar(1 - (u + w2) / n).addScaledVector(B, u / n).addScaledVector(C, w2 / n)); }
+      return pts; };
+    const eyeHit = (meshes, mg = 0.003) => { if (!eyeBoxDone) eyeBoxInit(); const kk = mg / skME;
+      for (const m of meshes) { let ps = eyeSmp.get(m); if (!ps) { ps = triSmpE(m); eyeSmp.set(m, ps); }
+        for (const p of ps) { fq.copy(p).applyMatrix4(m.matrixWorld).applyMatrix4(invSk); const e = eyeBox[fq.x < 0 ? 0 : 1]; if (e[3] < e[0]) continue;
+          if (((fq.x - (e[0] + e[3]) / 2) / ((e[3] - e[0]) / 2 + kk)) ** 2 + ((fq.y - (e[1] + e[4]) / 2) / ((e[4] - e[1]) / 2 + kk)) ** 2 + ((fq.z - (e[2] + e[5]) / 2) / ((e[5] - e[2]) / 2 + kk)) ** 2 < 1) return true; } }
+      return false; };
+    const fitHinge = (node, home, nSeg, keep, knuckle) => {
+      if (node.userData.fitHinges) return node.userData.fitHinges;
+      const out = (node.userData.fitHinges = []); root.updateMatrixWorld(true);
+      const F = node.isMesh ? node.parent : node, src = [], w = new THREE.Vector3();
+      node.traverse((m) => { if (!m.isMesh) return; for (let p = m; p && p !== node; p = p.parent) if (keep && keep.includes(p)) return; src.push(m); });
+      const each = (fn) => { for (const m of src) { if (m.userData.isOutline) continue; const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i++) fn(w.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld)); } };
+      const cIn = new THREE.Vector3(), cOut = new THREE.Vector3(); let nIn = 0, nOut = 0;
+      let near = null; each((p) => { if (home(p, 0.0125)) { cIn.add(p); nIn++; } else { cOut.add(p); nOut++; } });
+      if (!nOut) return out;
+      if (!nIn) { const ds = []; each((p) => ds.push(p.distanceTo(home.c))); ds.sort((x, y) => x - y); const lim = ds[Math.min(ds.length - 1, Math.max(6, Math.ceil(ds.length * 0.15)) - 1)] + 1e-6; near = (p) => p.distanceTo(home.c) <= lim; cOut.set(0, 0, 0); nOut = 0; each((p) => { if (near(p)) { cIn.add(p); nIn++; } else { cOut.add(p); nOut++; } }); if (!nOut || !nIn) return out; }
+      const isIn = near || ((p) => home(p, 0.0125));
+      const a = cOut.multiplyScalar(1 / nOut).sub(cIn.multiplyScalar(1 / nIn)).normalize(); let tIn = -Infinity, tMax = -Infinity;
+      each((p) => { const t = p.dot(a); if (t > tMax) tMax = t; if (t > tIn && isIn(p)) tIn = t; });
+      const t0 = tIn + 0.008; if (tMax - t0 < 0.04) return out;
+      const cuts = []; for (let k = 0; k < nSeg; k++) cuts.push(t0 + (tMax - t0) * k / nSeg);
+      const clampGeo = (m, lo, hi) => {   // the part of mesh m between the planes t = lo and t = hi (t = world position . a), capped
+        const g0 = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry, P = g0.attributes.position, N = g0.attributes.normal, e = m.matrixWorld.elements;
+        const ax = a.x * e[0] + a.y * e[1] + a.z * e[2], ay = a.x * e[4] + a.y * e[5] + a.z * e[6], az = a.x * e[8] + a.y * e[9] + a.z * e[10], d0 = a.x * e[12] + a.y * e[13] + a.z * e[14];
+        const oP = [], oN = [], caps = [[], []]; let any = false;
+        const clip = (pl, lim, sgn, ci) => { const res = []; let c1 = null;
+          for (let i = 0; i < pl.length; i++) { const A = pl[i], B = pl[(i + 1) % pl.length], da = sgn * (A[6] - lim), db = sgn * (B[6] - lim);
+            if (da >= 0) res.push(A);
+            if ((da >= 0) !== (db >= 0)) { const u = da / (da - db), C = [0, 0, 0, 0, 0, 0, lim]; for (let q = 0; q < 6; q++) C[q] = A[q] + (B[q] - A[q]) * u; res.push(C); if (c1) caps[ci].push([c1, C]); else c1 = C; } }
+          return res; };
+        for (let i = 0; i < P.count; i += 3) { let pl = [];
+          for (let k = 0; k < 3; k++) { const x = P.getX(i + k), y = P.getY(i + k), z = P.getZ(i + k); pl.push([x, y, z, N ? N.getX(i + k) : 0, N ? N.getY(i + k) : 1, N ? N.getZ(i + k) : 0, x * ax + y * ay + z * az + d0]); }
+          if (pl[0][6] >= lo && pl[1][6] >= lo && pl[2][6] >= lo && pl[0][6] <= hi && pl[1][6] <= hi && pl[2][6] <= hi) any = true;
+          else { if (lo > -Infinity) pl = clip(pl, lo, 1, 0); if (pl.length && hi < Infinity) pl = clip(pl, hi, -1, 1); if (pl.length > 2) any = true; }
+          for (let k = 1; k + 1 < pl.length; k++) for (const V of [pl[0], pl[k], pl[k + 1]]) { oP.push(V[0], V[1], V[2]); oN.push(V[3], V[4], V[5]); } }
+        if (g0 !== m.geometry) g0.dispose();
+        if (!any) return null;
+        caps.forEach((segs, ci) => { if (!segs.length) return; let cx = 0, cy = 0, cz = 0; for (const [A, B] of segs) { cx += A[0] + B[0]; cy += A[1] + B[1]; cz += A[2] + B[2]; } cx /= segs.length * 2; cy /= segs.length * 2; cz /= segs.length * 2;
+          const sg = ci ? 1 : -1, nl = Math.hypot(ax, ay, az) || 1, nx = sg * ax / nl, ny = sg * ay / nl, nz = sg * az / nl;
+          for (const [A, B] of segs) { const ux = A[0] - cx, uy = A[1] - cy, uz = A[2] - cz, vx = B[0] - cx, vy = B[1] - cy, vz = B[2] - cz, fl = ((uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz) < 0;
+            for (const V of (fl ? [[cx, cy, cz], B, A] : [[cx, cy, cz], A, B])) { oP.push(V[0], V[1], V[2]); oN.push(nx, ny, nz); } } });
+        const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(oP, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(oN, 3)); g2.userData.fitPiece = true; return g2; };
+      const invF = new THREE.Matrix4().copy(F.matrixWorld).invert(), rel = new THREE.Matrix4(), main = src.find((m) => !m.userData.isOutline); let holder = F;
+      for (let k = 0; k < nSeg; k++) { const lo = cuts[k], hi = k < nSeg - 1 ? cuts[k + 1] : Infinity, cc = new THREE.Vector3(); let nc = 0;
+        each((p) => { if (Math.abs(p.dot(a) - lo) < 0.02) { cc.add(p); nc++; } });
+        if (nc) cc.multiplyScalar(1 / nc); else cc.copy(cIn);   // no vertex near the plane: on the part's axis (through the centre of its embedded end)
+        cc.addScaledVector(a, lo - cc.dot(a)); cc.applyMatrix4(invF);
+        const hg = new THREE.Group(); hg.position.copy(cc); hg.userData.fitHinge = true; holder.add(hg); const hd = new THREE.Group(); hd.position.copy(cc).negate(); hg.add(hd); holder = hd; out.push(hg); hg.userData.fitFrame = hd;
+        if (knuckle && main) { let ex = 0, ez = 0; each((p) => { fv.copy(p).applyMatrix4(invF); ex = Math.max(ex, Math.abs(fv.x - cc.x)); ez = Math.max(ez, Math.abs(fv.z - cc.z)); }); const kn = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), main.material); kn.scale.set(ex * 0.97, Math.min(ex, ez) * 0.55, ez * 0.97); kn.userData.noOutline = true; kn.userData.fitKnuckle = true; hg.add(kn); }   // rounded joint
+        for (const m of src) { const g2 = clampGeo(m, lo, hi); if (!g2) continue; const c2 = new THREE.Mesh(g2, m.material); rel.multiplyMatrices(invF, m.matrixWorld); rel.decompose(c2.position, c2.quaternion, c2.scale); c2.userData.noOutline = true; if (m.userData.isOutline) c2.userData.isOutline = true; c2.renderOrder = m.renderOrder; c2.visible = m.visible; hd.add(c2); }
+      }
+      for (const m of src) { const g2 = clampGeo(m, -Infinity, cuts[0]); if (g2) m.geometry = g2; else m.visible = false; }
+      if (out.length && keep) for (const kg of keep) holder.add(kg);   // further joints ride on the last piece
+      return out; };
+    backG.traverse((o) => { if (!o.isMesh || o.userData.isOutline) return; const gp = o.geometry.parameters || {}; if ((o.geometry.type === 'TorusGeometry' && (gp.radius === .266 || gp.radius === .272))) o.userData.fitStrap = true; });   // straps: tagged for tests
+    backG.traverse((o) => { if (o.isMesh && !o.userData.isOutline && o.geometry.type === 'TorusGeometry' && Math.abs(o.geometry.parameters.radius - 0.272) < 1e-6) loops.push(o); });
+    const loopSpecs = loops.map((o) => ({ sd: o.position.x < 0 ? -1 : 1, mat: o.material, ro: o.renderOrder }));
+    for (const o of loops) { o.parent.remove(o); o.geometry.dispose(); }   // round 6: the real loops are built once the pack is placed (1c below)
+    let loopPack = null;   // the pack as designed: its biggest piece carries the sewing points of the straps
+    if (loopSpecs.length) { const bx = new THREE.Box3(), mb = new THREE.Box3(), tb = new THREE.Box3(), toUp = new THREE.Matrix4(); let mv = -1, main = null;
+      backG.traverse((o) => { if (!o.isMesh || o.userData.isOutline || o.userData.fitStrap) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); tb.copy(o.geometry.boundingBox).applyMatrix4(toUp.multiplyMatrices(invUp, o.matrixWorld)); bx.union(tb); const s = tb.getSize(fv), v = s.x * s.y * s.z; if (v > mv) { mv = v; mb.copy(tb); main = o; } });
+      if (main) { const half = (bx.max.x - bx.min.x) / 2, cx = (bx.max.x + bx.min.x) / 2, yT = mb.max.y - 0.035; loopPack = { main, inv0: new THREE.Matrix4().multiplyMatrices(invUp, main.matrixWorld).invert(), cx, xo: Math.min(0.105, half - 0.025), yT, yB: Math.max(mb.min.y + 0.03, yT - 0.22), zA: mb.max.z - 0.028 }; } }
+    // (1a) round 7b (patch 92): a two-strap pack sits AGAINST the back, below the head and above the root of the tail - raised,
+    // lowered, leaned back or made smaller as far as this character needs (it used to be pushed out behind the head until it floated).
+    let packReseat = null;
+    if (loopPack) {
+      const V3 = THREE.Vector3, kids = backG.children.filter((o) => !o.userData.fitStrap), smp = [], ea = 0.27 * tx, eb = 0.27 * ty, ec = 0.27 * tz, X = new V3(1, 0, 0), skS = new V3().setFromMatrixScale(skull.matrixWorld), skMin = Math.min(skS.x, skS.y, skS.z);
+      for (const k of kids) k.traverse((o) => { if (!o.isMesh || o.userData.isOutline) return; const pa = o.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 120)); for (let i = 0; i < pa.count; i += st) smp.push([o, new V3().fromBufferAttribute(pa, i)]); });
+      root.updateMatrixWorld(true);
+      const tailC = tailJoints.length ? tailJoints[0].g.getWorldPosition(new V3()) : stubTail ? stubTail.localToWorld((stubTail.geometry.boundingSphere || (stubTail.geometry.computeBoundingSphere(), stubTail.geometry.boundingSphere)).center.clone()) : null;
+      const tailR = tailJoints.length ? Math.max(tailJoints[0].ea, tailJoints[0].eb) * root.getWorldScale(new V3()).x + 0.008 : stubTail ? stubTail.geometry.boundingSphere.radius * stubTail.getWorldScale(new V3()).y + 0.008 : 0;
+      const bxM = []; for (const k of kids) k.traverse((o) => { if (o.isMesh && !o.userData.isOutline) bxM.push(o); });
+      const boxTail = () => { let n = 0; if (tailC) for (const o of bxM) { const bb = o.geometry.boundingBox || (o.geometry.computeBoundingBox(), o.geometry.boundingBox); fq.copy(tailC); o.worldToLocal(fq); fq.clamp(bb.min, bb.max); o.localToWorld(fq); if (fq.distanceTo(tailC) < tailR) n += 2; } return n; };   /* p100 */
+      let smpS = null, smpR = null; const smpA = new Float64Array(4), meas = () => { backG.updateMatrixWorld(true); let gap = 9, hd = -9, lo = 9, tl = 0;   // [gap to the torso, depth in the skull, lowest point, points in the root of the tail]
+        if (!smpS) { smpS = new Float64Array(smp.length * 3); smpR = []; for (let i = 0; i < smp.length; i++) { const p = smp[i][1]; smpS[i * 3] = p.x; smpS[i * 3 + 1] = p.y; smpS[i * 3 + 2] = p.z; if (!i || smp[i][0] !== smp[i - 1][0]) smpR.push([smp[i][0], i, i + 1]); else smpR[smpR.length - 1][2] = i + 1; } }   // the sample points flat, in runs per mesh
+        smpA[0] = gap; smpA[1] = hd; smpA[2] = lo; smpA[3] = tl;
+        for (const r of smpR) fitMeasRun(smpS, r[1], r[2], r[0].matrixWorld.elements, invSk.elements, invUp.elements, !!tailC, tailC ? tailC.x : 0, tailC ? tailC.y : 0, tailC ? tailC.z : 0, tailR, skMin, ea, eb, ec, tc, smpA);
+        return [smpA[0], smpA[1], smpA[2], smpA[3]]; };
+      const st0 = kids.map((k) => [k.position.clone(), k.quaternion.clone(), k.scale.clone()]), box = new THREE.Box3(); for (const k of kids) box.expandByObject(k);
+      const pv = backG.worldToLocal(new V3((box.min.x + box.max.x) / 2, box.min.y, box.max.z));
+      const place = ([sc, ln, dy, dz]) => kids.forEach((k, i) => { k.position.copy(st0[i][0]).sub(pv).multiplyScalar(sc).applyAxisAngle(X, -ln).add(pv); k.position.y += dy; k.position.z += dz; k.quaternion.copy(st0[i][1]); if (ln) k.rotateOnWorldAxis(X, -ln); k.scale.copy(st0[i][2]).multiplyScalar(sc); });
+      if (memo.pseat === undefined) { const m0 = meas(); m0[3] += boxTail(); memo.pseat = 0;
+        if (m0[0] > 0 || m0[1] > 0.002 || m0[3]) { let best = null;
+          for (const ln of [0, 0.16, 0.32]) for (const sc of [1, 0.9, 0.8, 0.7]) for (const dy of [0, 0.02, 0.04, 0.06, 0.08, -0.02, -0.04, -0.06, -0.08, -0.1, -0.12]) { const cost = ln * 0.6 + (1 - sc) * 3 + Math.abs(dy) * 3; if (best && !best[2] && cost >= best[0]) continue;
+            let dz = 0, m = null; for (let q = 0; q < 5; q++) { place([sc, ln, dy, dz]); m = meas(); if (Math.abs(m[0] + 0.003) < 0.0015) break; dz += m[0] + 0.003; }
+            if (m[1] > 0.002 || m[0] > 0 || m[2] < Math.min(0.3, m0[2]) - 0.001) continue; m[3] += boxTail(); if (!best || m[3] < best[2] || (m[3] === best[2] && cost < best[0])) best = [cost, [sc, ln, dy, dz], m[3]]; }
+          if (best) memo.pseat = best[1]; else place([1, 0, 0, 0]); } }
+      if (memo.pseat) place(memo.pseat);
+      packReseat = () => {   // after the tail / wing search has moved the pack: back against the torso
+        if (memo.item && memo.item[5] > 0) { memo.seatZ = 0; root.updateMatrixWorld(true); return; }   /* p103: the pack rests on the wing roots */
+        if (memo.seatZ === undefined) { let dz = 0; for (let q = 0; q < 4; q++) { const m = meas(); if (m[0] <= 0) break; for (const k of kids) k.position.z += m[0] + 0.003; dz += m[0] + 0.003; } memo.seatZ = dz; }
+        else if (memo.seatZ) for (const k of kids) k.position.z += memo.seatZ;
+        root.updateMatrixWorld(true); };
+      root.updateMatrixWorld(true);
+    }
+    let fitDome = null;
+    // (3) head gear against the parts of the head that stay visible.
+    if (GI.head) {
+      const hkind = (setHead && setHead[0]) || (GI.head === 'h_pro' ? 'crown' : ''), sticking = [];
+      // round 4 (owner): bunny ears. Smooth curl inside an enclosing helmet, laid back like hair under a hat with a big solid
+      // top, otherwise straight up through the hat. One continuous bend of a re-meshed ear, no pieces.
+      const bunnyLaid = [].includes(GI.head);   // hats under which the ears are laid back: none (see patch 58)
+      if (c.ear === 'bunny' && !V.lop && (hkind === 'astro' || bunnyLaid)) {
+        root.updateMatrixWorld(true);
+        // curvature (rad / m) along the ear beyond the skull: [up to s (m), curvature] pieces
+        const prof = hkind === 'astro' ? [[9, 6.4]] : [[0.075, 23], [9, 2.7]];
+        const kap = (sv) => { for (const [lim, kv] of prof) if (sv < lim) return kv; return 0; };
+        for (const e of earAll) { if (!e.visible) continue;
+          let t0 = -0.25; for (let tt = -0.25; tt < 0.2; tt += 0.004) for (const [ox, oz] of [[0, 0], [0.085, 0], [-0.085, 0], [0, 0.055], [0, -0.055]]) { fv.set(ox, tt, oz); e.localToWorld(fv); if (homeHead(fv, 0.0125)) t0 = tt; } t0 += 0.01;
+          // frames along the bent centre line (ear frame: a = +y, bend towards b = -z)
+          const N = 220, ds = 0.0025, tab = [[0, 0, 0]]; { let ph = 0, cy = 0, cb = 0; for (let i = 1; i <= N; i++) { const pm = ph + kap((i - 0.5) * ds) * ds / 2; cy += Math.cos(pm) * ds; cb += Math.sin(pm) * ds; ph += kap((i - 0.5) * ds) * ds; tab.push([ph, cy, cb]); } }
+          const bend = (x, y, z, out) => { const sv = y - t0; if (sv <= 0) return out.set(x, y, z); const fi = Math.min(N - 1e-6, sv / ds), i0 = Math.floor(fi), f = fi - i0, A = tab[i0], B = tab[i0 + 1], ph = A[0] + (B[0] - A[0]) * f, cy = A[1] + (B[1] - A[1]) * f, cb = A[2] + (B[2] - A[2]) * f, rb = -z;
+            return out.set(x, t0 + cy - rb * Math.sin(ph), -(cb + rb * Math.cos(ph))); };
+          const deform = (m, geo) => { const pa = geo.attributes.position; for (let i = 0; i < pa.count; i++) { bend(m.position.x + pa.getX(i) * m.scale.x, m.position.y + pa.getY(i) * m.scale.y, m.position.z + pa.getZ(i) * m.scale.z, fv); pa.setXYZ(i, (fv.x - m.position.x) / m.scale.x, (fv.y - m.position.y) / m.scale.y, (fv.z - m.position.z) / m.scale.z); } geo.computeVertexNormals(); return geo; };
+          const dense = (rad, len, capS, radS) => { const path = new THREE.Path(); path.absarc(0, -len / 2, rad, Math.PI * 1.5, 0); path.absarc(0, len / 2, rad, 0, Math.PI * 0.5); const p0 = path.getPoints(capS), pts = [];
+            for (let i = 0; i < p0.length; i++) { pts.push(p0[i]); if (i + 1 < p0.length && p0[i + 1].y - p0[i].y > len * 0.6) for (let q = 1; q < 18; q++) pts.push(new THREE.Vector2(p0[i].x, p0[i].y + (p0[i + 1].y - p0[i].y) * q / 18)); }
+            return new THREE.LatheGeometry(pts, radS); };
+          for (const m of e.children.slice()) { if (!m.isMesh || m.userData.isOutline) continue; const gp = m.geometry.parameters || {};
+            for (const ch of m.children.slice()) if (ch.userData.isOutline) m.remove(ch);
+            if (m.geometry.type === 'CapsuleGeometry') { const cl = gp.length !== undefined ? gp.length : gp.height, rest = dense(gp.radius, cl, gp.capSegments, gp.radialSegments); m.userData.fitRestGeo = rest; m.geometry = deform(m, rest.clone());
+              if (!m.userData.noOutline) { const ol = new THREE.Mesh(deform(m, dense(gp.radius + 0.014, cl, gp.capSegments, gp.radialSegments)), OUTLINE); ol.userData.noOutline = true; ol.userData.isOutline = true; ol.userData.ownGeo = true; m.add(ol); m.userData.noOutline = true; } }
+            else { m.userData.fitRestGeo = m.geometry; m.geometry = deform(m, m.geometry.clone()); m.userData.noOutline = true; } }
+        }
+      }
+      for (const e of (c.id === 'unicorn' && hkind !== 'crown' && hkind !== 'royal' && hkind !== 'halo' ? earAll : earAll.concat(hornParts))) { let vis = true; for (let q = e; q && q !== root; q = q.parent) if (!q.visible) vis = false; if (vis) e.traverse((m) => { if (m.isMesh && !m.userData.isOutline && m.visible) sticking.push(m); }); }
+      const gearPts = () => { const out = []; headGear.updateWorldMatrix(true, true); headGear.traverse((m) => { if (!m.isMesh || m.userData.isOutline) return; const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 60)); for (let i = 0; i < pa.count; i += st) out.push(new THREE.Vector3().fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld)); }); return out; };
+      const rc3 = new THREE.Raycaster(), cen = new THREE.Vector3(), dir = new THREE.Vector3();
+      const insideAny = (pts) => {   // a point is inside a (convex) ear / horn when nothing of it lies between the point and its centre
+        for (const m of sticking) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); m.geometry.boundingBox.getCenter(cen).applyMatrix4(m.matrixWorld); const rad = m.geometry.boundingBox.getSize(dir).multiply(fq.setFromMatrixScale(m.matrixWorld)).length() / 2;
+          for (const p of pts) { const dd = dir.subVectors(cen, p).length(); if (dd > rad || dd < 1e-5) continue; dir.multiplyScalar(1 / dd); rc3.set(p, dir); rc3.far = dd; if (!rc3.intersectObject(m, false).length) return true; } }
+        return false;
+      };
+      if (sticking.length && hkind === 'halo') {   /* p191 */   // the halo floats on purpose: only lift it clear of ear tips and horn
+        const eb = new THREE.Box3(), hb = new THREE.Box3().setFromObject(headGear); for (const m of sticking) eb.expandByObject(m);
+        const need = eb.max.y + (c.id === 'unicorn' ? -0.012 : 0.025) - hb.min.y; if (need > 0) headGear.position.y += need / headGear.parent.getWorldScale(fq).y;
+      } else if (hkind !== 'astro' && hkind !== 'halo') {   /* p171: unicorn crowns are seated too */
+        // round 2: the ITEM is seated where it crosses the visible ears / horn / mane / crest least. Six seatings are measured.
+        const parts = sticking.slice(); for (const m of maneAll.concat(markTop)) { let vis = true; for (let q = m; q && q !== root; q = q.parent) if (!q.visible) vis = false; if (vis) m.traverse((o) => { if (o.isMesh && !o.userData.isOutline && o.visible && !parts.includes(o)) parts.push(o); }); }
+        const coversEars = ['visor', 'ninja', 'straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'beanie', 'kabuto', 'police', 'pumpkin', 'hero', 'turban', 'dino', 'pad', 'robot', 'deer'].includes(hkind);
+        if (parts.length && (c.ear !== 'bunny' || hkind === 'crown' || hkind === 'royal') && (!coversEars || c.id === 'unicorn' || c.ear === 'floppy') && !(hkind === 'diver' && P.eye !== 'frog' && !GI.face)) {
+          const gm = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline) gm.push(m); });
+          const gtri = gm.reduce((sm, m) => sm + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0), rdiv = gtri > 6000 ? 8 : 24;   // heavy head items: fewer rays
+          const segG = gm.map((m) => { const ge = m.geometry; if (!ge.boundingSphere) ge.computeBoundingSphere(); return { m, pa: ge.attributes.position.array, ix: ge.index ? ge.index.array : null, n: ge.index ? ge.index.count : ge.attributes.position.count, bs: ge.boundingSphere, inv: new THREE.Matrix4(), cull: m.material.side === THREE.FrontSide, back: m.material.side === THREE.BackSide }; }), sA = new THREE.Vector3(), sB = new THREE.Vector3();   /* p165: yes / no segment test, first hit ends it */
+          const segAny = (p, q) => { for (const s of segG) { sA.copy(p).applyMatrix4(s.inv); sB.copy(q).applyMatrix4(s.inv); const ox = sA.x, oy = sA.y, oz = sA.z, dx = sB.x - ox, dy = sB.y - oy, dz = sB.z - oz;
+              { const bc = s.bs.center, cx = bc.x - ox, cy = bc.y - oy, cz = bc.z - oz, dl = dx * dx + dy * dy + dz * dz; let t = dl > 0 ? (cx * dx + cy * dy + cz * dz) / dl : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = cx - dx * t, ey = cy - dy * t, ez = cz - dz * t; if (ex * ex + ey * ey + ez * ez > s.bs.radius * s.bs.radius) continue; }
+              const pa = s.pa, ix = s.ix, cull = s.cull, back = s.back;
+              for (let i = 0; i < s.n; i += 3) { const a = (ix ? ix[i] : i) * 3, b = (ix ? ix[i + 1] : i + 1) * 3, c3 = (ix ? ix[i + 2] : i + 2) * 3, ax = pa[a], ay = pa[a + 1], az = pa[a + 2], e1x = pa[b] - ax, e1y = pa[b + 1] - ay, e1z = pa[b + 2] - az, e2x = pa[c3] - ax, e2y = pa[c3 + 1] - ay, e2z = pa[c3 + 2] - az;
+                const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x; let DdN = dx * nx + dy * ny + dz * nz, sg;
+                if (DdN > 0) { if (cull) continue; sg = 1; } else if (DdN < 0) { if (back) continue; sg = -1; DdN = -DdN; } else continue;
+                const fx = ox - ax, fy = oy - ay, fz = oz - az, u = sg * (dx * (fy * e2z - fz * e2y) + dy * (fz * e2x - fx * e2z) + dz * (fx * e2y - fy * e2x)); if (u < 0) continue;
+                const w = sg * (dx * (e1y * fz - e1z * fy) + dy * (e1z * fx - e1x * fz) + dz * (e1x * fy - e1y * fx)); if (w < 0 || u + w > DdN) continue;
+                const qn = -sg * (fx * nx + fy * ny + fz * nz); if (qn < 0 || qn > DdN) continue; return true; } } return false; };
+          const count = () => { root.updateMatrixWorld(true); for (const s of segG) s.inv.copy(s.m.matrixWorld).invert(); let nHit = 0;
+            for (const m of parts.concat(eyeMeshes)) { const wgt = eyeMeshes.includes(m) ? 50 : 1; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / rdiv)); m.geometry.boundingBox.getCenter(cen).applyMatrix4(m.matrixWorld);
+              for (let i = 0; i < pa.count; i += st) { fv.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); const dd = dir.subVectors(fv, cen).length(); if (dd < 1e-5) continue; dir.multiplyScalar(1 / dd); if (segAny(cen, fv) || segAny(fv, cen)) nHit += wgt; } }   /* p165 */
+            return nHit; };
+          const p0 = headGear.position.clone(), r0 = headGear.rotation.clone(), s0 = headGear.scale.clone();
+          const seat = (rot, sc, lift, dz = 0) => { headGear.position.copy(p0); headGear.rotation.copy(r0); headGear.scale.copy(s0); headGear.scale.x *= sc; headGear.scale.z *= sc; headGear.rotation.x += rot; headGear.position.y += lift * Math.cos(rot); headGear.position.z += lift * Math.sin(rot) + dz; };
+          const invS = new THREE.Matrix4(), sunk = () => { root.updateMatrixWorld(true); invS.copy(skull.matrixWorld).invert(); let ni = 0, nt = 0; for (const m of gm) { const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 30)); for (let i = 0; i < pa.count; i += st) { nt++; if (fv.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld).applyMatrix4(invS).length() < 0.34 * 0.97) ni++; } } return ni / Math.max(1, nt); };
+          const bandK = GI.head === 'h_band' || ['antenna', 'mirror', 'horns', 'flowers'].includes(hkind);   /* p147 */
+          const bandC = (sc, pen) => { let b = null; headGear.traverse((o) => { if (!b && o.isMesh && !o.userData.isOutline && o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.openEnded && o.geometry.parameters.radiusTop > 0.6) b = o; });   // a band made smaller rides up the skull along its own axis: lift from the ring's radius / height / tilt
+            if (!b) return [0, sc, (sc < 0.8 ? 0.102 : 0.062) * P.sq[1], pen, (sc < 0.8 ? -0.0165 : -0.010) * P.sq[2]]; const gp = b.geometry.parameters, r0 = (gp.radiusTop + gp.radiusBottom) / 2, d0 = Math.hypot(b.position.y, b.position.z), dl = Math.sqrt(Math.max(0, r0 * r0 + d0 * d0 - sc * sc * r0 * r0)) - d0, tl = -b.rotation.x;
+            return [Math.atan(Math.tan(tl) / sc) - tl, sc, dl * Math.cos(tl) * b.parent.scale.y, pen, -dl * Math.sin(tl) * b.parent.scale.z]; };   // (x, z shrink steepens the ring's tilt: turned back by the difference)
+          const crownTop = (hkind === 'crown' || hkind === 'royal') ? (() => { let b = null; headGear.traverse((o) => { if (!b && o.isMesh && !o.userData.isOutline && o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.openEnded && o.geometry.parameters.radiusTop === 0.4) b = o; }); return b && b.parent; })() : null;   /* p160 */
+          const countC = () => { root.updateMatrixWorld(true); const mmC = new THREE.Matrix4(), inv = new THREE.Matrix4().copy(crownTop.matrixWorld).invert(), solid = hkind === 'royal' && c.ear !== 'bunny'; let n = 0;
+            for (const m of parts) { let ps = eyeSmp.get(m); if (!ps) { ps = triSmpE(m); eyeSmp.set(m, ps); } mmC.multiplyMatrices(inv, m.matrixWorld); for (let pi = 0; pi < ps.length; pi += 3) { fq.copy(ps[pi]).applyMatrix4(mmC); const rr = Math.hypot(fq.x, fq.z); if (fq.y > -0.05 && fq.y < (solid ? 0.6 : 0.45) && rr < 0.47 && (solid || rr > 0.31)) n++; } } return n; };
+          if (!memo.seat) { let best = null, sunk0 = 0;
+            for (const cand of (c.ear === 'floppy' ? (coversEars ? [[0, 1, 0, 0]] : [[0, 1, 0, 0], [0, 0.94, 0.03, 0.3], [0, 0.9, 0.06, 0.6], [0, 0.8, 0.045, 1.0]]) : (hkind === 'crown' || hkind === 'royal') ? (c.ear === 'bunny' ? [[0, 1.45, -0.05 * P.sq[1], 0], [0, 1.6, -0.068 * P.sq[1], 0.5], [0, 1, 0, 1]] : c.id === 'unicorn' ? [[0, 1, 0, 0, -0.03], [0, 1, 0.004, 0.2, -0.06], [0, 0.85, 0.02, 0.4, -0.05], [0, 0.85, 0.024, 0.6, -0.08]] /* p186 */ : [[0, 1, 0, 0], [0, 0.85, 0.02, 0.3], [0, 0.72, 0.045, 0.6], [0, 0.85, 0.02, 0.8, 0.03], [0, 0.72, 0.045, 1.0, 0.03], [0, 0.72, 0.05, 1.4, 0.06], [0, 0.68, 0.05, 0.9], [0, 0.68, 0.05, 1.2, 0.03], [0, 0.7, 0.05, 1.6, 0.09], [0.2, 0.8, 0.03, 30], [-0.2, 0.8, 0.03, 30]]) /* p152: level first; p160: bunny - round both ears */ : bandK ? (c.id === 'koala' ? (GI.head === 'h_band' ? [[-0.42, 1.113, -0.13 * P.sq[1], 0, 0], bandC(0.7, 6)] : [bandC(0.7, 6)]) /* p154: sloping band under the ears */ : c.id === 'unicorn' && (hkind === 'mirror' || hkind === 'flowers') ? [[0, 1.077, -0.048 * P.sq[1], 0, 0]] /* p186 */ : [[0, 1, 0, 0], bandC(0.85, 3), bandC(0.7, 6)]) : [[0, 1, 0, 0], [0.34, 0.8, 0.03, 0.6], [0.52, 0.7, 0.04, 1.2], [-0.4, 0.85, 0.02, 1.0], [-0.6, 0.75, 0.03, 1.6], [0, 0.8, 0.045, 1.0]]))   /* p147: crowns stay upright */ { seat(cand[0], cand[1], cand[2], cand[4]); const sk = sunk(); if (!cand[3]) sunk0 = sk; const n = (crownTop ? countC() : count()) + cand[3] + (c.ear === 'floppy' || bandK ? Math.max(0, sk - sunk0 - 0.004) * 6000 : Math.max(0, sk - sunk0 - 0.03) * 400); if (!best || n < best[0]) best = [n, cand]; if (!n) break; }
+            memo.seat = best[1]; }
+          seat(memo.seat[0], memo.seat[1], memo.seat[2], memo.seat[4]);
+        }
+      }
+      if (['wizard', 'cowboy', 'straw', 'tricorn'].includes(hkind) && ['cat', 'hamster', 'koala', 'panda', 'sheep'].includes(c.id)) {   /* p149: brim trimmed clear of the racket head (ready stance) */
+        const fitG0 = headGear.children.find((o) => o.isGroup), tg = fitG0 && fitG0.children.find((o) => o.isGroup);
+        if (tg) { root.updateMatrixWorld(true); const ws = tg.getWorldScale(fv).x; let rw = 0; const brim = [];
+          for (const o of tg.children) { if (!o.isMesh) continue; const gp = o.geometry.parameters, r = o.geometry.type === 'CylinderGeometry' ? gp.radiusBottom : o.geometry.type === 'TorusGeometry' ? gp.radius : 0; if (r >= 1.4) { brim.push(o); rw = Math.max(rw, r * o.scale.x * ws); } }
+          const k = THREE.MathUtils.clamp((c.id === 'hamster' ? 0.51 : hkind === 'tricorn' ? 0.52 : 0.55) / Math.max(1e-4, rw), 0.72, 1);
+          if (k < 0.999) { for (const o of brim) { if (o.geometry.type === 'TorusGeometry') { o.scale.x *= k; o.scale.y *= k; } else { o.scale.x *= k; o.scale.z *= k; } }
+            for (const o of tg.children) if (o.isMesh && o.geometry.type === 'SphereGeometry' && Math.abs(o.position.x) >= 1.1) { o.position.x *= k; o.scale.z *= k; }
+            root.updateMatrixWorld(true); } }
+      }
+      if (hkind === 'crown' || hkind === 'royal') {   /* p147: a crown sits ON the head */
+        let cu = memo.crownUp;
+        if (cu === undefined) { const gm = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline) gm.push(m); }); const y0 = headGear.position.y; cu = 0;
+          const deep = () => { root.updateMatrixWorld(true); for (const m of gm) { const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 80)); for (let i = 0; i < pa.count; i += st) if (fv.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld).applyMatrix4(invSk).length() < 0.34 * 0.957) return true; } return false; };
+          while (cu < 0.08 && deep()) { cu += 0.004; headGear.position.y = y0 + cu; } headGear.position.y = y0; memo.crownUp = cu; }
+        if (cu) { headGear.position.y += cu; root.updateMatrixWorld(true); }
+      }
+      if (hkind === 'antenna') {   /* p146: every feeler stands on the head */
+        const isSt = (m) => m.isMesh && m.geometry.type === 'CylinderGeometry' && m.geometry.parameters.radiusTop === 0.03; let ex = memo.stalk;
+        if (ex === undefined) { root.updateMatrixWorld(true); ex = 0; headGear.traverse((m) => { if (!isSt(m)) return; const h = m.geometry.parameters.height; let e = 0; while (e < 0.8 && !homeHead(m.localToWorld(fv.set(0, -h / 2 - e * h, 0)), -0.004)) e += 0.05; ex = Math.max(ex, e); }); memo.stalk = ex; }
+        if (ex) { headGear.traverse((m) => { if (!isSt(m)) return; const h = m.geometry.parameters.height; m.position.addScaledVector(fv.set(0, 1, 0).applyQuaternion(m.quaternion), -ex * h / 2); m.scale.y *= 1 + ex; }); root.updateMatrixWorld(true); }
+      }
+      if (hkind === 'mirror' && P.eye !== 'frog') { const kc = skull.material.color; if (P.wool || 0.299 * kc.r + 0.587 * kc.g + 0.114 * kc.b > 0.72) { const tm = toon(0x5f8fa8, { side: THREE.DoubleSide }); headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline && m.geometry.type === 'CylinderGeometry' && m.geometry.parameters.openEnded && m.geometry.parameters.radiusTop > 0.6) m.material = tm; }); } }   /* p191: band readable on a white head */
+      if (hkind === 'dino') { const kc = skull.material.color; if (0.299 * kc.r + 0.587 * kc.g + 0.114 * kc.b > 0.8) { const tm = toon(setHead[1]); headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline && m.geometry.type === 'ConeGeometry' && m.geometry.parameters.radius === 0.075) m.material = tm; }); } }   /* p172: teeth readable on a white face */
+      if (hkind === 'dino' || hkind === 'pad') {   /* p141: the front edge (teeth / padded rim) tilts back over the skull until it clears both eyes */
+        const fitG0 = headGear.children.find((o) => o.isGroup), tg = fitG0 && fitG0.children.find((o) => o.isGroup);
+        if (tg) { let tl = memo.eyeTilt;
+          if (fittedFrogHat) tl = 0;   /* p189 */
+          if (tl === undefined) { const gm = []; tg.traverse((m) => { if (m.isMesh && !m.userData.isOutline) gm.push(m); }); const r0 = tg.rotation.x; tl = 0;
+            let eT = -9, eZ = -9, eX0 = 9, eX1 = 0; root.updateMatrixWorld(true); if (hkind === 'dino') for (const em of eyeMeshes) { const pa = em.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { fv.fromBufferAttribute(pa, i).applyMatrix4(em.matrixWorld); eT = Math.max(eT, fv.y); eZ = Math.max(eZ, fv.z); eX0 = Math.min(eX0, Math.abs(fv.x)); eX1 = Math.max(eX1, Math.abs(fv.x)); } }
+            const teeth = hkind === 'dino' ? gm.filter((m) => m.geometry.type === 'ConeGeometry' && m.geometry.parameters.radius === 0.075) : [], toothLow = () => { for (const m of teeth) { fv.set(0, 0.1, 0); m.localToWorld(fv); const ax = Math.abs(fv.x); if (ax > eX0 - 0.02 && ax < eX1 + 0.02 && fv.y < eT + 0.012 + 0.2 * Math.max(0, fv.z - eZ)) return true; } return false; };   /* p164 */
+            if (!eyeBoxDone) eyeBoxInit(); const eLim = Math.max(eyeBox[0][4], eyeBox[1][4]) + 0.05 / skME, fpts = [], tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3(), mF = new THREE.Matrix4();   /* p165: only what can reach the eyes */
+            for (const m of gm) { const pa = m.geometry.attributes.position, ix = m.geometry.index, nt = (ix ? ix.count : pa.count) / 3, pts = [], k = Math.max(...fq.setFromMatrixScale(m.matrixWorld).toArray()); mF.multiplyMatrices(invSk, m.matrixWorld); const can = (v) => { fq.copy(v).applyMatrix4(mF); return fq.y < eLim && fq.z > 0; };
+              for (let t = 0; t < nt; t++) { tA.fromBufferAttribute(pa, ix ? ix.getX(t * 3) : t * 3); tB.fromBufferAttribute(pa, ix ? ix.getX(t * 3 + 1) : t * 3 + 1); tC.fromBufferAttribute(pa, ix ? ix.getX(t * 3 + 2) : t * 3 + 2); if (!can(tA) && !can(tB) && !can(tC)) continue; pts.push(tA.clone(), tB.clone(), tC.clone());
+                const e = Math.max(tA.distanceTo(tB), tB.distanceTo(tC), tC.distanceTo(tA)) * k; if (e < 0.005) continue; const n = Math.min(12, Math.ceil(e / 0.005));
+                for (let u = 0; u <= n; u++) for (let w2 = 0; w2 <= n - u; w2++) if ((u && w2) || (u && u < n) || (w2 && w2 < n)) pts.push(new THREE.Vector3().copy(tA).multiplyScalar(1 - (u + w2) / n).addScaledVector(tB, u / n).addScaledVector(tC, w2 / n)); }
+              if (pts.length) fpts.push([m, pts]); }
+            const eyeHitF = (mg) => { const kk = mg / skME; for (const [m, ps] of fpts) { mF.multiplyMatrices(invSk, m.matrixWorld); for (const p of ps) { fq.copy(p).applyMatrix4(mF); const e = eyeBox[fq.x < 0 ? 0 : 1]; if (e[3] < e[0]) continue;
+                  if (((fq.x - (e[0] + e[3]) / 2) / ((e[3] - e[0]) / 2 + kk)) ** 2 + ((fq.y - (e[1] + e[4]) / 2) / ((e[4] - e[1]) / 2 + kk)) ** 2 + ((fq.z - (e[2] + e[5]) / 2) / ((e[5] - e[2]) / 2 + kk)) ** 2 < 1) return true; } } return false; };
+            root.updateMatrixWorld(true); while (tl < 0.6 && (toothLow() || eyeHitF(hkind === 'dino' ? 0.032 : 0.004))) {   /* p157 */ tl += 0.03; tg.rotation.x = r0 - tl; root.updateMatrixWorld(true); } tg.rotation.x = r0; memo.eyeTilt = tl; }
+          if (tl) { tg.rotation.x -= tl; root.updateMatrixWorld(true); } }
+      }
+      if (fittedFrogHat) { let ft = memo.frogTilt;   /* p173: frog hats sit behind the eye bumps */
+        const r0 = headGear.rotation.x, p0 = headGear.position.clone(), s0 = headGear.scale.clone(), put = (tl, sc, dy) => { headGear.rotation.x = r0 - tl; headGear.scale.set(s0.x * sc, s0.y, s0.z * sc); headGear.position.copy(p0); headGear.position.z -= tl * 0.033 + (1 - sc) * 0.06 + (tl && !frogBandTop ? 0.04 : 0); if (dy) headGear.translateY(dy); };   /* p182 */
+        if (ft === undefined) { const gm = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline) gm.push(m); }); const mF = new THREE.Matrix4(), invH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), bx = V.eyeX || 0.17, lim = (0.115 + 0.003) ** 2;   // the bumps: spheres of 0.115 at (+-eyeX, 0.23, 0.10) in head space
+          const near = () => { root.updateMatrixWorld(true); for (const m of gm) { const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 250)); mF.multiplyMatrices(invH, m.matrixWorld); for (let i = 0; i < pa.count; i += st) { fq.fromBufferAttribute(pa, i).applyMatrix4(mF); const dx = Math.abs(fq.x) - bx, dy = fq.y - 0.23, dz = fq.z - 0.10; if (dx * dx + dy * dy + dz * dz < lim) return true; } } return false; };
+          const gap = () => { root.updateMatrixWorld(true); let g9 = 9; for (const m of gm) { const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 250)); mF.multiplyMatrices(invSk, m.matrixWorld); for (let i = 0; i < pa.count; i += st) { const d = (fq.fromBufferAttribute(pa, i).applyMatrix4(mF).length() - 0.34) * skME; if (d < g9) g9 = d; } } return g9; };   // nearest hat point above (+) / under (-) the skull (m)
+          const g0 = gap(); ft = null;
+          const ftk = frogBandTop ? (hkind === 'mirror' ? -0.14 : frogSeat[0]) : ({ dino: -0.12, pad: -0.1, deer: -0.08, pumpkin: -0.08 })[hkind]; if (near() || frogBandTop) { search: for (const sc of [1]) for (let tl = ftk === undefined ? 0.08 : ftk, n9 = 0; n9 < 1; n9++) { let dy = 0; put(tl, sc, 0); for (let n = 0; n < 12 && gap() < Math.min(g0, 0) - 0.002; n++) { dy += 0.006; put(tl, sc, dy); } for (let n = 0; n < 12 && gap() > 0.012; n++) { dy -= 0.006; put(tl, sc, dy); } ft = [tl, sc, dy]; break search; }
+            put(0, 1, 0); }
+          memo.frogTilt = ft; }
+        if (ft) { put(ft[0], ft[1], ft[2]); root.updateMatrixWorld(true); } }
+      if (c.ear === 'bunny' && !V.lop && hkind === 'chef') {   // round 8 (p98): a smaller toque for the bunny - the ears come through its top
+        let tk = memo.tallK;
+        if (tk === undefined) { root.updateMatrixWorld(true); const invH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), mm = new THREE.Matrix4();
+          const bb = (objs) => { const b = new THREE.Box3(); for (const o of objs) o.traverse((m) => { if (!m.isMesh || m.userData.isOutline) return; const pa = m.geometry.attributes.position; mm.multiplyMatrices(invH, m.matrixWorld); for (let i = 0; i < pa.count; i += 2) b.expandByPoint(fv.fromBufferAttribute(pa, i).applyMatrix4(mm)); }); return b; };
+          const hb = bb([headGear]), eb = bb(earAll); tk = memo.tallK = [THREE.MathUtils.clamp((eb.max.y - 0.35 * (eb.max.y - eb.min.y) - hb.min.y) / Math.max(1e-4, hb.max.y - hb.min.y), 0.62, 1), hb.min.y]; }   /* p170: full width, lower only */
+        { const k9 = Math.max(tk[0], 0.8); headGear.position.y += (1 - k9) * (tk[1] - headGear.position.y); headGear.scale.y *= k9; headGear.rotation.x -= 0.3; headGear.position.z -= 0.0; } root.updateMatrixWorld(true);   /* p185 */
+      }
+      if (hkind === 'robot' && c.ear === 'floppy') { headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline && m.geometry.type === 'CylinderGeometry' && m.geometry.parameters.radiusTop === 0.2 && Math.abs(m.position.x) > 0.9) { m.position.x = Math.sign(m.position.x) * 0.93; m.position.z = 0.52; m.rotation.y = -Math.sign(m.position.x) * 0.5; } }); root.updateMatrixWorld(true); }   /* p157: ear bolts in front of the floppy ears */
+      if (c.ear === 'bunny' && !V.lop && (hkind === 'cowboy' || hkind === 'tricorn')) {   /* p153: lower crown for the bunny */
+        let sq = memo.squatK;
+        if (sq === undefined) { root.updateMatrixWorld(true); const invH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), mm = new THREE.Matrix4();
+          const bb = (objs) => { const b = new THREE.Box3(); for (const o of objs) o.traverse((m) => { if (!m.isMesh || m.userData.isOutline) return; const pa = m.geometry.attributes.position; mm.multiplyMatrices(invH, m.matrixWorld); for (let i = 0; i < pa.count; i += 2) b.expandByPoint(fv.fromBufferAttribute(pa, i).applyMatrix4(mm)); }); return b; };
+          const hb = bb([headGear]), eb = bb(earAll); sq = memo.squatK = [THREE.MathUtils.clamp(0.5 * (eb.max.y - hb.min.y) / Math.max(1e-4, hb.max.y - hb.min.y), 0.7, 1), hb.min.y]; }
+        headGear.position.y += (1 - sq[0]) * (sq[1] - headGear.position.y); headGear.scale.y *= sq[0]; root.updateMatrixWorld(true);
+      }
+      { const hk2 = hkind || (GI.head === 'h_focus' ? 'visor' : '');   /* p145: openings for bunny ears that come through a closed hat */
+        if (c.ear === 'bunny' && !V.lop && ['visor', 'ninja', 'straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'beanie', 'kabuto', 'police', 'pumpkin', 'hero', 'turban', 'dino', 'pad', 'robot', 'deer'].includes(hk2)) {   /* p164: hem = edge of the opening of p151 */
+          let hems = memo.earHem;
+          if (!hems) { hems = []; root.updateMatrixWorld(true); const gm = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline && m.visible && !m.material.transparent) gm.push(m); });
+            const sides = gm.map((m) => m.material.side); for (const m of gm) m.material.side = THREE.DoubleSide; const rcE = new THREE.Raycaster(), invG = new THREE.Matrix4().copy(headGear.matrixWorld).invert(), d = new THREE.Vector3(), o = new THREE.Vector3();
+            for (const e of earAll) { if (!e.visible) continue; const pts = []; let ok = true;
+              for (let k = 0; k < 20 && ok; k++) { const a = k / 20 * Math.PI * 2; o.set(Math.cos(a) * 0.111, 0.62, 0.005 + Math.sin(a) * 0.090); d.set(o.x, -0.3, o.z); e.localToWorld(o); e.localToWorld(d); d.sub(o); const L = d.length(); d.multiplyScalar(1 / L); rcE.set(o, d); rcE.far = L;
+                const hit = rcE.intersectObjects(gm, false)[0]; if (!hit) ok = false; else pts.push(hit.point.clone()); }
+              for (let k = 0; ok && k < pts.length; k++) if (pts[k].distanceTo(pts[(k + 1) % pts.length]) > 0.075) ok = false;
+              if (ok) hems.push(pts.map((p) => p.applyMatrix4(invG).toArray()).flat()); }
+            gm.forEach((m, i) => { m.material.side = sides[i]; }); memo.earHem = hems; }
+          const hemM = toon(shadeHex(GL.head, -0.35)), hsc = headGear.getWorldScale(new THREE.Vector3()).x || 1;
+          for (const fl of hems) { const pts = []; for (let i = 0; i < fl.length; i += 3) pts.push(new THREE.Vector3(fl[i], fl[i + 1], fl[i + 2]));
+            const hem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 40, 0.0075 / hsc, 5, true), hemM); hem.userData.noOutline = true; headGear.add(hem); }
+          root.updateMatrixWorld(true); } }
+      { const hk3 = hkind || (GI.head === 'h_focus' ? 'visor' : '');   /* p151: real ear openings in closed hats (bunny, dog) */
+        const COVER = ['visor', 'ninja', 'straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'beanie', 'kabuto', 'police', 'pumpkin', 'hero', 'turban', 'dino', 'pad', 'robot', 'deer'], cutEars = (((c.ear === 'bunny' && !V.lop) || c.ear === 'floppy' || c.id === 'koala') && COVER.includes(hk3)) || (c.ear === 'bunny' && !V.lop && hkind === 'royal'), cutHair = c.id === 'unicorn' && hkind !== 'astro' && hkind !== 'halo', band9 = GI.head === 'h_band' || ['antenna', 'mirror', 'horns', 'flowers'].includes(hkind), cutNew = (band9 || hkind === 'crown' || hkind === 'royal') && c.ear !== 'bunny';   /* p161 */   // unicorn: the mane locks / forelock lie OVER a band and come out of a slot at the back of a hood
+        const cutSheep = c.id === 'sheep' && COVER.includes(hk3) && hk3 !== 'chef' && hk3 !== 'tricorn';   /* p163: openings for the curled horns */
+        if (fittedFrogHat && memo.frogTilt) { let fc = memo.frogCut; const ms = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline) ms.push(m); });   /* p182: openings for the eye domes */
+          if (!fc) { root.updateMatrixWorld(true); const invH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), mF = new THREE.Matrix4(), bx = V.eyeX || 0.17, rr = 0.115 + 0.02 / (hs.getWorldScale(new THREE.Vector3()).x || 1), eA = eyeAt[0], eX = Math.abs(eA[0]), eR = eA[3] * 1.17 + 0.012 / (hs.getWorldScale(new THREE.Vector3()).x || 1), gB = (x, y, z) => { const dx = Math.abs(x) - bx, dy = y - 0.23, dz = z - 0.10, ex9 = Math.abs(x) - eX, ey9 = y - eA[1], ez9 = z - eA[2] + 0.02; return Math.min(Math.sqrt(dx * dx + dy * dy + dz * dz) - rr, Math.sqrt(ex9 * ex9 + ey9 * ey9 + ez9 * ez9) - eR); };   /* p189: the eyes themselves stay free too (they stand in front of the domes) */
+            fc = memo.frogCut = ms.map((m) => { mF.multiplyMatrices(invH, m.matrixWorld); return fitClipTris(m.geometry, mF.elements, gB, 2); }); }
+          fc.forEach((c9, i) => { const m = ms[i]; if (!c9 || !m) return; const g0 = m.geometry, ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(c9[0], 3)); ng.setAttribute('normal', new THREE.BufferAttribute(c9[1], 3)); ng.type = g0.type; ng.parameters = g0.parameters; for (const ch of m.children) if (ch.isMesh && ch.geometry === g0) ch.geometry = ng; m.geometry = ng; if (!c9[0].length) m.visible = false; }); }
+        if (cutEars || cutHair || cutNew || cutSheep) {
+          const cutEnt = (cutEars || cutNew ? earAll : []).concat(cutHair || cutNew ? maneAll.concat(markTop) : []).concat(cutHair && COVER.includes(hk3) ? hornParts.filter((h) => h.geometry && h.geometry.type === 'ConeGeometry') : cutNew ? hornParts : []);   /* p161 */
+          const gms = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline) gms.push(m); }); let cuts = memo.earCut;
+          if (cutHair && COVER.includes(hk3)) { let mh = memo.maneHide; const locks = []; for (const e of maneAll) e.traverse((m) => { if (m.isMesh && !m.userData.isOutline) locks.push(m); });   /* p172: locks under the hat are tucked away */
+            if (!mh) { mh = []; root.updateMatrixWorld(true); const rcM = new THREE.Raycaster(), o0 = skull.getWorldPosition(new THREE.Vector3()), sides = gms.map((m) => m.material.side); for (const m of gms) m.material.side = THREE.DoubleSide;
+              locks.forEach((m, i) => { let vis = true; for (let q = m; q && q !== root; q = q.parent) if (!q.visible) vis = false; if (!vis) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const cw = m.geometry.boundingSphere.center.clone().applyMatrix4(m.matrixWorld), d = cw.clone().sub(o0).normalize(); rcM.set(cw, d); rcM.far = 0.5; if (rcM.intersectObjects(gms, false).length) mh.push(i); });
+              gms.forEach((m, i) => { m.material.side = sides[i]; }); memo.maneHide = mh; }
+            for (const i of mh) if (locks[i]) locks[i].visible = false; }
+          if (!cuts) { cuts = []; root.updateMatrixWorld(true); const vols = [], MG = cutEars && c.ear === 'bunny' ? 0.022 : cutEars && c.id === 'koala' && hk3 !== 'deer' ? 0.035 : 0.010, HH = 0.03 * 0.03;   /* p163 */
+            for (const e of cutEnt) { let vis = true; for (let q = e; q && q !== root; q = q.parent) if (!q.visible) vis = false; if (!vis) continue; e.traverse((m) => { if (!m.isMesh || m.userData.isOutline || !m.visible) return; const ty = m.geometry.type, gp = m.geometry.parameters || {}; if (ty === 'ConeGeometry' || (cutNew && ty === 'CylinderGeometry')) { const sc = new THREE.Vector3().setFromMatrixScale(m.matrixWorld), s1 = Math.min(sc.x, sc.y, sc.z), rb = ty === 'ConeGeometry' ? gp.radius : gp.radiusBottom, rt = ty === 'ConeGeometry' ? 0 : gp.radiusTop; vols.push(cutNew ? { t: new THREE.Matrix4().copy(m.matrixWorld).invert().elements, cn: 1, rb, rt, h: gp.height, sx: sc.x, sy: sc.y, sz: sc.z, f: Math.min(0.97, gp.height / Math.hypot(gp.height, rb - rt)), ex: c.id === 'unicorn' ? 0.008 : 0 } : { t: new THREE.Matrix4().copy(m.matrixWorld).invert().elements, cn: 1, rb, rt, h: gp.height, sx: s1, sy: s1, sz: s1, f: 0.97, ex: 0.008 }); return; }   /* p161: unequal scale, cylinders */   // the unicorn's horn
+              if (ty !== 'SphereGeometry' && ty !== 'CapsuleGeometry') return; if (cutEars && c.id === 'koala' && hk3 !== 'deer' && gp.radius < 0.15) return;
+              const sc = new THREE.Vector3().setFromMatrixScale(m.matrixWorld), hl = ty === 'CapsuleGeometry' ? (gp.length !== undefined ? gp.length : gp.height) / 2 : 0;
+              vols.push({ t: new THREE.Matrix4().copy(m.matrixWorld).invert().elements, hl, ax: 1 / (gp.radius + MG / sc.x), ay: 1 / (gp.radius + MG / sc.y), az: 1 / (gp.radius + MG / sc.z), mn: gp.radius * Math.min(sc.x, sc.y, sc.z) }); }); }
+            const vsph = []; for (const e of cutEnt) e.traverse((m) => { if (!m.isMesh || m.userData.isOutline || !m.visible) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); const bs = m.geometry.boundingSphere, sc = fq.setFromMatrixScale(m.matrixWorld); vsph.push([new THREE.Vector3().copy(bs.center).applyMatrix4(m.matrixWorld), bs.radius * Math.max(sc.x, sc.y, sc.z) + 0.02]); });   // a gear mesh that comes near none of them is left alone
+            if (cutSheep) head.traverse((m) => { if (!m.isMesh || m.userData.isOutline || !m.visible || !m.material.color || m.material.color.getHex() !== 0xcdbb9c) return; const pa = m.geometry.attributes.position; for (let k = 0; k + 16 <= pa.count; k += 16) { const cz = new THREE.Vector3(); let R = 0; for (let i = k; i < k + 16; i++) cz.add(fv.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld)); cz.multiplyScalar(1 / 16); for (let i = k; i < k + 16; i++) R = Math.max(R, cz.distanceTo(fv.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld))); vols.push({ t: new THREE.Matrix4().makeTranslation(-cz.x, -cz.y, -cz.z).elements, hl: 0, ax: 1 / (R + MG), ay: 1 / (R + MG), az: 1 / (R + MG), mn: R }); vsph.push([cz, R + 0.02]); } });
+            for (const v of vols) { const M = new THREE.Matrix4().fromArray(v.t).invert(), sc = new THREE.Vector3().setFromMatrixScale(M); v.c = new THREE.Vector3().setFromMatrixPosition(M); v.R = (v.cn ? Math.hypot(v.h / 2, Math.max(v.rb, v.rt)) : Math.max(1 / v.ax, 1 / v.ay, 1 / v.az) + v.hl) * Math.max(sc.x, sc.y, sc.z) + MG + 0.04; }   /* p165: a ball round every cut volume */
+            const nearV = (x, y, z, tr) => { for (const v of vols) { const dx = x - v.c.x, dy = y - v.c.y, dz = z - v.c.z, rr = v.R + tr; if (dx * dx + dy * dy + dz * dz < rr * rr) return true; } return false; };
+            const ss = new THREE.Vector3().setFromMatrixScale(skull.matrixWorld), sT = invSk.elements, sax = 1 / (0.34 - 0.018 / ss.x), say = 1 / (0.34 - 0.018 / ss.y), saz = 1 / (0.34 - 0.018 / ss.z), smn = 0.3 * Math.min(ss.x, ss.y, ss.z), HH2 = 0.06 * 0.06;
+            const evS = (x, y, z) => (Math.sqrt(((sT[0] * x + sT[4] * y + sT[8] * z + sT[12]) * sax) ** 2 + ((sT[1] * x + sT[5] * y + sT[9] * z + sT[13]) * say) ** 2 + ((sT[2] * x + sT[6] * y + sT[10] * z + sT[14]) * saz) ** 2) - 1) * smn;   // (coarse: 6 cm, nobody sees that edge)   // the part of a cut piece that lies deep inside the skull is dropped as well (brim discs run through the head; with the ear notches they read as two separate tongues)
+            // ev: lower bound of the signed distance (m) to the inflated ears (negative inside)
+            const ev = (x, y, z, trS) => { let b = 9; for (const v of vols) { if (trS !== undefined) { const ex = x - v.c.x, ey = y - v.c.y, ez = z - v.c.z, er = v.R + trS; if (ex * ex + ey * ey + ez * ez > er * er) continue; }   /* p179 */ const t = v.t, lx = t[0] * x + t[4] * y + t[8] * z + t[12], ly = t[1] * x + t[5] * y + t[9] * z + t[13], lz = t[2] * x + t[6] * y + t[10] * z + t[14]; if (v.cn) { const rho = Math.hypot(lx, lz), sr = v.sx === v.sz || rho < 1e-6 ? Math.min(v.sx, v.sz) : Math.hypot(lx * v.sx, lz * v.sz) / rho, dd = Math.max((rho - (v.rb + (v.rt - v.rb) * Math.max(0, Math.min(1, 0.5 + ly / v.h)))) * sr * v.f, (Math.abs(ly) - v.h / 2) * v.sy) - MG - v.ex; if (dd < b) b = dd; continue; } const dy = ly - Math.max(-v.hl, Math.min(v.hl, ly)), d = (Math.sqrt((lx * v.ax) ** 2 + (dy * v.ay) ** 2 + (lz * v.az) ** 2) - 1) * v.mn; if (d < b) b = d; } return b; };
+            const d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2, mid = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, a[4] + (b[4] - a[4]) * t, a[5] + (b[5] - a[5]) * t];
+            if (vols.length) gms.forEach((m, mi) => { const g0 = m.geometry, pa = g0.attributes.position, na = g0.attributes.normal; if (!m.visible || !pa || !na || m.material.transparent || m.material.map) return;
+              { if (!g0.boundingSphere) g0.computeBoundingSphere(); const bc = fv.copy(g0.boundingSphere.center).applyMatrix4(m.matrixWorld), sc = fq.setFromMatrixScale(m.matrixWorld), br = g0.boundingSphere.radius * Math.max(sc.x, sc.y, sc.z); let nr = false; for (const [vc, vr] of vsph) if (vc.distanceTo(bc) < vr + br) { nr = true; break; } if (!nr) return; }
+              const ix = g0.index, nt = (ix ? ix.count : pa.count) / 3, out = [], st = [], cen = [0, 0, 0]; let changed = false;
+              const vc6 = new Array(pa.count), V6 = (i) => { let v = vc6[i]; if (!v) { fv.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld); v = vc6[i] = [fv.x, fv.y, fv.z, na.getX(i), na.getY(i), na.getZ(i)]; } return v; };
+              for (let t = 0; t < nt; t++) { const T0 = [V6(ix ? ix.getX(t * 3) : t * 3), V6(ix ? ix.getX(t * 3 + 1) : t * 3 + 1), V6(ix ? ix.getX(t * 3 + 2) : t * 3 + 2)], o0 = out.length; let chT = false; { const cx9 = (T0[0][0] + T0[1][0] + T0[2][0]) / 3, cy9 = (T0[0][1] + T0[1][1] + T0[2][1]) / 3, cz9 = (T0[0][2] + T0[1][2] + T0[2][2]) / 3, tr9 = Math.sqrt(Math.max((T0[0][0] - cx9) ** 2 + (T0[0][1] - cy9) ** 2 + (T0[0][2] - cz9) ** 2, (T0[1][0] - cx9) ** 2 + (T0[1][1] - cy9) ** 2 + (T0[1][2] - cz9) ** 2, (T0[2][0] - cx9) ** 2 + (T0[2][1] - cy9) ** 2 + (T0[2][2] - cz9) ** 2)); if (!nearV(cx9, cy9, cz9, tr9) && evS(cx9, cy9, cz9) > tr9) { out.push(T0[0], T0[1], T0[2]); continue; } } st.push(T0);   /* p175, p179 */
+                while (st.length) { const [a, b, cc] = st.pop(); cen[0] = (a[0] + b[0] + cc[0]) / 3; cen[1] = (a[1] + b[1] + cc[1]) / 3; cen[2] = (a[2] + b[2] + cc[2]) / 3;
+                  const tr = Math.sqrt(Math.max(d2(a, cen), d2(b, cen), d2(cc, cen))), dc = nearV(cen[0], cen[1], cen[2], tr) ? ev(cen[0], cen[1], cen[2], tr) : 9;
+                  const dS = evS(cen[0], cen[1], cen[2]);
+                  if (dc < -tr || dS < -tr) { changed = chT = true; continue; }
+                  const nearE = dc <= tr; if (!nearE && dS > tr) { out.push(a, b, cc); continue; }
+                  const lab = d2(a, b), lbc = d2(b, cc), lca = d2(cc, a), lm = Math.max(lab, lbc, lca);
+                  if (!nearE && lm <= HH2) { if (dS < 0) changed = chT = true; else out.push(a, b, cc); continue; }
+                  if (lm > HH) { if (lm === lab) { const m2 = mid(a, b, 0.5); st.push([a, m2, cc], [m2, b, cc]); } else if (lm === lbc) { const m2 = mid(b, cc, 0.5); st.push([a, b, m2], [a, m2, cc]); } else { const m2 = mid(cc, a, 0.5); st.push([a, b, m2], [m2, b, cc]); } continue; }
+                  const P3 = [a, b, cc], D = P3.map((p) => Math.min(ev(p[0], p[1], p[2]), evS(p[0], p[1], p[2]))), poly = [];
+                  for (let k = 0; k < 3; k++) { const p = P3[k], q = P3[(k + 1) % 3], dp = D[k], dq = D[(k + 1) % 3]; if (dp >= 0) poly.push(p); if ((dp >= 0) !== (dq >= 0)) poly.push(mid(p, q, dp / (dp - dq))); }
+                  if (poly.length !== 3 || D[0] < 0 || D[1] < 0 || D[2] < 0) changed = chT = true;
+                  for (let k = 1; k + 1 < poly.length; k++) out.push(poly[0], poly[k], poly[k + 1]); }
+                if (!chT && out.length - o0 > 3) { out.length = o0; out.push(T0[0], T0[1], T0[2]); } }
+              if (!changed) return; const inv = new THREE.Matrix4().copy(m.matrixWorld).invert(), pos = new Float32Array(out.length * 3), nrm = new Float32Array(out.length * 3);
+              out.forEach((p, i) => { fv.set(p[0], p[1], p[2]).applyMatrix4(inv); pos[i * 3] = fv.x; pos[i * 3 + 1] = fv.y; pos[i * 3 + 2] = fv.z; fv.set(p[3], p[4], p[5]).normalize(); nrm[i * 3] = fv.x; nrm[i * 3 + 1] = fv.y; nrm[i * 3 + 2] = fv.z; });
+              cuts.push([mi, pos, nrm]); });
+            memo.earCut = cuts; }
+          for (const [mi, pos, nrm] of cuts) { const m = gms[mi]; if (!m) continue; const g0 = m.geometry, ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(pos, 3)); ng.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+            ng.type = g0.type; ng.parameters = g0.parameters; for (const ch of m.children) if (ch.isMesh && ch.geometry === g0) ch.geometry = ng; m.geometry = ng; if (!pos.length) m.visible = false; }
+        } }
+      if (hkind === 'astro') {   // glass bubble: ears are tucked to fit inside it, native wings fold down outside it
+        if (c.id === 'koala') { root.updateMatrixWorld(true); const mE = new THREE.Matrix4(), iE = new THREE.Matrix4(), KA = 14, U0 = 0.045, PM = 1.45;   /* p193: ear discs curled back inside the helmet */
+          for (const e of earAll) { const sd = Math.sign(e.position.x) || 1, invE = new THREE.Matrix4().copy(e.matrixWorld).invert();
+            e.traverse((m) => { if (!m.isMesh) return; const g0 = m.geometry, ng = g0.clone(), pa = ng.attributes.position; mE.multiplyMatrices(invE, m.matrixWorld); iE.copy(mE).invert();
+              for (let i = 0; i < pa.count; i++) { fv.fromBufferAttribute(pa, i).applyMatrix4(mE); const u = sd * fv.x - U0; if (u > 0) { const ph = Math.min(KA * u, PM), ex = u - ph / KA, z = fv.z; fv.x = sd * (U0 + Math.sin(ph) / KA + ex * Math.cos(ph) + z * Math.sin(ph)); fv.z = -(1 - Math.cos(ph)) / KA - ex * Math.sin(ph) + z * Math.cos(ph); } fv.applyMatrix4(iE); pa.setXYZ(i, fv.x, fv.y, fv.z); }
+              ng.computeVertexNormals(); ng.type = g0.type; ng.parameters = g0.parameters; if (!m.userData.isOutline) m.userData.fitRestGeo = g0; m.geometry = ng; }); }
+          root.updateMatrixWorld(true); }
+        let dome = null; headGear.traverse((m) => { if (m.isMesh && m.geometry.type === 'SphereGeometry' && m.material.transparent && (!dome || m.geometry.parameters.radius < dome.geometry.parameters.radius) && m.geometry.parameters.thetaStart === 0 && m.geometry.parameters.phiLength > 6) dome = m; });
+        if (dome) {
+          headGear.updateWorldMatrix(true, true); const inv = new THREE.Matrix4().copy(dome.matrixWorld).invert(), DRr = dome.geometry.parameters.radius;
+          const reach = (obj) => { let mx = 0; obj.updateWorldMatrix(true, true); obj.traverse((m) => { if (!m.isMesh || m.userData.isOutline) return; const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) mx = Math.max(mx, fv.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv).length()); }); return mx / DRr; };
+          if (!dome.geometry.boundingBox) dome.geometry.computeBoundingBox(); const rimY = dome.geometry.boundingBox.min.y;
+          // [inside, outside] vertex counts of an object against the glass: inside = within the sphere and above its rim
+          const io = (obj) => { let ni = 0, no = 0; obj.updateWorldMatrix(true, true); obj.traverse((m) => { if (!m.isMesh || m.userData.isOutline) return; const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { fv.fromBufferAttribute(pa, i).applyMatrix4(m.matrixWorld).applyMatrix4(inv); if (fv.length() < DRr * 0.96 && fv.y > rimY) ni++; else no++; } }); return [ni, no]; };
+          // round 4: the helmet is shaped for this head (fishbowl); nothing of the head is folded or hidden
+          { const pts = [], skip = new Set([headGear, faceG, neckG]);
+            const take = (o) => { if (skip.has(o) || !o.visible) return; if (o.isMesh && !o.userData.isOutline && o.geometry.attributes.position && !(o.material && o.material.transparent)) { const pa = o.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 160)); for (let i = 0; i < pa.count; i += st) pts.push(new THREE.Vector3().fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld).applyMatrix4(inv).multiplyScalar(1 / DRr)); } for (const k of o.children) take(k); };
+            head.updateWorldMatrix(true, true); take(head);
+            const yr = rimY / DRr, rc = Math.sqrt(Math.max(0.05, 1 - yr * yr)), M = 0.92; let K = memo.bowl;
+            if (!K) { K = [1, 1, 1, 0];   // kx, ky (above the collar plane), kz, forward shift (in bubble radii)
+              const dp = dome.geometry.attributes.position, NB = 24, pr = new Array(NB + 1).fill(0); for (let i = 0; i < dp.count; i++) { const bn = THREE.MathUtils.clamp(Math.round((dp.getY(i) / DRr - yr) / (1 - yr) * NB), 0, NB); pr[bn] = Math.max(pr[bn], Math.hypot(dp.getX(i), dp.getZ(i)) / DRr); }
+              for (let i = 1; i <= NB; i++) if (!pr[i]) pr[i] = pr[i - 1];
+              const profAt = (y) => { const f = THREE.MathUtils.clamp((y - yr) / (1 - yr) * NB, 0, NB - 1e-6), i0 = Math.floor(f); return Math.max(0.05, pr[i0] + (pr[i0 + 1] - pr[i0]) * (f - i0)); };
+              const viol = (q) => { if (q.y < yr - 0.55) return [0, 0, 0, 0]; const x = q.x / K[0], z = (q.z - K[3]) / K[2], y = yr + (q.y - yr) / K[1], v1 = y <= 0.3 ? Math.sqrt(x * x + z * z) / (profAt(Math.max(y, yr)) * (y < yr + 0.25 ? 0.78 : M)) : 0, v2 = y > 0.3 ? Math.sqrt(x * x + y * y + z * z) / M : 0;
+                return v2 >= v1 ? [v2, x * x, y * y, z * z] : [v1, x * x, 0, z * z]; };
+              const ptsV = pts.filter((q) => q.y >= yr - 0.55), violS = (q) => { const x = q.x / K[0], z = (q.z - K[3]) / K[2], y = yr + (q.y - yr) / K[1], v1 = y <= 0.3 ? Math.sqrt(x * x + z * z) / (profAt(Math.max(y, yr)) * (y < yr + 0.25 ? 0.78 : M)) : 0, v2 = y > 0.3 ? Math.sqrt(x * x + y * y + z * z) / M : 0; return v2 >= v1 ? v2 : v1; };   /* p177: the scan compares numbers; the details of the winner are worked out once */
+              for (let it = 0; it < 120; it++) { let w = null, wq = null, wv = -1; for (const q of ptsV) { const v = violS(q); if (v > wv) { wv = v; wq = q; } } if (wq) w = viol(wq);
+                if (!w || w[0] <= 1) break; const f = Math.min(1.04, w[0]);
+                if (w[2] >= w[1] && w[2] >= w[3]) K[1] = Math.min(2.2, K[1] * f); else if (w[1] >= w[3]) K[0] = Math.min(2.0, K[0] * f);
+                else { K[2] = Math.min(1.8, K[2] * Math.sqrt(f)); K[3] = THREE.MathUtils.clamp(K[3] + Math.sign(wq.z - K[3]) * 0.012, -0.5, 0.5); } }
+              memo.bowl = K; }
+            if (c.id === 'koala' && K[1] < 0.85 * K[0]) K = [K[0], 0.85 * K[0], K[2], K[3]];   /* p184 */
+            headGear.updateWorldMatrix(true, true); const rel = new THREE.Matrix4().copy(headGear.matrixWorld).invert().multiply(dome.matrixWorld), ce = new THREE.Vector3().setFromMatrixPosition(rel), sd = new THREE.Vector3().setFromMatrixColumn(rel, 0).length();
+            const t = new THREE.Vector3(ce.x * (1 - K[0]), (ce.y + sd * rimY) * (1 - K[1]), ce.z * (1 - K[2]) + sd * DRr * K[3]).multiply(headGear.scale).applyQuaternion(headGear.quaternion);
+            headGear.position.add(t); headGear.scale.x *= K[0]; headGear.scale.y *= K[1]; headGear.scale.z *= K[2]; fitBubbleK = K;
+            headGear.updateWorldMatrix(true, true); inv.copy(dome.matrixWorld).invert();
+            { const sm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };   /* p156: flattened lower front quarters */
+              const wz = (x, y, z) => { const az = Math.atan2(Math.abs(x), z), u = Math.abs(az - 0.87) / 0.87; return (u >= 1 ? 0 : Math.cos(u * Math.PI / 2) ** 2) * sm((0.35 - y) / 0.35); };   /* p167: one wide lobe */   // x, y, z in bubble radii
+              let F = memo.cheekG;
+              if (F === undefined) { F = 0.86; const dp2 = dome.geometry.attributes.position, NB2 = 24, pr2 = new Array(NB2 + 1).fill(0);   // helmet profile (radius by height, bubble radii); below the rim: inside of the collar tube
+                for (let i = 0; i < dp2.count; i++) { const bn = THREE.MathUtils.clamp(Math.round((dp2.getY(i) / DRr - yr) / (1 - yr) * NB2), 0, NB2); pr2[bn] = Math.max(pr2[bn], Math.hypot(dp2.getX(i), dp2.getZ(i)) / DRr); } for (let i = 1; i <= NB2; i++) if (!pr2[i]) pr2[i] = pr2[i - 1];
+                for (const q of pts) { const x = q.x / K[0], z = (q.z - K[3]) / K[2], y = yr + (q.y - yr) / K[1]; if (y < yr - 0.3) continue; const w = wz(x, y, z); if (w < 0.05) continue; const pf = y >= yr ? pr2[THREE.MathUtils.clamp(Math.round((y - yr) / (1 - yr) * NB2), 0, NB2)] : pr2[0] - 0.14; F = Math.max(F, 1 - (1 - Math.hypot(x, z) / (0.94 * Math.max(0.2, pf))) / w); } F = Math.min(1, F); memo.cheekG = F; }
+              if (K[0] < 1.2 || K[2] > 1.5) F = 1;   // wide bubbles reach the racket; not the long one of the unicorn (stretch in depth 1.66)   // only the wide bubbles (cat, dog, koala ...) reach the racket; the others keep the round collar
+              if (F < 0.995) { const mm = new THREE.Matrix4(), mi = new THREE.Matrix4();
+                headGear.traverse((m) => { if (!m.isMesh || m.userData.isOutline) return; const pa = m.geometry.attributes.position; mm.multiplyMatrices(inv, m.matrixWorld); mi.copy(mm).invert(); let ch = false;
+                  for (let i = 0; i < pa.count; i++) { fv.fromBufferAttribute(pa, i).applyMatrix4(mm); const w = wz(fv.x / DRr, fv.y / DRr, fv.z / DRr); if (w < 1e-3) continue; const f = 1 - w * (1 - F); fv.x *= f; fv.z *= f; fv.applyMatrix4(mi); pa.setXYZ(i, fv.x, fv.y, fv.z); ch = true; }
+                  if (ch) { pa.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); } }); } } }
+          for (const w of nativeWings) { if (!io(w)[0]) continue; const hgs = fitHinge(w, homeBody, 1); if (hgs.length) for (let n = 0; n < 14 && io(hgs[0])[0] > 0; n++) hgs[0].rotation.z -= w.userData.fitWingSide * 0.1; }
+          fitDome = dome;
+        }
+      }
+    }
+    // (2) the item on the back (and the astronaut bubble) against tail and wings. The tail root never moves; a jointed tail hangs
+    // from a hinge just outside the body, and the ITEM takes the place a real one would: beside, above or leaning over the tail.
+    const tailVsBack = !!GI.back && GI.back !== 'dn_back';
+    if ((tailVsBack || fitDome) && (tailJoints.length || stubTail || nativeWings.length)) {
+      const isRing = (o) => o.isMesh && o.geometry.type === 'TorusGeometry' && (o.geometry.parameters.radius === .266 || o.geometry.parameters.radius === .272), isStrap = (o) => o.userData.fitStrap || isRing(o);
+      // surface samples of a set of meshes (local coordinates per mesh): vertices, and extra points on large triangles
+      const sampler = (meshes) => meshes.map((o) => { const pa = o.geometry.attributes.position, ix = o.geometry.index, pts = [], A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), st = Math.max(1, Math.ceil(pa.count / 500));
+        for (let i = 0; i < pa.count; i += st) pts.push(new THREE.Vector3().fromBufferAttribute(pa, i));
+        o.updateWorldMatrix(true, false); const sc = fq.setFromMatrixScale(o.matrixWorld), k = Math.max(sc.x, sc.y, sc.z), nt = (ix ? ix.count : pa.count) / 3, tst = Math.max(1, Math.ceil(nt / 700));
+        for (let t = 0; t < nt; t += tst) { const i0 = ix ? ix.getX(t * 3) : t * 3, i1 = ix ? ix.getX(t * 3 + 1) : t * 3 + 1, i2 = ix ? ix.getX(t * 3 + 2) : t * 3 + 2; A.fromBufferAttribute(pa, i0); B.fromBufferAttribute(pa, i1); C.fromBufferAttribute(pa, i2);
+          const e = Math.max(A.distanceTo(B), B.distanceTo(C), C.distanceTo(A)) * k; if (e < 0.03) continue; const n = Math.min(6, Math.ceil(e / 0.03));
+          for (let u = 1; u < n; u++) for (let w2 = 1; w2 < n - u; w2++) pts.push(new THREE.Vector3().copy(A).multiplyScalar(1 - (u + w2) / n).addScaledVector(B, u / n).addScaledVector(C, w2 / n)); }
+        return [o, pts]; });
+      const invJ = new THREE.Matrix4(), sb = stubTail ? (stubTail.geometry.boundingSphere || (stubTail.geometry.computeBoundingSphere(), stubTail.geometry.boundingSphere)) : null;
+      // p101: triangles of the meshes of `smp` that come inside a tail segment / ball tail (each obstacle is mapped to the unit sphere)   /* p101 */
+      const tU = new THREE.Matrix4(), tT = new THREE.Matrix4(), tM = new THREE.Matrix4(), tTri = new THREE.Triangle(), tO = new THREE.Vector3(), tC = new THREE.Vector3(); let tV = new Float64Array(3000);
+      const triHit = (smp, obs, any) => { let n = 0;
+        for (const [iv, kind, j] of obs) { if (kind === 2) continue;
+          if (kind === 0) tU.makeScale(1 / j.ea, 1 / j.eh, 1 / j.eb).multiply(tT.makeTranslation(0, -j.ec, 0)).multiply(iv); else tU.makeScale(1 / sb.radius, 1 / sb.radius, 1 / sb.radius).multiply(tT.makeTranslation(-sb.center.x, -sb.center.y, -sb.center.z)).multiply(iv);
+          const thr = kind === 0 ? 0.94 : 0.96;
+          for (const [o] of smp) { const ge = o.geometry, bs = ge.boundingSphere || (ge.computeBoundingSphere(), ge.boundingSphere); tM.multiplyMatrices(tU, o.matrixWorld); const e = tM.elements, kk = Math.sqrt(Math.max(e[0] * e[0] + e[1] * e[1] + e[2] * e[2], e[4] * e[4] + e[5] * e[5] + e[6] * e[6], e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
+            if (tC.copy(bs.center).applyMatrix4(tM).length() > 1 + bs.radius * kk) continue;
+            const pa = ge.attributes.position, ix = ge.index, nt = (ix ? ix.count : pa.count) / 3;
+            /* p121 */ const nv = pa.count; if (tV.length < nv * 3) tV = new Float64Array(nv * 3);
+            for (let i = 0; i < nv; i++) { tTri.a.fromBufferAttribute(pa, i).applyMatrix4(tM); tV[i * 3] = tTri.a.x; tV[i * 3 + 1] = tTri.a.y; tV[i * 3 + 2] = tTri.a.z; }
+            for (let t = 0; t < nt; t++) { const ia = (ix ? ix.getX(t * 3) : t * 3) * 3, ib = (ix ? ix.getX(t * 3 + 1) : t * 3 + 1) * 3, ic = (ix ? ix.getX(t * 3 + 2) : t * 3 + 2) * 3;
+              const ax = tV[ia], ay = tV[ia + 1], az = tV[ia + 2], bx = tV[ib], by = tV[ib + 1], bz = tV[ib + 2], cx = tV[ic], cy = tV[ic + 1], cz = tV[ic + 2];
+              if ((ax > 1 && bx > 1 && cx > 1) || (ax < -1 && bx < -1 && cx < -1) || (ay > 1 && by > 1 && cy > 1) || (ay < -1 && by < -1 && cy < -1) || (az > 1 && bz > 1 && cz > 1) || (az < -1 && bz < -1 && cz < -1)) continue;
+              tTri.a.set(ax, ay, az); tTri.b.set(bx, by, bz); tTri.c.set(cx, cy, cz);
+              if (tTri.closestPointToPoint(tO.set(0, 0, 0), tC).lengthSq() < thr) { n++; if (any) return 1; } } } }
+        return n; };
+      // number of sample points inside the tail (and, with `wings`, inside a wing)
+      /* p133 */ let tailFresh = false; const obC = new Map();
+      const refreshObstacles = () => {
+        backG.updateMatrixWorld(true);
+        if (tailJoints.length && !tailFresh) { tailJoints[0].g.updateWorldMatrix(true, true); tailFresh = true; }
+      };
+      const obsOf = (obj, kind, j) => { const e = obj.matrixWorld.elements; let c = obC.get(obj);   // [inverse world matrix, kind, parameters] + bounding ball of an obstacle, kept while its world matrix stays the same
+        if (c && c.kind === kind && c.j === j) { let same = true; for (let i = 0; i < 16; i++) if (c.m[i] !== e[i]) { same = false; break; } if (same) return c; }
+        const iv = new THREE.Matrix4().copy(obj.matrixWorld).invert(), mw = new THREE.Matrix4().copy(iv).invert(), cc = kind === 0 ? new THREE.Vector3(0, j.ec, 0) : kind === 1 ? sb.center.clone() : new THREE.Vector3(), R = kind === 0 ? fitNorm3(mw.elements, j.ea, j.eh, j.eb) : (kind === 1 ? sb.radius : Math.hypot(j.height / 2, j.radius + 0.008)) * fitNorm3(mw.elements, 1, 1, 1); cc.applyMatrix4(mw);   // radius of a ball round the obstacle: its half-axes carried into the world
+        c = { m: Float64Array.from(e), kind, j, ob: [iv, kind, j], bb: [cc, R * 1.001 + 1e-6], ea: kind === 0 ? j.ea : 0, eh: kind === 0 ? j.eh : 0, eb: kind === 0 ? j.eb : 0, ec: kind === 0 ? j.ec : 0 }; obC.set(obj, c); return c; };
+      const pen = (smp, wings, any) => { refreshObstacles(); let n = 0; const obs = [], obB = [], obAdd = (obj, kind, j) => { let c = obsOf(obj, kind, j); if (kind === 0 && (c.ea !== j.ea || c.eh !== j.eh || c.eb !== j.eb || c.ec !== j.ec)) { obC.delete(obj); c = obsOf(obj, kind, j); } obs.push(c.ob); obB.push(c.bb); };
+        for (const j of tailJoints) obAdd(j.fr || j.g, 0, j);
+        if (stubTail) obAdd(stubTail, 1, null);
+        if (wings) for (const w of nativeWings) { if (w.userData.fitHinges && w.userData.fitHinges.length) continue; obAdd(w, 2, w.geometry.parameters); }
+        const rootC = tailJoints.length ? tailJoints[0].g.getWorldPosition(new THREE.Vector3()) : null, rootR = tailJoints.length ? Math.max(tailJoints[0].ea, tailJoints[0].eb) * root.getWorldScale(new THREE.Vector3()).x : 0;
+        /* p122 */ const frob = (m) => fitNorm3(m.elements, 1, 1, 1);   // (p133: the largest stretch instead of the Frobenius norm - the balls of p122 / p125 were up to 1.73 times too big)
+        let pO = null; const pA = [];
+        for (const [o, pts] of smp) { if (!pts.length) continue;
+          if (!pts.fitB) { const cc = new THREE.Vector3(); for (const p of pts) cc.add(p); cc.multiplyScalar(1 / pts.length); let r = 0; for (const p of pts) r = Math.max(r, p.distanceTo(cc)); pts.fitB = [cc, r]; }
+          const mc = fq.copy(pts.fitB[0]).applyMatrix4(o.matrixWorld).clone(), mr = pts.fitB[1] * frob(o.matrixWorld) * 1.001 + 1e-6, act = obs.filter((q, i) => mc.distanceTo(obB[i][0]) < obB[i][1] + mr);
+          let arms = wings && !any; if (arms) { const mu = mc.clone().applyMatrix4(invUp), ay = Math.min(shoulderY, Math.max(shoulderY - 0.32, mu.y)); if (Math.hypot(Math.abs(mu.x) - shoulderX, mu.y - ay, mu.z) > 0.062 + mr * frob(invUp) * 1.001 + 1e-6) arms = false; }   // no point of this mesh can be in a resting arm
+          if (!act.length && !arms && !(rootC && mc.distanceTo(rootC) < rootR + mr)) continue;
+          /* p125 */ const np = pts.length, mwE = o.matrixWorld.elements, uE = invUp.elements; let K = pts.fitK;
+          if (!K) { const nc = Math.ceil(np / 16); K = pts.fitK = { P: new Float64Array(np * 3), L: new Float64Array(nc * 4), L2: new Float64Array(Math.ceil(nc / 16) * 4), W: new Float64Array(np * 3), Wm: new Float64Array(16).fill(NaN), Wv: new Uint8Array(nc) };
+            for (let i = 0; i < np; i++) { K.P[i * 3] = pts[i].x; K.P[i * 3 + 1] = pts[i].y; K.P[i * 3 + 2] = pts[i].z; } fitBalls(K.P, np, 16, K.L); fitBalls(K.P, np, 256, K.L2); }
+          { let same = true; for (let i = 0; i < 16; i++) if (K.Wm[i] !== mwE[i]) { same = false; break; } if (!same) { K.Wv.fill(0); for (let i = 0; i < 16; i++) K.Wm[i] = mwE[i]; } }   // world points are kept while the mesh stays where it is
+          if (!pO) { pO = new Float64Array(obs.length * 28); for (let b = 0; b < obs.length; b++) { const ob = obs[b], e = ob[0].elements, k = b * 28, j = ob[2]; for (let i = 0; i < 16; i++) pO[k + i] = e[i]; pO[k + 16] = ob[1];
+              if (ob[1] === 0) { pO[k + 17] = j.ea; pO[k + 18] = j.eh; pO[k + 19] = j.eb; pO[k + 20] = j.ec; pO[k + 25] = 1 / j.ea; pO[k + 26] = 1 / j.eh; pO[k + 27] = 1 / j.eb; } else if (ob[1] === 1) { pO[k + 17] = sb.center.x; pO[k + 18] = sb.center.y; pO[k + 19] = sb.center.z; pO[k + 20] = sb.radius * 0.95; } else { pO[k + 17] = j.height; pO[k + 18] = j.radius; }
+              pO[k + 21] = obB[b][0].x; pO[k + 22] = obB[b][0].y; pO[k + 23] = obB[b][0].z; pO[k + 24] = obB[b][1]; } }
+          pA.length = 0; for (const q of act) pA.push(obs.indexOf(q));
+          const aff = mwE[3] === 0 && mwE[7] === 0 && mwE[11] === 0 && mwE[15] === 1 && uE[3] === 0 && uE[7] === 0 && uE[11] === 0 && uE[15] === 1;
+          const got = fitPenPts(K, np, mwE, aff, frob(o.matrixWorld) * 1.001, frob(invUp) * 1.001, pO, pA, pA.length, !!rootC, rootC ? rootC.x : 0, rootC ? rootC.y : 0, rootC ? rootC.z : 0, rootR, uE, arms, shoulderX, shoulderY, !!any);
+          if (got < 0) return 1; n += got; }
+        return n || Math.min(0.9, 0.02 * triHit(smp, obs, any)); };   // the triangles only when the sample points found nothing; crossing triangles count less than one sample point inside
+      const payload = []; if (tailVsBack) backG.traverse((o) => { if (o.isMesh && !o.userData.isOutline && !isStrap(o)) payload.push(o); });
+      const capeM = ['ry_back', 'hr_back', 'wz_back'].includes(GI.back) ? payload.find((o) => o.geometry.type === 'SphereGeometry' && Math.abs((o.geometry.parameters.thetaStart || 0) - 0.4) < 1e-6) : null;
+      if (capeM) { const gp = capeM.geometry.parameters, recut = (tl) => { capeM.geometry.dispose(); capeM.geometry = new THREE.SphereGeometry(gp.radius, gp.widthSegments, gp.heightSegments, gp.phiStart, gp.phiLength, gp.thetaStart, tl); };
+        const capeHit = () => { const smp = sampler([capeM]); if (pen(smp, false, true)) return true; if (stubTail) { const cW = stubTail.localToWorld(sb.center.clone()), rW = sb.radius * stubTail.getWorldScale(new THREE.Vector3()).x * 1.2 + 0.012; for (const [o, ps] of smp) for (const p of ps) if (fv.copy(p).applyMatrix4(o.matrixWorld).distanceTo(cW) < rW) return true; } return false; };
+        if (memo.cape === undefined) { let tl = gp.thetaLength, ok = !capeHit(); while (!ok && tl > 0.52) { tl -= 0.1; recut(tl); ok = !capeHit(); } if (tailJoints.length && tl < 0.72) { tl = 0.72; recut(tl); ok = true; }   /* p95: never less than a short shoulder cape - the tail hangs under it */ if (!ok) { tl = gp.thetaLength; recut(tl); } memo.cape = tl; }
+        else if (Math.abs(memo.cape - gp.thetaLength) > 1e-6) recut(memo.cape); }   // round 6: a cape over a tail becomes shorter
+      const smpItem = sampler(payload), smpDome = fitDome ? sampler([fitDome]) : [], smpAll = smpItem.concat(smpDome);
+      const rcT = new THREE.Raycaster(), rA = new THREE.Vector3(), rB = new THREE.Vector3(), rD = new THREE.Vector3(), rayPl = payload.concat(fitDome ? [fitDome] : []);
+      const rTriC = new Map(), rayAny = (list) => fitRayHit(rcT, list, rTriC, false), T5 = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]], T5b = [[0, 0], [0.95, 0], [-0.95, 0], [0, 0.95], [0, -0.95]], T5e = [-0.8, -0.4, 0, 0.4, 0.8];
+      const tailRays = (wings) => { refreshObstacles(); let n = 0; if (!rayPl.length) return 0;
+        if (wings) for (const w of nativeWings) { if (w.userData.fitHinges && w.userData.fitHinges.length) continue; const gp = w.geometry.parameters, cs = [[0, gp.height / 2, 0]]; for (const th of [0, 2.0944, 4.1888]) cs.push([gp.radius * Math.sin(th), -gp.height / 2, gp.radius * Math.cos(th)]);
+          w.updateWorldMatrix(true, false); for (const [i, j] of [[0, 1], [0, 2], [0, 3], [1, 2], [2, 3], [3, 1]]) { rA.set(cs[i][0], cs[i][1], cs[i][2]); rB.set(cs[j][0], cs[j][1], cs[j][2]); rA.applyMatrix4(w.matrixWorld); rB.applyMatrix4(w.matrixWorld); const len = rD.subVectors(rB, rA).length(); if (len < 1e-5) continue; rD.multiplyScalar(1 / len); rcT.set(rA, rD); rcT.far = len; if (rayAny(payload)) n++; rcT.set(rB, rD.negate()); if (rayAny(payload)) n++; } }
+        for (const j of tailJoints) for (const [ox, oz] of T5) { if (!ox && !oz) (j.fr || j.g).updateWorldMatrix(true, false);   /* the first of the five rays of a segment */ const jw = (j.fr || j.g).matrixWorld; rA.set(ox * j.ea, j.ec - 0.9 * j.eh * (ox || oz ? 0.6 : 1), oz * j.eb); rB.set(ox * j.ea, j.ec + 0.9 * j.eh * (ox || oz ? 0.6 : 1), oz * j.eb); rA.applyMatrix4(jw); rB.applyMatrix4(jw);
+          const len = rD.subVectors(rB, rA).length(); if (len < 1e-5) continue; rD.multiplyScalar(1 / len); rcT.set(rA, rD); rcT.far = len; if (rayAny(rayPl)) n++; rcT.set(rB, rD.negate()); if (rayAny(rayPl)) n++; }
+        if ((!wings || loops.length) && tailJoints.length) { const bxs = []; for (const o of payload) { const bb = o.geometry.boundingBox || (o.geometry.computeBoundingBox(), o.geometry.boundingBox); if (Math.max(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) < 0.05) continue; bxs.push([bb, new THREE.Matrix4().copy(o.matrixWorld).invert()]); }
+          if (bxs.length) for (const j of tailJoints) { (j.fr || j.g).updateWorldMatrix(true, false); const jw = (j.fr || j.g).matrixWorld; for (const e of T5e) for (const [ox, oz] of T5b) { rA.set(ox * j.ea, j.ec + e * j.eh, oz * j.eb); rA.applyMatrix4(jw); for (const [bb, iv] of bxs) { rB.copy(rA).applyMatrix4(iv); if (rB.x > bb.min.x - 0.02 && rB.x < bb.max.x + 0.02 && rB.y > bb.min.y - 0.02 && rB.y < bb.max.y + 0.02 && rB.z > bb.min.z - 0.02 && rB.z < bb.max.z + 0.02) { n++; break; } } } } }   /* p94: a tail inside a piece */
+        return n; };
+      if (tailJoints.length && (memo.tail !== undefined ? true : (pen(smpAll, false, true) || tailRays() > 0))) {
+        const rx0 = tailJoints.map((j) => j.rx), hang = tailJoints.map((j, i) => (i === 0 ? Math.min(j.rx, -2.4) : 0.22));
+        const j0 = tailJoints[0], pv0 = j0.g.getWorldPosition(new THREE.Vector3()), homeTail = (p, e) => p.distanceTo(pv0) < 0.07 && homeBody(p, e); homeTail.c = homeBody.c;
+        const th = fitHinge(j0.g, homeTail, 1, tailJoints.length > 1 ? [tailJoints[1].g] : null)[0]; if (th) j0.fr = th.userData.fitFrame; tailFresh = false;
+        const setTail = (fn) => tailJoints.forEach((j, i) => { tailFresh = false; const v = fn(i); if (i === 0) { if (th) th.rotation.x = v - rx0[0]; } else { if (j.g.userData.fitRest === undefined) j.g.userData.fitRest = rx0[i]; j.rx = v; j.g.rotation.x = v; } });
+        const poses = []; for (let q = 1; q <= 8; q++) poses.push((i) => rx0[i] + (hang[i] - rx0[i]) * q / 8); for (let q = 1; q <= 4; q++) poses.push((i) => (i === 0 ? Math.min(hang[0], -2.4 - 0.0875 * q) : 0.22 - 0.03 * q));   // a fat tail may hang steeper, straighter
+        const lowY = () => { /* p132 */ tailJoints[0].g.updateWorldMatrix(true, true); tailFresh = true; let lo = 9; for (const j of tailJoints) for (const e of [-1, 0, 1]) { fv.set(0, j.ec + e * j.eh, 0); (j.fr || j.g).localToWorld(fv); root.worldToLocal(fv); lo = Math.min(lo, fv.y - Math.max(j.ea, j.eb)); } return lo; };
+        const curl = (fn, cq) => (i) => fn(i) + (i ? 0.2 * cq : 0);   // off the floor: the further joints curl back up
+        const inBody = () => { root.updateMatrixWorld(true); let n = 0; for (const j of tailJoints) for (const e of [-0.5, 0, 0.5, 0.95]) for (const [ox, oz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { fv.set(ox * j.ea * 0.9, j.ec + e * j.eh, oz * j.eb * 0.9); (j.fr || j.g).localToWorld(fv); if (homeBody(fv)) n++; } return n; };
+        let k = memo.tail; if (k === undefined) { setTail((i) => rx0[i]); const nb0 = inBody(); let bestC = Infinity; k = [0, 0];
+          for (let q = 0; q < poses.length; q++) { let cq = 0; for (; cq <= 6; cq++) { setTail(curl(poses[q], cq)); if (lowY() > 0.04) break; } if (cq > 6) { cq = 0; setTail(curl(poses[q], 0)); } const cost = (pen(smpAll, false, false) + tailRays() * 3) * 10 + Math.max(0, inBody() - nb0) * 1.5 + ((ly) => Math.max(0, 0.04 - ly) * 400 + (ly < -0.01 ? 300 : 0))(lowY()) + q * 0.5 + cq * 0.3; if (cost < bestC) { bestC = cost; k = [q, cq]; } if (!cq && cost - q * 0.5 < 1e-9) break;   /* p105 */ }
+          memo.tail = k; }
+        setTail(curl(poses[k[0]], k[1]));
+      }
+      const sewnItem = ['cb_back', 'ch_back', 'b_bag', 'nj_back', 'wn_back'].includes(GI.back);
+      if (tailVsBack && !['ry_back', 'hr_back', 'wz_back'].includes(GI.back) && (memo.item !== undefined ? memo.item : (pen(smpItem, true, true) || tailRays(true) > 0))) {
+        const kids = backG.children.filter((o) => !isRing(o) && !loops.includes(o) && !(sewnItem && o.userData.fitStrap));   // cross-body rings, shoulder loops and sewn slings stay where they are
+        const box = new THREE.Box3(); for (const o of payload) box.expandByObject(o);
+        if (!box.isEmpty()) {
+          const pv = backG.worldToLocal(new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2)), Z = new THREE.Vector3(0, 0, 1), X = new THREE.Vector3(1, 0, 0);
+          const inSkull = () => { backG.updateMatrixWorld(true); const iv = invSk; for (const [o, pts] of smpItem) for (let i = 0; i < pts.length; i += 6) if (fv.copy(pts[i]).applyMatrix4(o.matrixWorld).applyMatrix4(iv).length() < 0.34 * 0.98) return true; return false; };
+          const st0 = kids.map((k) => [k.position.clone(), k.quaternion.clone(), k.scale.clone()]), load = () => kids.forEach((k, i) => { k.position.copy(st0[i][0]); k.quaternion.copy(st0[i][1]); k.scale.copy(st0[i][2]); });
+          const place = ([sx, up2, sw, ln, sc, ot, nx]) => { load(); for (const k of kids) { k.position.sub(pv).multiplyScalar(sc); if (nx && nx !== 1) { k.position.x *= nx; k.scale.x *= nx; } if (sw) k.position.applyAxisAngle(Z, sw); if (ln) k.position.applyAxisAngle(X, ln); k.position.add(pv); k.scale.multiplyScalar(sc); if (sw) k.rotateOnWorldAxis(Z, sw); if (ln) k.rotateOnWorldAxis(X, ln); k.position.x += sx; k.position.y += up2; k.position.z -= ot; } };
+          if (memo.item === undefined) { const wasIn = inSkull();
+            const loopsOn = backG.children.some((o) => o.isMesh && o.userData.fitStrap && !isRing(o) === false && Math.abs((o.geometry.parameters || {}).radius - 0.272) < 1e-6), twoStrap = loops.length > 0, winged = nativeWings.length > 0 || (tailJoints.length > 0 && tailJoints[0].r1 >= 0.1);   // wing roots or a fat tail root to rest on
+            const cst = (sx, up2, sw, sc, ot, nx) => Math.abs(sx) * 6 + Math.abs(up2) * 5 + (up2 < 0 ? 0.4 : 0) + Math.abs(sw) * 1.2 + (1 - sc) * 4 + ot * 8 + (1 - nx) * 3 + (sx * sw > 0 ? 0.3 : 0), c1 = [], c2 = [];
+            for (const sx of (loopsOn || sewnItem ? [0] : [0, 0.06, -0.06, 0.12, -0.12])) for (const up2 of (sewnItem ? [0, 0.04] : loopsOn ? [0, 0.04, 0.08, 0.12, 0.16] : [0, 0.04, 0.08, 0.12])) for (const sw of (loopsOn ? [0] : [0, 0.3, -0.3])) for (const sc of [1, 0.9, 0.8]) for (const ot of (winged && !sewnItem ? [0, 0.03, 0.06] : [0]))
+              c1.push([cst(sx, up2, sw, sc, ot, 1), [sx, up2, sw, 0, sc, ot, 1]]);
+            for (const sx of (loopsOn || sewnItem ? [0] : [0, 0.09, -0.09, 0.18, -0.18])) for (const up2 of (sewnItem ? [0, 0.04] : loopsOn ? [0, 0.08, 0.16] : [0, 0.08, 0.16, -0.04, -0.08, -0.12])) for (const sw of (loopsOn ? [0, 0.3, -0.3] : [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9])) for (const sc of [1, 0.85, 0.7]) for (const nx of (nativeWings.length ? [1, 0.8, 0.65] : [1]))
+              c2.push([cst(sx, up2, sw, sc, 0, nx) + 0.05, [sx, up2, sw, 0, sc, 0, nx]]);
+            if (twoStrap) for (const ln of [0.2, 0.4]) for (const up2 of [0, 0.04, 0.08]) for (const sc of [1, 0.85, 0.7]) c2.push([cst(0, up2, 0, sc, 0, 1) + ln * 1.2 + 0.05, [0, up2, 0, ln, sc, 0, 1]]);   /* p94: lean back from the top edge */
+            c1.sort((p, q) => p[0] - q[0]); c2.sort((p, q) => p[0] - q[0]); const cands = c1;
+            let best = null;
+            load(); const n0 = pen(smpItem, true, false);   // staying put is a candidate too
+            let nRay = 0; const n0r = (load(), tailRays(true));
+            /* p123 */ if (twoStrap && nativeWings.length) { const wd = []; for (const sc of [1, 0.9, 0.8, 0.7]) for (const nx of [1, 0.85, 0.7]) for (const up2 of [0, -0.02, -0.04, -0.06, -0.08, -0.1, -0.12, -0.14, -0.16, -0.18, -0.2]) wd.push([(1 - sc) * 4 + Math.abs(up2) * 5 + (1 - nx) * 3, [0, up2, 0, 0, sc, 0, nx]]); wd.sort((p, q) => p[0] - q[0]);
+              const kset = new Set(); for (const k of kids) k.traverse((o) => kset.add(o)); const gapT = () => { backG.updateMatrixWorld(true); let mn = 9; for (const [o, pts] of smpItem) if (kset.has(o)) { const pc = o.geometry.attributes.position.count, nV = Math.ceil(pc / Math.max(1, Math.ceil(pc / 500))); for (let i = 0; i < nV; i++) { const p = pts[i];   /* the vertices only (as the first seat does): a flat pack sinks until its corners reach the back */ fv.copy(p).applyMatrix4(o.matrixWorld).applyMatrix4(invUp); const l = Math.hypot(fv.x / (0.27 * tx), (fv.y - tc) / (0.27 * ty), fv.z / (0.27 * tz)); mn = Math.min(mn, (l - 1) / l * Math.hypot(fv.x, fv.y - tc, fv.z)); } } return mn; };
+              for (const [, cd] of wd) { cd[5] = 0; place(cd); for (let q = 0; q < 3; q++) { const gp = gapT(); if (Math.abs(gp + 0.003) < 0.0015) break; cd[5] -= gp + 0.003; place(cd); } if (!wasIn && inSkull()) continue; if (!pen(smpItem, true, false) && !tailRays(true)) { best = [0, cd]; break; } } }
+            let nEv = 0; if (!best) for (const list of [c1, c2]) { for (const [cost, cd] of list) { if (!cost) continue; if (list === c2 && nEv > 200) break;   /* p101: of the second stage only the cheapest 200 placements - the exact test made a full pass too slow */ if (twoStrap && (cd[0] || cd[2] || (cd[5] && !nativeWings.length))) continue;   /* p103 */   /* round 7b: a two-strap pack stays centred, upright and against the back */ place(cd); if (list === c2) nEv++; if (!wasIn && inSkull()) continue; let n = pen(smpItem, true, false); if (!n && nRay < 24) { nRay++; n = tailRays(true) * 0.5; } if (!best || n < best[0]) best = [n, cd]; if (!n) break; } if (best && !best[0]) break; }   // stage 2 only when stage 1 leaves a crossing
+            if (best && best[0] >= n0 + n0r * 0.5) best = null;
+            memo.item = best ? best[1] : 0; }
+          if (memo.item) { place(memo.item);   // a moved item is pushed back against the torso if the move left a gap
+            const gap = () => { backG.updateMatrixWorld(true); let mn = 9; for (const [o, pts] of smpItem) for (let i = 0; i < pts.length; i += 3) { fv.copy(pts[i]).applyMatrix4(o.matrixWorld).applyMatrix4(invUp); if (fv.z > 0) continue; const k = Math.sqrt((fv.x / (0.27 * tx)) ** 2 + ((fv.y - tc) / (0.27 * ty)) ** 2 + (fv.z / (0.27 * tz)) ** 2); mn = Math.min(mn, (k - 1) * 0.27 * Math.min(tx, ty, tz)); } return mn; };
+            if (memo.itemZ === undefined) { let dz = 0; if (nativeWings.length || (tailJoints.length > 0 && tailJoints[0].r1 >= 0.1)) memo.itemZ = 0; else for (let q = 0; q < 3; q++) { const gp2 = gap(); if (gp2 < 0.006 || gp2 > 1) break; let stp = gp2 - 0.003, okZ = false; for (let h2 = 0; h2 < 3 && !okZ; h2++) { for (const k of kids) k.position.z += stp; if (pen(smpItem, true, true)) { for (const k of kids) k.position.z -= stp; stp /= 2; } else okZ = true; } if (!okZ) break; dz += stp; } memo.itemZ = dz; }   /* p101: never back into the tail */ else if (memo.itemZ) for (const k of kids) k.position.z += memo.itemZ;
+          } else load();
+        }
+      } else if (tailVsBack && memo.item === undefined) memo.item = 0;
+      if (packReseat) {   // round 8 (p99): the two-strap pack goes back against the torso HERE, where the tail test is at hand - not if that puts it into the tail
+        if (memo.seatZ === undefined) { packReseat(); if (memo.seatZ && pen(smpItem, true, true)) { for (const k of backG.children) if (!k.userData.fitStrap) k.position.z -= memo.seatZ; memo.seatZ = 0; root.updateMatrixWorld(true); } } else packReseat();
+        packReseat = null; }
+      if (GI.back === 'as_back' && (tailJoints.length || stubTail)) {   // round 8 (p99): nozzles and jet flames end above the tail
+        const part = (tag) => { const ps = payload.filter((o) => o.userData[tag]); return [ps, (k) => { for (const o of ps) { if (o.userData.fitY0 === undefined) { o.userData.fitY0 = o.position.y; o.userData.fitS0 = o.scale.y; } o.visible = k > 0; o.scale.y = o.userData.fitS0 * (k || 1); o.position.y = o.userData.fitY0 + o.userData[tag] * o.userData.fitS0 * (1 - (k || 1)); } }]; };   // the upper end stays where it is
+        const hitT = (ps) => { const smpP = sampler(ps), rp0 = rayPl.slice(); rayPl.length = 0; rayPl.push(...ps); const r = pen(smpP, false, true) || tailRays() > 0; rayPl.length = 0; rayPl.push(...rp0); return r; };
+        const [nzs, cutN] = part('fitNozzle'), [fls, cutF] = part('fitFlame');
+        if (memo.flame === undefined) { let kn = 1, kf = 1;
+          if (nzs.length) while (kn && hitT(nzs)) { kn = kn > 0.6 ? 0.5 : 0; cutN(kn); }   // a nozzle in the tail: half length, then none (plain tank end)
+          if (kn < 1) { kf = 0; cutF(0); } else if (fls.length) while (kf && hitT(fls)) { kf = kf > 0.35 ? kf * 0.75 : 0; cutF(kf); }   // a flame in the tail: shorter, then engines off
+          memo.flame = kf; memo.nozzle = kn; }
+        else { if (memo.nozzle !== 1) cutN(memo.nozzle); if (memo.flame !== 1) cutF(memo.flame); }
+      }
+      if (fitDome && pen(smpDome, false, true)) {   // astronaut bubble against a raised tail: a smaller bubble, moved forward, instead of a lowered tail
+        let m = 0; while (m++ < 7 && pen(smpDome, false, true)) { headGear.scale.multiplyScalar(0.975); headGear.position.z += 0.006; }
+      }
+    }
+    root.updateMatrixWorld(true);
+    // (1c) round 7b (patch 92), re-routed in round 8 (patch 96): backpack shoulder straps are flat ribbons lying on this character's
+    // torso mesh: pack top corner -> up the back -> over the torso top beside the neck (under the head, never on the head) -> down
+    // the front of the shoulder -> back UNDER THE ARM AT ARMPIT HEIGHT -> pack bottom corner. The upper arm is fused with the torso
+    // there, so the ribbon runs into the arm-torso crease and comes out of it behind the arm, as a real strap disappears under the
+    // arm; it stays on the torso surface all the way (nothing shows when the arm is lifted). The part under the head is not built.
+    // Shirt trims (hoops, sash) are bridged: the ribbon lies on top of them.
+    if (loopSpecs.length && loopPack) {
+      root.updateMatrixWorld(true);
+      const V3 = THREE.Vector3, RW = 0.028, RT = 0.004, LIFT = 0.001, LIM = 0.002, ea = 0.27 * tx, eb = 0.27 * ty, ec = 0.27 * tz;
+      const gpT = torso.geometry.parameters, NW = gpT.widthSegments, NH = gpT.heightSegments, dPh = Math.PI * 2 / NW, dTh = gpT.thetaLength / NH;
+      const uvP = (ix, iy, o) => { const ph = ix * dPh, th = iy * dTh, s = Math.sin(th); return o.set(-Math.cos(ph) * s, Math.cos(th), Math.sin(ph) * s); };
+      const q0 = new V3(), q1 = new V3(), q2 = new V3(), q3 = new V3(), e1 = new V3(), e2 = new V3(), nn = new V3(), dd = new V3(), hh = new V3();
+      const triT = (a, b, c2, d) => { nn.crossVectors(e1.subVectors(b, a), e2.subVectors(c2, a)); const den = nn.dot(d); if (Math.abs(den) < 1e-12) return 0; const t = nn.dot(a) / den; if (t <= 0) return 0; hh.copy(d).multiplyScalar(t).sub(a);
+        const d11 = e1.dot(e1), d12 = e1.dot(e2), d22 = e2.dot(e2), h1 = hh.dot(e1), h2 = hh.dot(e2), iv = 1 / (d11 * d22 - d12 * d12), u = (d22 * h1 - d12 * h2) * iv, v = (d11 * h2 - d12 * h1) * iv; return (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) ? t : 0; };
+      // the real (faceted) torso mesh along the ray from the torso centre: the mesh is the unit lat/long sphere scaled by ea, eb, ec
+      const meshT = (d) => { let ph = Math.atan2(d.z, -d.x); if (ph < 0) ph += Math.PI * 2; const ix = Math.min(NW - 1, Math.floor(ph / dPh)), iy0 = Math.min(NH - 1, Math.floor(Math.acos(THREE.MathUtils.clamp(d.y, -1, 1)) / dTh));
+        for (const iy of [iy0, iy0 - 1, iy0 + 1]) { if (iy < 0 || iy >= NH) continue; uvP(ix + 1, iy, q0); uvP(ix, iy, q1); uvP(ix, iy + 1, q2); uvP(ix + 1, iy + 1, q3); const t = (iy > 0 ? triT(q0, q1, q3, d) : 0) || triT(q1, q2, q3, d); if (t) return t; }
+        return Math.cos(dPh / 2); };
+      const onMesh = (p, out, exact) => { dd.set(p.x / ea, (p.y - tc) / eb, p.z / ec); const l = dd.length() || 1; dd.multiplyScalar(1 / l); const t = exact ? meshT(dd) : 1; out.set(dd.x * t * ea, tc + dd.y * t * eb, dd.z * t * ec); return l / t; };   // returns how far out p was (1 = on the surface)
+      const nrm = (p, out) => out.set(p.x / (ea * ea), (p.y - tc) / (eb * eb), p.z / (ec * ec)).normalize();
+      const upSk = new THREE.Matrix4().multiplyMatrices(invSk, up.matrixWorld), skS = new V3().setFromMatrixScale(skull.matrixWorld), skMin = Math.min(skS.x, skS.y, skS.z), skD = (p) => (0.34 - fq.copy(p).applyMatrix4(upSk).length()) * skMin;   // depth inside the skull
+      if (packReseat) packReseat();
+      const xs = Math.max(0.085, Math.min(0.62 * ea, ea - 0.096));   // where the strap comes down the front of the shoulder: beside the neck, clear of the sleeve ball
+      const ell = (a, y) => { const ky = Math.sqrt(Math.max(0.02, 1 - ((y - tc) / eb) ** 2)), s = Math.sin(a), c0 = Math.cos(a); return ky / Math.sqrt((s / ea) ** 2 + (c0 / ec) ** 2); };
+      const yPit = shoulderY - 0.092;   // under the sleeve ball
+      const trims = up.children.filter((o) => o.isMesh && !o.userData.isOutline && o !== torso && o.geometry.type === 'TorusGeometry' && o.geometry.parameters.radius > 0.2).map((o) => { o.updateMatrix(); return [new THREE.Matrix4().copy(o.matrix).invert(), o.geometry.parameters.radius, (o.geometry.parameters.tube + 0.0005) ** 2]; });
+      const trimLift = (p, n) => { let lf = 0; for (const [iv, R, t2] of trims) for (let t = 0.054; t > lf; t -= 0.0015) { hh.copy(p).addScaledVector(n, t).applyMatrix4(iv); if ((Math.hypot(hh.x, hh.y) - R) ** 2 + hh.z * hh.z < t2) { lf = t + 0.0015; break; } } return lf; };
+      const mkCurve = (sd, yArm, At, Ab) => {
+        const keys = [At.clone()], xA = THREE.MathUtils.clamp(sd * At.x, 0.02, ea * 0.75), kA = Math.sqrt(1 - (xA / ea) ** 2), psA = Math.PI - Math.asin(THREE.MathUtils.clamp((At.y + 0.03 - tc) / (eb * kA), -0.5, 0.97));
+        const k1 = Math.sqrt(1 - (xs / ea) ** 2), ps1 = Math.asin(THREE.MathUtils.clamp((yArm + 0.045 - tc) / (eb * k1), -0.6, 0.9));
+        const sec = (ps) => { const f = THREE.MathUtils.smoothstep(ps, Math.PI / 2, psA), X = xs + (xA - xs) * f, k = Math.sqrt(1 - (X / ea) ** 2); return new V3(sd * X, tc + eb * k * Math.sin(ps), ec * k * Math.cos(ps)); };
+        for (let i = 0; i <= 4; i++) keys.push(sec(psA + (Math.PI / 2 - psA) * i / 4));              // up the back, onto the top of the torso
+        for (let i = 1; i <= 4; i++) keys.push(sec(Math.PI / 2 + (ps1 - Math.PI / 2) * i / 4));      // down the chest
+        const pF = keys[keys.length - 1], aF = Math.atan2(sd * pF.x, pF.z), P2 = (a, y) => { const r = ell(a, y); return new V3(sd * Math.sin(a) * r, y, Math.cos(a) * r); };
+        const aB = Math.atan2(Math.max(0.03, sd * Ab.x), Ab.z), yB = THREE.MathUtils.clamp(Ab.y, 0.365, tc + eb * 0.8);
+        keys.push(P2(aF + (Math.PI / 2 - aF) * 0.5, yArm + 0.014), P2(Math.PI / 2, yArm), P2(Math.PI / 2 + (aB - Math.PI / 2) * 0.5, yArm + (yB - yArm) * 0.5), P2(aB, yB));   // into the crease under the arm, out behind it, to the pack
+        return new THREE.CatmullRomCurve3(keys, false, 'centripetal'); };
+      // stations of the ribbon: centre on the surface, the two edges projected on the surface too, flat side along the surface
+      const stations = (sd, yArm, At, Ab, exact) => { const cv = mkCurve(sd, yArm, At, Ab), M = exact ? Math.max(60, Math.ceil(cv.getLength() / 0.006)) : 48, pts = [], out = [];
+        for (let i = 0; i <= M; i++) { const p = new V3(); onMesh(cv.getPointAt(i / M), p, exact); pts.push(p); }
+        for (let i = 0; i <= M; i++) { const p = pts[i], t = new V3().subVectors(pts[Math.min(M, i + 1)], pts[Math.max(0, i - 1)]).normalize(), n = nrm(p, new V3()), w = new V3().crossVectors(n, t).normalize(), st = { p, n, w };
+          for (const [k, s] of [['L', -1], ['R', 1]]) { const c0 = new V3().copy(p).addScaledVector(w, s * RW / 2); onMesh(c0, c0, exact); st['c' + k] = c0; st['l' + k] = trims.length ? trimLift(c0, n) : 0; }
+          out.push(st); }
+        if (trims.length) { for (const k of ['lL', 'lR']) { const l0 = out.map((st) => st[k]); out.forEach((st, i) => { st[k] = Math.max(l0[i], (l0[i - 1] || 0) * 0.85, (l0[i + 1] || 0) * 0.85, (l0[i - 2] || 0) * 0.4, (l0[i + 2] || 0) * 0.4); }); } }   // each edge climbs over the trim by itself (the ribbon follows the bump like cloth), with a short ramp
+        for (const st of out) { for (const k of ['L', 'R']) { const c0 = st['c' + k]; st['i' + k] = c0.addScaledVector(st.n, LIFT + st['l' + k]); st['o' + k] = new V3().copy(c0).addScaledVector(st.n, RT); st['d' + k] = Math.max(skD(st['i' + k]), skD(st['o' + k])); } st.vis = st.dL <= LIM && st.dR <= LIM; }
+        return out; };
+      // both ends of a ribbon lie on the back under the pack (the pack sits against the back and hides them)
+      const gbx = loopPack.main.geometry.boundingBox || (loopPack.main.geometry.computeBoundingBox(), loopPack.main.geometry.boundingBox), mbx = new THREE.Box3().copy(gbx).applyMatrix4(new THREE.Matrix4().multiplyMatrices(invUp, loopPack.main.matrixWorld));
+      const cxP = (mbx.min.x + mbx.max.x) / 2, xE = Math.min(0.06, (mbx.max.x - mbx.min.x) * 0.25), yTop = THREE.MathUtils.clamp(mbx.max.y - 0.04, 0.45, tc + eb * 0.9), yBot = THREE.MathUtils.clamp(mbx.min.y + 0.035, 0.37, yTop - 0.05);
+      const onBack = (x, y) => new V3(x, y, -ec * Math.sqrt(Math.max(0.02, 1 - (x / ea) ** 2 - ((y - tc) / eb) ** 2)));
+      const ends = loopSpecs.map((L) => [onBack(cxP + L.sd * xE, yTop), onBack(cxP + L.sd * xE, yBot)]);
+      loopSpecs.forEach((L, li) => {
+        const sts = stations(L.sd, yPit, ends[li][0], ends[li][1], true), pp = [], nv = [], path = [];
+        const tri = (a, b, c2, n, s) => { pp.push(a.x, a.y, a.z, b.x, b.y, b.z, c2.x, c2.y, c2.z); for (let k = 0; k < 3; k++) nv.push(n.x * s, n.y * s, n.z * s); };
+        const trim = (a, b) => { const st = { n: a.n, w: a.w };   // the last station before the head: each edge stops where it meets the skull
+          for (const k of ['L', 'R']) { let lo = 0, hi = 1; if (b['d' + k] <= LIM) lo = 1; else for (let q = 0; q < 10; q++) { const m = (lo + hi) / 2; if (Math.max(skD(q0.lerpVectors(a['i' + k], b['i' + k], m)), skD(q0.lerpVectors(a['o' + k], b['o' + k], m))) <= LIM) lo = m; else hi = m; }
+            st['i' + k] = new V3().lerpVectors(a['i' + k], b['i' + k], lo); st['o' + k] = new V3().lerpVectors(a['o' + k], b['o' + k], lo); }
+          return st; };
+        const runs = []; let run = null;
+        for (let i = 0; i < sts.length; i++) { const st = sts[i]; { const lf = (st.lL + st.lR) / 2; path.push(st.p.x + st.n.x * lf, st.p.y + st.n.y * lf, st.p.z + st.n.z * lf); }
+          if (st.vis) { if (!run) { run = []; runs.push(run); if (i > 0) run.push(trim(st, sts[i - 1])); } run.push(st); }
+          else if (run) { run.push(trim(sts[i - 1], st)); run = null; } }
+        for (const r of runs) { if (r.length < 2) continue;
+          for (let k = 0; k + 1 < r.length; k++) { const a = r[k], b = r[k + 1];
+            tri(a.oL, b.oR, a.oR, a.n, 1); tri(a.oL, b.oL, b.oR, a.n, 1); tri(a.iL, a.iR, b.iR, a.n, -1); tri(a.iL, b.iR, b.iL, a.n, -1);
+            tri(a.oR, b.oR, a.iR, a.w, 1); tri(a.iR, b.oR, b.iR, a.w, 1); tri(a.oL, a.iL, b.oL, a.w, -1); tri(a.iL, b.iL, b.oL, a.w, -1); }
+          const a = r[0], b = r[r.length - 1], ta = nn.crossVectors(a.w, a.n).clone(), tb = nn.crossVectors(b.w, b.n).clone();
+          tri(a.oL, a.oR, a.iR, ta, -1); tri(a.oL, a.iR, a.iL, ta, -1); tri(b.oL, b.iR, b.oR, tb, 1); tri(b.oL, b.iL, b.iR, tb, 1); }
+        const g2 = new THREE.BufferGeometry(); g2.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g2.setAttribute('normal', new THREE.Float32BufferAttribute(nv, 3));
+        const m2 = new THREE.Mesh(g2, L.mat); m2.userData.noOutline = true; m2.userData.fitStrap = true; m2.userData.fitLoop = L.sd; m2.userData.fitRibbon = [RW, RT]; m2.userData.fitPath = path; m2.userData.fitPit = yPit; m2.renderOrder = L.ro; backG.add(m2);
+      });
+    }
+    if (attachCordEnds) attachCordEnds();
+    // (1b) slings, round 3: one smooth spline per strap, laid on this character's surface and round the resting arm.
+    {
+      const pad = 0.017, TA = [0.27 * tx + pad, 0.27 * ty + pad, 0.27 * tz + pad], wfS = P.wool ? 1.2 : 1, JA = P.sq.map((q) => 0.34 * P.head * q * wfS + pad + 0.006);
+      const lim = (dx, dz, r3, dy) => (Math.abs(dy) >= r3[1] ? 0 : Math.sqrt((1 - (dy / r3[1]) ** 2) / ((dx / r3[0]) ** 2 + (dz / r3[2]) ** 2)));
+      const armR = (dx, dz, y, cap) => { if (Math.abs(dx) <= 0.05) return 0; let best = 0; const X = shoulderX, zz = (X * dz) ** 2, hit = (rad, dyc) => { const q = (rad + pad) * (rad + pad) - dyc * dyc - zz; if (q > 0) best = Math.max(best, Math.abs(dx) * X + Math.sqrt(q)); };
+        for (const [y0, y1, rad] of [[shoulderY - 0.03, shoulderY - 0.165, 0.052], [shoulderY - 0.165, shoulderY - 0.32, 0.049]]) hit(rad, y > y0 ? y - y0 : y < y1 ? y1 - y : 0);
+        hit(0.066, y - (shoulderY - 0.32)); if (cap > 0) hit(0.08 * cap, y - shoulderY);   // paw; sleeve cap (not where the strap lies in the neck groove)
+        return best; };
+      const surf = (dx, dz, y, cap) => { const ar = 0;   // under the arm: the arm is not part of the surface (see patch 48)
+        return Math.max(lim(dx, dz, TA, y - tc), y > headY - JA[1] ? lim(dx, dz, JA, y - headY) : 0, (y < 0.43 && y > 0.30) ? 1 / Math.sqrt((dx / (0.225 * tx + pad)) ** 2 + (dz / (0.198 * tz + pad)) ** 2) : 0, ar ? ar + pad : 0); };
+      const groove = (dx, dz) => { let lo = tc, hi = tc + TA[1]; for (let k = 0; k < 10; k++) { const mid = (lo + hi) / 2; if (lim(dx, dz, TA, mid - tc) > lim(dx, dz, JA, mid - headY)) lo = mid; else hi = mid; } return hi; };
+      const slings = []; backG.traverse((o) => { if (!o.isMesh || o.userData.isOutline) return; const gp = o.geometry.parameters || {};
+        if (o.geometry.type === 'TorusGeometry' && Math.abs(gp.radius - 0.266) < 1e-6) slings.push([o, gp.tubularSegments + 1, gp.radialSegments, true, gp.tube, true]);
+        });   // round 4: the sewn slings (cb / ch / b_bag / nj / wn) keep their own accepted shape
+      for (const [o, nRing, nAround, closed, tubeR, torus] of slings) {
+        const pos = o.geometry.attributes.position, toUp = new THREE.Matrix4().multiplyMatrices(invUp, o.matrixWorld), cen = [];
+        for (let i = 0; i < nRing - (closed && torus ? 1 : 0); i++) { const c0 = new THREE.Vector3(); for (let j = 0; j < (torus ? nAround : nAround - 1); j++) c0.add(fv.fromBufferAttribute(pos, torus ? j * nRing + i : i * nAround + j)); cen.push(c0.multiplyScalar(1 / (torus ? nAround : nAround - 1)).applyMatrix4(toUp)); }
+        const K = closed ? 36 : 30, ctl = [];
+        for (let k = 0; k < K; k++) { const t = closed ? k / K * cen.length : k / (K - 1) * (cen.length - 1), i0 = Math.floor(t), f = t - i0, pA = cen[i0 % cen.length], pB = cen[closed ? (i0 + 1) % cen.length : Math.min(cen.length - 1, i0 + 1)]; ctl.push(new THREE.Vector3().lerpVectors(pA, pB, f)); }
+        const fixed = (k) => !closed && (k === 0 || k === K - 1), yy = [], rr = [], dd = [], r0 = [], wN = [];
+        let kTop = 0; for (let k = 1; k < K; k++) if (!fixed(k) && ctl[k].y > ctl[kTop].y) kTop = k;
+        const aTop = Math.atan2(ctl[kTop].x, ctl[kTop].z);
+        for (let k = 0; k < K; k++) { const p = ctl[k], r = Math.hypot(p.x, p.z) || 1e-6, dx = p.x / r, dz = p.z / r; let da = Math.abs(Math.atan2(p.x, p.z) - aTop); if (da > Math.PI) da = 2 * Math.PI - da;
+          const w = fixed(k) ? 0 : 1 - THREE.MathUtils.smoothstep(da, 0.5, 1.2), gv = Math.max(groove(dx, dz), shoulderY + 0.076 + 0.022); let y = p.y; if (!fixed(k)) y = Math.min(y, gv) + (gv - Math.min(y, gv)) * w;   // against the neck round the top of the loop
+          dd.push([dx, dz]); wN.push(w); yy.push(y); r0.push(r); rr.push(fixed(k) ? r : Math.max(surf(dx, dz, y, 1 - w), dz < -0.25 ? r : 0)); }
+        for (let pass = 0; pass < 8; pass++) { const y1 = yy.slice(), r1 = rr.slice(); for (let k = 0; k < K; k++) { if (fixed(k)) continue; const ka = closed ? (k + K - 1) % K : Math.max(0, k - 1), kb = closed ? (k + 1) % K : Math.min(K - 1, k + 1); yy[k] = 0.25 * y1[ka] + 0.5 * y1[k] + 0.25 * y1[kb]; rr[k] = 0.25 * r1[ka] + 0.5 * r1[k] + 0.25 * r1[kb]; }
+          for (let k = 0; k < K; k++) { if (fixed(k)) continue; const gv = Math.max(groove(dd[k][0], dd[k][1]), shoulderY + 0.098); if (yy[k] > gv) yy[k] = gv; rr[k] = Math.max(rr[k], surf(dd[k][0], dd[k][1], yy[k], 1 - wN[k])); } }
+        const pts = [];
+        for (let k = 0; k < K; k++) { let y = yy[k], r = rr[k]; if (!fixed(k)) { const gv = Math.max(groove(dd[k][0], dd[k][1]), shoulderY + 0.098); y = Math.min(y, gv) + (gv - Math.min(y, gv)) * (wN[k] > 0.85 ? 1 : 0); r = Math.max(r, surf(dd[k][0], dd[k][1], y, 1 - wN[k])); if (!closed && (k === 1 || k === K - 2)) { r = (r + r0[k]) / 2; y = (y + ctl[k].y) / 2; } }
+          const p = new THREE.Vector3(dd[k][0] * r, y, dd[k][1] * r); pts.push(p); }
+        const curve = new THREE.CatmullRomCurve3(pts, closed, 'centripetal'), ng = new THREE.TubeGeometry(curve, torus ? 100 : nRing - 1, tubeR, torus ? 7 : nAround - 1, closed);
+        { const pa = ng.attributes.position; for (let i = 0; i < pa.count; i++) { const z = pa.getZ(i); if (z > 0) { const cz = chestZ(pa.getX(i), pa.getY(i)) + 0.002; if (z < cz) pa.setZ(i, cz); } } }   // never under the shirt front
+        // cut away what lies under the head, round the ends
+        { const g2 = ng.toNonIndexed(), P0 = g2.attributes.position, N0 = g2.attributes.normal, pp = [], nn = [], inHead = (v) => fq.copy(v).applyMatrix4(up.matrixWorld).applyMatrix4(invSk).length() < 0.34 * 0.955 * wfS; let cutAny = false;
+          for (let i = 0; i < P0.count; i += 3) { let out = false; for (let k = 0; k < 3; k++) if (inHead(fv.fromBufferAttribute(P0, i + k))) out = true; if (out) { cutAny = true; continue; } for (let k = 0; k < 3; k++) { pp.push(P0.getX(i + k), P0.getY(i + k), P0.getZ(i + k)); nn.push(N0.getX(i + k), N0.getY(i + k), N0.getZ(i + k)); } }
+          g2.dispose();
+          if (cutAny) { ng.dispose(); const g3 = new THREE.BufferGeometry(); g3.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g3.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g3.userData.fitSling = true;
+            const m2 = new THREE.Mesh(g3, o.material); m2.userData.noOutline = true; m2.userData.fitStrap = true; m2.renderOrder = o.renderOrder; backG.add(m2);
+            let prev = inHead(curve.getPointAt(0)); for (let q = 1; q <= 200; q++) { const pt = curve.getPointAt(Math.min(1, q / 200)), now = inHead(pt); if (now !== prev) { const e = new THREE.Mesh(new THREE.SphereGeometry(tubeR * 1.15, 8, 6), o.material); e.position.copy(pt); e.userData.noOutline = true; e.renderOrder = o.renderOrder; backG.add(e); } prev = now; }
+          } else { const m2 = new THREE.Mesh(ng, o.material); m2.userData.noOutline = true; m2.userData.fitStrap = true; m2.renderOrder = o.renderOrder; backG.add(m2); }
+          o.parent.remove(o); o.geometry.dispose(); }
+      }
+    }
+    // (1d) round 8 (p102): cords and ring straps pass above / below the root of the tail instead of through it   /* p102 */
+    if (GI.back && GI.back !== 'dn_back' && (tailJoints.length || stubTail)) {
+      root.updateMatrixWorld(true); const obsT = [], mS = new THREE.Matrix4(), mT = new THREE.Matrix4();   // each obstacle: torso frame -> its unit sphere, and its smallest radius
+      for (const j of tailJoints.slice(0, 2)) obsT.push([new THREE.Matrix4().makeScale(1 / j.ea, 1 / j.eh, 1 / j.eb).multiply(mT.makeTranslation(0, -j.ec, 0)).multiply(mS.copy((j.fr || j.g).matrixWorld).invert()).multiply(up.matrixWorld), Math.min(j.ea, j.eb, j.eh)]);
+      if (stubTail) { const sb = stubTail.geometry.boundingSphere || (stubTail.geometry.computeBoundingSphere(), stubTail.geometry.boundingSphere); obsT.push([new THREE.Matrix4().makeScale(1 / sb.radius, 1 / sb.radius, 1 / sb.radius).multiply(mT.makeTranslation(-sb.center.x, -sb.center.y, -sb.center.z)).multiply(mS.copy(stubTail.matrixWorld).invert()).multiply(up.matrixWorld), sb.radius * Math.min(...stubTail.getWorldScale(fv).toArray())]); }
+      const ea = 0.27 * tx, eb = 0.27 * ty, ec = 0.27 * tz, straps = [], uy = new THREE.Vector3();
+      backG.traverse((o) => { if (o.isMesh && !o.userData.isOutline && o.userData.fitStrap && o.userData.fitLoop === undefined && o.geometry.attributes.position) straps.push(o); });
+      for (const o of straps) { const gp = o.geometry.parameters || {}, sAv = (o.scale.x + o.scale.y + o.scale.z) / 3; if (o.geometry.type === 'TorusGeometry' && gp.radius * Math.min(o.scale.x, o.scale.y) < 0.15) continue;   // a ring that is part of the item itself (bee body band, wing outline), not a strap round the body
+        const tb = ((o.geometry.type === 'TorusGeometry' ? gp.tube : o.geometry.type === 'TubeGeometry' ? gp.radius : 0.012) || 0.012) * sAv;
+        const M = new THREE.Matrix4().multiplyMatrices(invUp, o.matrixWorld), Mi = new THREE.Matrix4().copy(M).invert(), pa = o.geometry.attributes.position; let moved = 0;
+        for (const [U, rmin] of obsT) { const lim = (1 + (tb + 0.004) / rmin) ** 2, limO = lim * 2.1, e = U.elements; uy.set(e[4], e[5], e[6]);   // U applied to the torso's up axis
+          const A2 = uy.lengthSq(), sol = (q, L) => { const B2 = 2 * q.dot(uy), C2 = q.lengthSq() - L, D2 = B2 * B2 - 4 * A2 * C2; return D2 <= 0 ? null : [(-B2 - Math.sqrt(D2)) / (2 * A2), (-B2 + Math.sqrt(D2)) / (2 * A2)]; };
+          let sUp = 0, sDn = 0, nIn = 0; for (let i = 0; i < pa.count; i++) { fq.fromBufferAttribute(pa, i).applyMatrix4(M).applyMatrix4(U); if (fq.lengthSq() >= lim) continue; const r = sol(fq, lim); if (!r) continue; sUp += r[1]; sDn -= r[0]; nIn++; }
+          if (!nIn) continue; let goUp = sUp <= sDn * 1.3;   // the whole strap goes the same way round this part of the tail (up unless down is clearly shorter)
+          if (goUp) for (let i = 0; i < pa.count && goUp; i++) { fv.fromBufferAttribute(pa, i).applyMatrix4(M); fq.copy(fv).applyMatrix4(U); if (fq.lengthSq() >= lim) continue; const r = sol(fq, limO); if (!r) continue; fv.y += r[1]; if (fv.applyMatrix4(up.matrixWorld).applyMatrix4(invSk).length() < 0.34 * 1.02) goUp = false; }   // never up into the head (fox: the tail root reaches the nape) - then it goes under the tail
+          for (const L of [limO, lim]) for (let i = 0; i < pa.count; i++) { fv.fromBufferAttribute(pa, i).applyMatrix4(M); fq.copy(fv).applyMatrix4(U); const r2 = fq.lengthSq(); if (r2 >= L) continue; const r = sol(fq, L); if (!r) continue;   // first a soft bulge round the tail (no kinks), then the exact exit
+            let w = L === lim ? 1 : THREE.MathUtils.clamp((1 - r2 / L) / (1 - lim / L), 0, 1); w = w * w * (3 - 2 * w);
+            const l2 = (fv.x / ea) ** 2 + ((fv.y - tc) / eb) ** 2 + (fv.z / ec) ** 2, y1 = fv.y + w * (goUp ? r[1] : r[0]), q = l2 - ((y1 - tc) / eb) ** 2, q0 = (fv.x / ea) ** 2 + (fv.z / ec) ** 2;
+            if (q > 1e-4 && q0 > 1e-6) { const sc2 = Math.sqrt(q / q0); fv.x *= sc2; fv.z *= sc2; } fv.y = y1; fv.applyMatrix4(Mi); pa.setXYZ(i, fv.x, fv.y, fv.z); moved++; } }
+        if (moved) { pa.needsUpdate = true; o.geometry.computeVertexNormals(); o.geometry.boundingBox = null; o.geometry.boundingSphere = null; o.userData.fitOverTail = moved; } }
+    }
+    if (nativeWings.length && GI.back) {
+      const p = new THREE.Vector3(), center = new THREE.Vector3();
+      const parts = backG.children.filter(o => o.userData.fitStrap && o.userData.fitLoop === undefined);
+      for (const part of parts) {
+        const pos = part.geometry.attributes.position, old = new Float32Array(pos.array);
+        for (let i = 0; i < pos.count; i++) {
+          p.fromBufferAttribute(pos,i);
+          const side = THREE.MathUtils.smoothstep(Math.abs(p.x),.035,.092);
+          const rear = THREE.MathUtils.smoothstep(-p.z,.13,.23);
+          if (!side || !rear) continue;
+          const skin = -chestZ(p.x,p.y);
+          const target = Math.min(skin - .012, -.19);
+          const weight = side * rear * THREE.MathUtils.smoothstep(p.y,tc+.035,tc+.095);
+          pos.setZ(i,p.z + Math.max(0,target-p.z)*weight);
+        }
+        pos.needsUpdate = true;
+        part.geometry.computeVertexNormals();
+        part.geometry.computeBoundingSphere();
+        part.geometry.computeBoundingBox();
+      }
+    }
+    // (5) eyewear, round 5: every lens is centred on its eye, frames it with 6 mm to spare and sits 6 mm in front of it
+    if ((GI.face || GI.head === 'dv_head') && eyeMeshes.length) {
+      root.updateMatrixWorld(true); const lgs = [];
+      for (const top of (GI.head === 'dv_head' ? [faceG, headGear] : [faceG])) top.traverse((o) => { if (!o.isGroup || o === top) return; const ring = o.children.find((m) => m.isMesh && !m.userData.isOutline && m.geometry.type === 'TorusGeometry' && m.geometry.parameters.radius < 0.5 && m.geometry.parameters.arc > 6); if (ring) lgs.push([o, ring]); });
+      for (const [lg] of lgs) { let inHead = false; for (let p = lg; p; p = p.parent) if (p === headGear) inHead = true; if (inHead) lg.rotation.y *= 0.4; } root.updateMatrixWorld(true);   // diving mask: flatter lenses
+      const lens0 = lgs.map(([lg]) => lg.getWorldPosition(new THREE.Vector3()));
+      const lensM = memo.lens || []; let lensI = 0;   /* p159: lens fit remembered */
+      for (const [lg, ring] of lgs) { const lk = lensI++; if (memo.lens) { const L = lensM[lk]; if (L) { lg.position.x += L[0]; lg.position.y += L[1]; lg.position.z += L[2]; lg.scale.x *= L[3]; lg.scale.y *= L[4]; } continue; }
+        const sd = Math.sign(fq.setFromMatrixPosition(lg.matrixWorld).applyMatrix4(invSk).x) || 1, inv = new THREE.Matrix4().copy(lg.matrixWorld).invert(), ws = lg.getWorldScale(new THREE.Vector3()).x || 1;
+        let x0 = 9, x1 = -9, y0 = 9, y1 = -9, zm = -9, n = 0;
+        for (const em of eyeMeshes) { const pa = em.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { fv.fromBufferAttribute(pa, i).applyMatrix4(em.matrixWorld); if (Math.sign(fq.copy(fv).applyMatrix4(invSk).x) !== sd) continue; fv.applyMatrix4(inv); n++; x0 = Math.min(x0, fv.x); x1 = Math.max(x1, fv.x); y0 = Math.min(y0, fv.y); y1 = Math.max(y1, fv.y); zm = Math.max(zm, fv.z); } }
+        if (!n) continue; const frG = P.eye === 'frog' && lg.parent === faceG, gp = ring.geometry.parameters, mg = 0.006 / ws, a = frG ? gp.radius * ring.scale.x + -0.011 / ws : gp.radius * ring.scale.x - gp.tube - mg, b = frG ? gp.radius * ring.scale.y + -0.011 / ws : gp.radius * ring.scale.y - gp.tube - mg; if (frG) { y0 -= 0.010 / ws; y1 -= 0.010 / ws; }   /* p190 */
+        const kx = THREE.MathUtils.clamp((x1 - x0) / 2 / Math.max(1e-4, a), frG ? 0.7 : 1, 1.7), ky = THREE.MathUtils.clamp((y1 - y0) / 2 / Math.max(1e-4, b), frG ? 0.7 : 1, 1.7), dz = Math.max(0, zm + mg); lg.userData.dvZ = zm + mg;   /* p166 */
+        fv.set((x0 + x1) / 2, (y0 + y1) / 2, dz).multiply(lg.scale).applyQuaternion(lg.quaternion); lensM[lk] = [fv.x, fv.y, fv.z, kx, ky]; lg.position.add(fv); lg.scale.x *= kx; lg.scale.y *= ky; }
+      if (!memo.lens) memo.lens = lensM;
+      if (P.eye === 'frog' && GI.face) { const lgF = lgs.filter(([lg]) => lg.parent === faceG);   /* p190: bridge reaches the smaller rims; the goggle cup is short (it ran back through the eye) */
+        if (lgF.length === 2) { const [lg0, rg0] = lgF[0], half = Math.abs(lg0.position.x) - rg0.geometry.parameters.radius * rg0.scale.x * lg0.scale.x * 0.9 + 0.004, br = faceG.children.filter((o) => o.isMesh && o.geometry.type === 'CylinderGeometry' && Math.abs(o.position.x) < 0.03), b0 = br.find((o) => !o.userData.isOutline);
+          if (b0) { const f = Math.max(0.2, half * 2 / b0.geometry.parameters.height); for (const o of br) o.scale.y *= f; }
+          for (const [lg] of lgF) for (const o of lg.children) if (o.isMesh && o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.openEnded) { o.scale.y *= 0.3; o.position.z *= 0.3; }
+          root.updateMatrixWorld(true); } }
+      for (const [lg] of lgs) { let inHead = false; for (let p = lg; p; p = p.parent) if (p === headGear) inHead = true; if (!(inHead || GI.face === 'e_shade' || GI.face === 'id_face') || (P.eye === 'frog' && !inHead)) continue;   /* p144: the frog's dive-mask skirt too (it stood up behind the lens like a black plate) */
+        for (const o of lg.children) if (o.isMesh && o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.openEnded) { o.scale.y *= 0.45; o.position.z *= 0.45; } }   // round 6: a shallower skirt behind the lens (it ran through the snout)
+      const dvM = GI.head === 'dv_head' && !GI.face, fcM = !!GI.face && !faceG.rotation.x, fcP = fcM && !['e_sport', 'th_face'].includes(GI.face);   /* p168: face lenses too */
+      if ((dvM || fcM) && P.eye !== 'frog') {   /* p162: dive-mask lenses rest ON the muzzle / cheeks, skirt cut to the face */
+        const mine = lgs.filter(([lg]) => { if (fcM) return true; for (let p = lg; p; p = p.parent) if (p === headGear) return true; return false; }).map(([lg]) => lg), perchAll = (pc) => { for (const lg of mine) lg.position.z += pc; for (const o of faceG.children) if (o.isMesh && o.geometry.type === 'CylinderGeometry') o.position.z += pc; root.updateMatrixWorld(true); }, isSk = (o) => o.isMesh && o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.openEnded;
+        let dl = memo.dvLens, fcClipFn = null; if (dl && memo.dvPerch) perchAll(memo.dvPerch);
+        if (!dl) { dl = []; root.updateMatrixWorld(true); const solid = [], skip = new Set(earAll.concat(hornParts, maneAll, markTop, eyeMeshes));
+          (function walk(o) { if (o === headGear || o === faceG || !o.visible || skip.has(o)) return; if (o.isMesh && o !== skull && !o.userData.isOutline && o.geometry.attributes.position && !o.material.transparent) solid.push(o); for (const ch of o.children) walk(ch); })(head);
+          const o3 = new THREE.Vector3();
+          if (!eyeBoxDone) eyeBoxInit(); const kk9 = 0.008 / skME, inEye9 = (p) => { fq.copy(p).applyMatrix4(invSk); for (const e of eyeBox) { if (e[3] < e[0]) continue; if (fq.x > e[0] - kk9 && fq.x < e[3] + kk9 && fq.y > e[1] - kk9 && fq.y < e[4] + kk9 && fq.z > e[2] - kk9 && fq.z < e[5] + kk9) return true; } return false; };   // the skirt stops 8 mm short of either eye (sheep: eyes close together)
+          const segS = new Map(solid.map((m) => { const ge = m.geometry; return [m, { pa: ge.attributes.position.array, ix: ge.index ? ge.index.array : null, n: ge.index ? ge.index.count : ge.attributes.position.count, bs: null, inv: null,   /* p179: segNear() is not used any more */ cull: m.material.side === THREE.FrontSide, back: m.material.side === THREE.BackSide }]; })), sA = new THREE.Vector3(), sB = new THREE.Vector3();
+          const segNear = (p, q, list, tMax) => { let tb = tMax; for (const m of list) { const s = segS.get(m); sA.copy(p).applyMatrix4(s.inv); sB.copy(q).applyMatrix4(s.inv); const ox = sA.x, oy = sA.y, oz = sA.z, dx = sB.x - ox, dy = sB.y - oy, dz = sB.z - oz;   // nearest hit of the segment p -> q as a share of its length (three.js triangle test and face culling, raw arrays, bounding ball first)
+              { const bc = s.bs.center, cx = bc.x - ox, cy = bc.y - oy, cz = bc.z - oz, dl = dx * dx + dy * dy + dz * dz; let t = dl > 0 ? (cx * dx + cy * dy + cz * dz) / dl : 0; t = t < 0 ? 0 : t > 1 ? 1 : t; const ex = cx - dx * t, ey = cy - dy * t, ez = cz - dz * t; if (ex * ex + ey * ey + ez * ez > s.bs.radius * s.bs.radius) continue; }
+              const pa = s.pa, ix = s.ix, cull = s.cull, back = s.back;
+              for (let i = 0; i < s.n; i += 3) { const a = (ix ? ix[i] : i) * 3, b = (ix ? ix[i + 1] : i + 1) * 3, c3 = (ix ? ix[i + 2] : i + 2) * 3, ax = pa[a], ay = pa[a + 1], az = pa[a + 2], e1x = pa[b] - ax, e1y = pa[b + 1] - ay, e1z = pa[b + 2] - az, e2x = pa[c3] - ax, e2y = pa[c3 + 1] - ay, e2z = pa[c3 + 2] - az;
+                const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x; let DdN = dx * nx + dy * ny + dz * nz, sg;
+                if (DdN > 0) { if (cull) continue; sg = 1; } else if (DdN < 0) { if (back) continue; sg = -1; DdN = -DdN; } else continue;
+                const fx = ox - ax, fy = oy - ay, fz = oz - az, u = sg * (dx * (fy * e2z - fz * e2y) + dy * (fz * e2x - fx * e2z) + dz * (fx * e2y - fy * e2x)); if (u < 0) continue;
+                const w = sg * (dx * (e1y * fz - e1z * fy) + dy * (e1z * fx - e1x * fz) + dz * (e1x * fy - e1y * fx)); if (w < 0 || u + w > DdN) continue;
+                const qn = -sg * (fx * nx + fy * ny + fz * nz); if (qn < 0 || qn > DdN * tb) continue; tb = qn / DdN; } } return tb; };
+          const e3 = new THREE.Vector3(), ctr = new THREE.Vector3(), balls = [], NO9 = []; let lpB = new Float32Array(3072);
+          // p179: the triangles of the head that can lie under a patch (centre cx, cy, half width rm, heights zl..zt) of the frame MW, sheared by (kx, ky) per unit of height: [x, y, z] x 3 per triangle, in that frame
+          const mkTriF = (MW, kx, ky, cx, cy, rm, zt, zl) => { const L = [], iM = new THREE.Matrix4().copy(MW).invert(), mm = new THREE.Matrix4(), x0 = cx - rm, x1 = cx + rm, y0 = cy - rm, y1 = cy + rm;
+            for (const m of solid) { const s = segS.get(m), pa = s.pa, ix = s.ix; mm.multiplyMatrices(iM, m.matrixWorld); const e = mm.elements, nV = pa.length / 3, flip = mm.determinant() < 0; if (lpB.length < nV * 3) lpB = new Float32Array(nV * 3 + 3072); const lp = lpB;
+              for (let i = 0; i < nV; i++) { const x = pa[i * 3], y = pa[i * 3 + 1], z = pa[i * 3 + 2], lz = e[2] * x + e[6] * y + e[10] * z + e[14]; lp[i * 3] = e[0] * x + e[4] * y + e[8] * z + e[12] - lz * kx; lp[i * 3 + 1] = e[1] * x + e[5] * y + e[9] * z + e[13] - lz * ky; lp[i * 3 + 2] = lz; }
+              for (let i = 0; i < s.n; i += 3) { const a = (ix ? ix[i] : i) * 3, b = (ix ? ix[i + 1] : i + 1) * 3, c3 = (ix ? ix[i + 2] : i + 2) * 3, ax = lp[a], ay = lp[a + 1], bx = lp[b], by = lp[b + 1], cx2 = lp[c3], cy2 = lp[c3 + 1];
+                if ((ax < x0 && bx < x0 && cx2 < x0) || (ax > x1 && bx > x1 && cx2 > x1) || (ay < y0 && by < y0 && cy2 < y0) || (ay > y1 && by > y1 && cy2 > y1)) continue;
+                const az = lp[a + 2], bz = lp[b + 2], cz = lp[c3 + 2]; if ((az < zl && bz < zl && cz < zl) || (az > zt && bz > zt && cz > zt)) continue;
+                const nz = (bx - ax) * (cy2 - ay) - (by - ay) * (cx2 - ax); if (nz === 0) continue; const front = (nz > 0) !== flip; if ((s.cull && !front) || (s.back && front)) continue;
+                L.push(ax, ay, az, bx, by, bz, cx2, cy2, cz); } }
+            return L; };
+          const triZ = (T, x, y, zt, zl, best) => { for (let i = 0; i < T.length; i += 9) { const ax = T[i] - x, ay = T[i + 1] - y, bx = T[i + 3] - x, by = T[i + 4] - y, cx2 = T[i + 6] - x, cy2 = T[i + 7] - y, w0 = bx * cy2 - by * cx2, w1 = cx2 * ay - cy2 * ax, w2 = ax * by - ay * bx;
+              if ((w0 < 0 || w1 < 0 || w2 < 0) && (w0 > 0 || w1 > 0 || w2 > 0)) continue; const sw = w0 + w1 + w2; if (sw === 0) continue; const z = (w0 * T[i + 2] + w1 * T[i + 5] + w2 * T[i + 8]) / sw; if (z <= zt && z >= zl && (best === null || z > best)) best = z; } return best; };
+          const fwdW = new THREE.Vector3(0, 0, 1).transformDirection(skull.matrixWorld), shearOf = (lg) => { if (dvM) return [0, 0, 1]; lg.updateWorldMatrix(true, false); const d = fwdW.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(lg.matrixWorld).invert()); return d.z > 1e-6 ? [d.x / d.z, d.y / d.z, 1 / d.z] : [0, 0, 1]; };   /* p178: face lenses bend straight ahead */
+          const ringOf = (lg) => { const rg = lgs.find((q) => q[0] === lg)[1], gp = rg.geometry.parameters; return dvM ? { rx: 0.33, ry: 0.33, u: 1, rr: [0.27 / 0.33, 0.41 / 0.33], zo: 0.07 } : { rx: gp.radius * rg.scale.x, ry: gp.radius * rg.scale.y, u: gp.radius * Math.max(rg.scale.x, rg.scale.y) / 0.33, rr: [1 - (gp.tube + 0.008) / gp.radius, 1 + (gp.tube + 0.008) / gp.radius], zo: gp.tube + 0.004 }; };
+          const rayZ = (lg, x, y, u, list, kx = 0, ky = 0) => { o3.set(x + 0.9 * u * kx, y + 0.9 * u * ky, 0.9 * u).applyMatrix4(lg.matrixWorld); e3.set(x - 0.6 * u * kx, y - 0.6 * u * ky, -0.6 * u).applyMatrix4(lg.matrixWorld); let tb = 9;
+            { const ox = fq.copy(o3).applyMatrix4(invSk), ax = ox.x, ay = ox.y, az = ox.z; fq.copy(e3).applyMatrix4(invSk); const dx = fq.x - ax, dy = fq.y - ay, dz = fq.z - az, qa = dx * dx + dy * dy + dz * dz, qb = ax * dx + ay * dy + az * dz, qc = ax * ax + ay * ay + az * az - 0.34 * 0.34, dd = qb * qb - qa * qc; if (dd >= 0) { const t = (-qb - Math.sqrt(dd)) / qa; if (t >= 0 && t <= 1) tb = t; } }   // the skull is an exact ellipsoid: no triangles
+            if (list.length) tb = segNear(o3, e3, list, tb); return tb <= 1 ? (0.9 - 1.5 * tb) * u : null; };
+          if (fcP) { let nw = 0; const fz = faceG.getWorldScale(new THREE.Vector3()).z || 1;   /* p168: glasses slide down the nose */
+            for (const lg of mine) { lg.updateWorldMatrix(true, false); const q = ringOf(lg), sh = shearOf(lg), wz9 = sh[2], Tq = mkTriF(lg.matrixWorld, sh[0], sh[1], 0, 0, 1.1 * Math.max(q.rx, q.ry), 0.9 * q.u, -0.6 * q.u); for (let k = 0; k < 24; k++) { const xq = Math.cos(k / 24 * Math.PI * 2) * q.rx, yq = Math.sin(k / 24 * Math.PI * 2) * q.ry, z = triZ(Tq, xq, yq, 0.9 * q.u, -0.6 * q.u, rayZ(lg, xq, yq, q.u, NO9, sh[0], sh[1])); if (z !== null) nw = Math.max(nw, (z + q.zo) * wz9); } }   // (sh[2]: metres straight ahead per unit of lens height)
+            const pc = Math.min(0.012, nw) / fz; memo.dvPerch = pc > 0.002 / fz ? pc : 0; if (memo.dvPerch) perchAll(memo.dvPerch); }
+          const t9s = new Map();   /* p180: the triangle lists are kept for the cut */
+          for (const lg of mine) { lg.updateWorldMatrix(true, false); const RQ = ringOf(lg), u = RQ.u, SH = shearOf(lg), kx = SH[0], ky = SH[1], wsL = lg.getWorldScale(new THREE.Vector3()), nearS = solid;   // (the lens rays stay within 1.6 lens units of the lens centre)
+            let T9 = null; const zHit = (x, y) => { lg.updateWorldMatrix(true, false); if (!T9) T9 = mkTriF(lg.matrixWorld, kx, ky, 0, 0, 1.6 * Math.max(RQ.rx, RQ.ry), 0.9 * u, -0.6 * u); return triZ(T9, x, y, 0.9 * u, -0.6 * u, rayZ(lg, x, y, u, NO9, kx, ky)); };   /* p176 / p179 */
+            /* p166: the rim follows the face */
+            const NK = 24, TAU = Math.PI * 2, b = 0, cc = 0, a = dvM ? THREE.MathUtils.clamp(Math.min(0, lg.userData.dvZ || 0), -0.4, 0) : 0; if (a) lg.translateZ(a);
+            const hs = [], zOut = []; for (let k = 0; k < NK; k++) { const cx = Math.cos(k / NK * TAU), sy = Math.sin(k / NK * TAU); let h = -9; for (const r of RQ.rr) { const z = zHit(cx * r * RQ.rx, sy * r * RQ.ry); if (r > 1) zOut.push(z); if (z !== null && z + RQ.zo > h) h = z + RQ.zo; } hs.push(THREE.MathUtils.clamp(h, dvM ? -0.32 : 0, 0.5 * u)); }
+            const H = hs.slice(); for (let k = 0; k < NK; k++) for (let j = 0; j < NK; j++) { const d = Math.min((k - j + NK) % NK, (j - k + NK) % NK), v = hs[j] - 0.05 * u * d; if (v > H[k]) H[k] = v; }
+            { const H1 = H.slice(); for (let k = 0; k < NK; k++) H[k] = Math.max(H1[k], 0.25 * H1[(k + NK - 1) % NK] + 0.5 * H1[k] + 0.25 * H1[(k + 1) % NK]); } if (fcM) H.fill(0); else for (let k = 0; k < NK; k++) H[k] = Math.min(H[k], 0.02);   /* p180: face lenses stay flat */   /* p183 */
+            const Hi = (th) => { const u = ((th / TAU) % 1 + 1) % 1 * NK, k0 = Math.floor(u) % NK, f = u - Math.floor(u); return H[k0] * (1 - f) + H[(k0 + 1) % NK] * f; };
+            const Zi = []; for (const f of [0.5, 0.8]) for (let k = 0; k < NK; k++) { let z = H[k] > 0 ? H[k] * f : H[k] * f ** 2.5; if (H[k] > 1e-4) { const zz = zHit(Math.cos(k / NK * TAU) * RQ.rx * f, Math.sin(k / NK * TAU) * RQ.ry * f); if (zz !== null && zz + 0.02 * u > z) z = Math.min(zz + 0.02 * u, 0.5 * u); } Zi.push(z); }
+            let need9 = true; if (dvM) { need9 = Math.max(...hs) > 0.02 + 1e-6 || Math.max(...Zi) > 0.02 + 1e-6 || Math.abs(fq.setFromMatrixPosition(lg.matrixWorld).applyMatrix4(invSk).x) * skME < 0.44 * wsL.x; for (let i = 0; i < Zi.length; i++) Zi[i] = Math.min(Zi[i], 0.02); }   // need9: something to cut (muzzle above the 2 cm, or the rim reaches the middle plane)
+            const sk = []; for (const o of lg.children) { if (!isSk(o)) continue; const pa = o.geometry.attributes.position, ys = []; if (sk.length && sk[0].length === pa.count) { sk.push(sk[0]); continue; }
+              for (let i = 0; i < pa.count; i++) { const x = pa.getX(i) * o.scale.x, yv = -pa.getZ(i) * o.scale.z, hf = Hi(Math.atan2(-pa.getZ(i), pa.getX(i))); let y = fcM && hf < 1e-5 ? pa.getY(i) : (hf - o.position.z) / o.scale.y;
+                if (pa.getY(i) < 0) { const uo = ((Math.atan2(-pa.getZ(i), pa.getX(i)) / TAU) % 1 + 1) % 1 * NK, k0 = Math.floor(uo) % NK, k1 = (k0 + 1) % NK, fo = uo - Math.floor(uo), z = zOut[k0] === null || zOut[k1] === null ? zHit(x, yv) : zOut[k0] * (1 - fo) + zOut[k1] * fo /* p174 */, zb = z === null ? hf - 0.05 * u : THREE.MathUtils.clamp(z - 0.03 * u, -0.7 * u, hf - 0.02 * u), st9 = 0.015 * u; let zk = hf - 0.02 * u; for (let zz = hf - 0.02 * u; zz >= zb - 1e-6; zz = zz - st9 < zb && zz > zb + 1e-6 ? zb : zz - st9) { o3.set(x + zz * kx, yv + zz * ky, zz).applyMatrix4(lg.matrixWorld); if (inEye9(o3)) break; zk = zz; } y = (zk - o.position.z) / o.scale.y; }
+                ys.push(y); } sk.push(ys); }
+            dl.push([b, cc, a, sk, dvM || Math.max(...H) > 1e-5 ? H : null, Zi, kx || ky ? [kx, ky] : null]); zHit(0, 0); t9s.set(lg, [T9, 0, kx, ky, RQ, need9]); }
+          const p1s = mine.map((lg) => lg.getWorldPosition(new THREE.Vector3()));
+          for (const lg of mine) { lg.translateZ(-dl[mine.indexOf(lg)][2]); lg.rotateX(-Math.atan(dl[mine.indexOf(lg)][1])); lg.rotateY(Math.atan(dl[mine.indexOf(lg)][0])); }
+          { const mk9 = mine[0] && mine[0].parent, bxs = mk9 ? mk9.children.filter((o) => o.isMesh && o.geometry.type === 'BoxGeometry') : [];   /* p166: nose pocket on the surface between the lenses */
+            if (bxs.length) { root.updateMatrixWorld(true); const mvW = new THREE.Vector3(); mine.forEach((lg, li) => { const qi = lgs.findIndex((q) => q[0] === lg), p0 = lg.getWorldPosition(new THREE.Vector3()); mvW.addScaledVector(p0.clone().sub(lens0[qi]), 1 / mine.length).addScaledVector(p1s[li].sub(p0), 1 / mine.length); });
+              const c0 = mk9.worldToLocal(new THREE.Vector3(0, 0, 0)), c1 = mk9.worldToLocal(mvW).sub(c0); c1.x = 0; const bp = bxs[0].position.clone().add(c1), Tp = mkTriF(mk9.matrixWorld, 0, 0, bp.x, bp.y, 0.12, bp.z + 0.9, bp.z - 0.6); let zt = -9;
+              for (const dx of [-0.09, 0, 0.09]) for (const dy of [-0.09, 0, 0.09]) { o3.set(bp.x + dx, bp.y + dy, bp.z + 0.9).applyMatrix4(mk9.matrixWorld); e3.set(bp.x + dx, bp.y + dy, bp.z - 0.6).applyMatrix4(mk9.matrixWorld); let tb = 9;
+                { const ox = fq.copy(o3).applyMatrix4(invSk), ax = ox.x, ay = ox.y, az = ox.z; fq.copy(e3).applyMatrix4(invSk); const dx2 = fq.x - ax, dy2 = fq.y - ay, dz2 = fq.z - az, qa = dx2 * dx2 + dy2 * dy2 + dz2 * dz2, qb = ax * dx2 + ay * dy2 + az * dz2, qc = ax * ax + ay * ay + az * az - 0.34 * 0.34, dd = qb * qb - qa * qc; if (dd >= 0) { const t = (-qb - Math.sqrt(dd)) / qa; if (t >= 0 && t <= 1) tb = t; } }
+                if (tb <= 1) zt = Math.max(zt, bp.z + 0.9 - 1.5 * tb); const z9 = triZ(Tp, bp.x + dx, bp.y + dy, bp.z + 0.9, bp.z - 0.6, null); if (z9 !== null) zt = Math.max(zt, z9); }
+              if (zt > -8) memo.dvPk = [zt - 0.02 + 0.045, 0.75]; } }
+          if (fcM || dvM) fcClipFn = (lg) => { const sdM = Math.sign(fq.setFromMatrixPosition(lg.matrixWorld).applyMatrix4(invSk).x) || 1, mwL = lg.matrixWorld.elements, iS = invSk.elements;   /* p180: cut what lies inside the muzzle / head, seen straight ahead */
+            if (t9s.get(lg)[5] === false) return null; lg.updateWorldMatrix(true, false); const S9 = t9s.get(lg), T = S9[0], a9 = S9[1], kx = S9[2], ky = S9[3], RQ = S9[4], u = RQ.u, mg = 0.004 / (lg.getWorldScale(new THREE.Vector3()).z || 1), out = [];   // (T: frame of the lens before its slide a9 along the axis)
+            const rm = 1.6 * Math.max(RQ.rx, RQ.ry), NG = 16, cs = 2 * rm / NG, cells = new Array(NG * NG), cl = (v) => { const k = Math.floor((v + rm) / cs); return k < 0 ? 0 : k >= NG ? NG - 1 : k; };   // the triangles in a 16 x 16 grid: a vertex asks its own cell only
+            for (let i = 0; i < T.length; i += 9) { const a0 = cl(Math.min(T[i], T[i + 3], T[i + 6])), a1 = cl(Math.max(T[i], T[i + 3], T[i + 6])), b0 = cl(Math.min(T[i + 1], T[i + 4], T[i + 7])), b1 = cl(Math.max(T[i + 1], T[i + 4], T[i + 7])); for (let b = b0; b <= b1; b++) for (let a = a0; a <= a1; a++) (cells[b * NG + a] || (cells[b * NG + a] = [])).push(i); }
+            const zt = 0.9 * u, zl = -0.6 * u, triZg = (x, y, best) => { if (x < -rm || x > rm || y < -rm || y > rm) return best; const L = cells[cl(y) * NG + cl(x)]; if (!L) return best; for (let k = 0; k < L.length; k++) { const i = L[k], ax = T[i] - x, ay = T[i + 1] - y, bx = T[i + 3] - x, by = T[i + 4] - y, cx2 = T[i + 6] - x, cy2 = T[i + 7] - y, w0 = bx * cy2 - by * cx2, w1 = cx2 * ay - cy2 * ax, w2 = ax * by - ay * bx;
+                if ((w0 < 0 || w1 < 0 || w2 < 0) && (w0 > 0 || w1 > 0 || w2 > 0)) continue; const sw = w0 + w1 + w2; if (sw === 0) continue; const z = (w0 * T[i + 2] + w1 * T[i + 5] + w2 * T[i + 8]) / sw; if (z <= zt && z >= zl && (best === null || z > best)) best = z; } return best; };
+            const mS = new THREE.Matrix4().multiplyMatrices(invSk, lg.matrixWorld).elements, hu = 0.9 * u, o0x = mS[12] + hu * (mS[0] * kx + mS[4] * ky + mS[8]), o0y = mS[13] + hu * (mS[1] * kx + mS[5] * ky + mS[9]), o0z = mS[14] + hu * (mS[2] * kx + mS[6] * ky + mS[10]), Dx = -1.5 * u * (mS[0] * kx + mS[4] * ky + mS[8]), Dy = -1.5 * u * (mS[1] * kx + mS[5] * ky + mS[9]), Dz = -1.5 * u * (mS[2] * kx + mS[6] * ky + mS[10]), qa = Dx * Dx + Dy * Dy + Dz * Dz;
+            const skZ = (x, y) => { const ax = o0x + x * mS[0] + y * mS[4], ay = o0y + x * mS[1] + y * mS[5], az = o0z + x * mS[2] + y * mS[6], qb = ax * Dx + ay * Dy + az * Dz, dd = qb * qb - qa * (ax * ax + ay * ay + az * az - 0.34 * 0.34); if (dd < 0) return null; const t = (-qb - Math.sqrt(dd)) / qa; return t >= 0 && t <= 1 ? (0.9 - 1.5 * t) * u : null; };   // the skull (exact ellipsoid) along the same ray as rayZ(), with the ray written out once per lens
+            const gF = (px, py, pz) => { const x = px - pz * kx, y = py - pz * ky, sk9 = skZ(x, y), s = triZg(x, y, sk9 === null ? null : sk9 + a9); const g0 = s === null ? 1 : pz + a9 - s - mg; if (!dvM) return g0; const wx = mwL[0] * px + mwL[4] * py + mwL[8] * pz + mwL[12], wy = mwL[1] * px + mwL[5] * py + mwL[9] * pz + mwL[13], wz = mwL[2] * px + mwL[6] * py + mwL[10] * pz + mwL[14], hx = (iS[0] * wx + iS[4] * wy + iS[8] * wz + iS[12]) * sdM * 3; return Math.min(g0, hx); };
+            for (const o of lg.children) { if (!o.isMesh || !o.geometry.attributes.position) { out.push(null); continue; } o.updateMatrix(); out.push(fitClipTris(o.geometry, o.matrix.elements, gF, o.userData.isOutline || o.geometry.type === 'CylinderGeometry' ? 0 : o.geometry.type === 'TorusGeometry' ? 1 : 2)); }   // (hulls, cup walls: no bisection - their cut edge is hidden in the muzzle; rim once; glass twice)
+            return out; };
+          memo.dvLens = dl; }
+        const dvMv = new THREE.Vector3();
+        mine.forEach((lg, li) => { const L = dl[li]; if (!L) return; const w0 = lg.getWorldPosition(new THREE.Vector3()); lg.userData.dvP0 = w0.clone(); lg.rotateY(-Math.atan(L[0])); lg.rotateX(Math.atan(L[1])); lg.translateZ(L[2]); { const w1 = lg.getWorldPosition(new THREE.Vector3()).sub(w0), qi = lgs.findIndex((q) => q[0] === lg); if (qi >= 0) lens0[qi].add(w1); dvMv.addScaledVector(w1, 1 / mine.length); }   // snorkel / strap keep their place (lens0 moves along); the nose pocket follows below
+          if (L[4]) { const H = L[4], NK = H.length, TAU = Math.PI * 2, Hi = (th) => { const u = ((th / TAU) % 1 + 1) % 1 * NK, k0 = Math.floor(u) % NK, f = u - Math.floor(u); return H[k0] * (1 - f) + H[(k0 + 1) % NK] * f; };   /* p166 */
+            for (const o of lg.children) { if (!o.isMesh) continue; const gt = o.geometry.type;
+              if (gt === 'TorusGeometry') { const ng = o.geometry.clone(), pa = ng.attributes.position, kz = o.scale.z || 1; for (let i = 0; i < pa.count; i++) { const hz = Hi(Math.atan2(pa.getY(i), pa.getX(i))); if (L[6]) pa.setXY(i, pa.getX(i) + hz * L[6][0] / o.scale.x, pa.getY(i) + hz * L[6][1] / o.scale.y); pa.setZ(i, pa.getZ(i) + hz / kz); } pa.needsUpdate = true; ng.computeVertexNormals(); ng.computeBoundingSphere(); ng.computeBoundingBox(); o.geometry = ng; }
+              else if (gt === 'CircleGeometry') { const R = o.geometry.parameters.radius, fr = [0.5, 0.8, 1], pos = [0, 0, 0], idx = [];
+                for (let j = 0; j < 3; j++) for (let k = 0; k < NK; k++) { const t = k / NK * TAU; const zv = j < 2 ? L[5][j * NK + k] : H[k]; pos.push(Math.cos(t) * R * fr[j] + (L[6] ? zv * L[6][0] / o.scale.x : 0), Math.sin(t) * R * fr[j] + (L[6] ? zv * L[6][1] / o.scale.y : 0), zv); }
+                for (let k = 0; k < NK; k++) { const k1 = (k + 1) % NK; idx.push(0, 1 + k, 1 + k1); for (let j = 0; j < 2; j++) { const a0 = 1 + j * NK + k, a1 = 1 + j * NK + k1, b0 = a0 + NK, b1 = a1 + NK; idx.push(a0, b0, b1, a0, b1, a1); } }
+                const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ng.setIndex(idx); ng.computeVertexNormals(); ng.computeBoundingSphere(); ng.computeBoundingBox(); ng.type = 'CircleGeometry'; ng.parameters = Object.assign({}, o.geometry.parameters); o.geometry = ng; }
+              else if (gt === 'PlaneGeometry') { const k = ((Math.round(Math.atan2(o.position.y, o.position.x) / TAU * NK) % NK) + NK) % NK; const dz9 = Math.max(L[5][k], L[5][NK + k], 0); o.position.z += dz9; if (L[6]) { o.position.x += dz9 * L[6][0]; o.position.y += dz9 * L[6][1]; } } } }
+          let si = 0;
+          for (const o of lg.children) { if (!isSk(o)) continue; const ys = L[3][si++]; if (!ys) continue; const ng = o.geometry.clone(), pa = ng.attributes.position; for (let i = 0; i < pa.count && i < ys.length; i++) { pa.setY(i, ys[i]); if (L[6]) { const zv = ys[i] * o.scale.y + o.position.z; pa.setX(i, pa.getX(i) + zv * L[6][0] / o.scale.x); pa.setZ(i, pa.getZ(i) - zv * L[6][1] / o.scale.z); } } pa.needsUpdate = true; ng.computeVertexNormals(); ng.computeBoundingSphere(); ng.computeBoundingBox(); o.geometry = ng; } });
+        if (fcM || dvM) { root.updateMatrixWorld(true); if (!memo.fcClip && fcClipFn) memo.fcClip = mine.map((lg) => fcClipFn(lg));   /* p180 */
+          if (memo.fcClip) mine.forEach((lg, li) => { const C = memo.fcClip[li]; if (!C) return; lg.children.forEach((o, oi) => { const c9 = C[oi]; if (!c9 || !o.isMesh) return; const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(c9[0], 3)); ng.setAttribute('normal', new THREE.BufferAttribute(c9[1], 3)); ng.type = o.geometry.type; ng.parameters = Object.assign({}, o.geometry.parameters); ng.computeBoundingSphere(); ng.computeBoundingBox(); o.geometry = ng; }); }); }
+        if (mine.length && mine[0].parent) { const mk9 = mine[0].parent; root.updateMatrixWorld(true); const c0 = mk9.worldToLocal(new THREE.Vector3(0, 0, 0)), c1 = mk9.worldToLocal(dvMv.clone()).sub(c0); c1.x = 0; for (const o of mk9.children) if (o.isMesh && o.geometry.type === 'BoxGeometry') o.position.add(c1); }
+        root.updateMatrixWorld(true);
+      }
+      if (fcM && (P.eye !== 'frog' || fcP) && lgs.length === 2) {   /* p169: temple arms / goggle strap follow the head */   /* p181 */
+        root.updateMatrixWorld(true);
+        const sport = !fcP, rods = faceG.children.filter((o) => o.isMesh && o.geometry.type === 'CylinderGeometry' && Math.abs(o.position.x) > 0.03);   // the arms (the bridge rods sit at x = 0)
+        const stG = faceG.children.find((o) => o.isGroup && o.children.some((m) => m.isMesh && m.geometry.type === 'TorusGeometry' && m.geometry.parameters.radius > 0.5));
+        const matA = sport ? (stG ? (stG.children.find((m) => m.isMesh && !m.userData.isOutline) || {}).material : null) : (rods.find((o) => !o.userData.isOutline) || {}).material;
+        if (matA) { let fw = memo.faceWrap; const trA = sport ? 0 : rods.find((o) => !o.userData.isOutline).geometry.parameters.radiusTop;
+          if (!fw) { const V3 = THREE.Vector3, sW = skull.getWorldScale(new V3()), toH = new THREE.Matrix4().makeScale(sW.x, sW.y, sW.z).multiply(invSk), HA = 0.34 * sW.x, HB = 0.34 * sW.y, HC = 0.34 * sW.z, HtoF = new THREE.Matrix4().copy(faceG.matrixWorld).invert().multiply(new THREE.Matrix4().copy(toH).invert()), fsc = faceG.getWorldScale(new V3()).x || 1;
+            const rho = (th, y) => Math.sqrt(Math.max(0.02, 1 - (y / HB) ** 2)) / Math.sqrt((Math.sin(th) / HA) ** 2 + (Math.cos(th) / HC) ** 2);
+            const obs = [], isEye = new Set(eyeMeshes);
+            (function walk(o) { if (o === headGear || o === faceG || o === skull || !o.visible) return; if (o.isMesh && !o.userData.isOutline && o.geometry.attributes.position) { const pa = o.geometry.attributes.position, st = Math.max(1, Math.ceil(pa.count / 120)), mm = new THREE.Matrix4().multiplyMatrices(toH, o.matrixWorld), ey = isEye.has(o); for (let i = 0; i < pa.count; i += st) { const q = new V3().fromBufferAttribute(pa, i).applyMatrix4(mm); q.eye = ey; q.az = Math.atan2(q.x, q.z); q.rr = Math.hypot(q.x, q.z); obs.push(q); } } for (const ch of o.children) walk(ch); })(head);
+            const wrapR = (az, y, win) => { const r0 = rho(az, y); let r = r0; for (const q of obs) { if (q.eye || Math.abs(q.y - y) > win) continue; let da = Math.abs(q.az - az); if (da > Math.PI) da = 2 * Math.PI - da; if (da < 0.13 && q.rr > r) r = q.rr; } return Math.min(r, r0 + 0.10); };
+            const hp = lgs.map(([lg, rg], li) => { const gp = rg.geometry.parameters, sg = Math.sign(lg.position.x) || 1, L = (memo.dvLens || [])[li], zb = L && L[4] ? L[4][sg > 0 ? 0 : 12] : 0; return lg.localToWorld(new V3(sg * gp.radius * rg.scale.x + (L && L[6] ? zb * L[6][0] : 0), gp.radius * rg.scale.y * 0.15 + (L && L[6] ? zb * L[6][1] : 0), zb)).applyMatrix4(toH); });
+            const flat = (arr) => { const o = []; for (const q of arr) { q.applyMatrix4(HtoF); o.push(q.x, q.y, q.z); } return o; };
+            if (!sport) { const tr = trA * fsc; fw = { arms: hp.map((h) => { const sd = Math.sign(h.x) || 1, az0 = Math.atan2(Math.abs(h.x), h.z), y0 = THREE.MathUtils.clamp(h.y, -0.8 * HB, 0.8 * HB); const frg = P.eye === 'frog'; let azE = 1.35, hit = false;
+                  scan: for (let az = az0 + 0.2; az <= 1.35; az += 0.05) for (const q of obs) { if (q.eye || q.x * sd < 0 || Math.abs(q.y - y0) > 0.03) continue; if (Math.abs(Math.abs(q.az) - az) < 0.06 && q.rr > rho(az, y0) + 0.05) { azE = Math.max(az0 + 0.2, az - 0.07); hit = true; break scan; } }
+                  const pts = [h.clone()], N = 8; if (frg) { const wrapF = (az, y) => { let r = 0; for (const q of obs) { if (Math.abs(q.y - y) > 0.03 || q.x * sd < 0) continue; let da = Math.abs(Math.abs(q.az) - az); if (da < 0.13 && q.rr > r) r = q.rr; } return r || Math.hypot(h.x, h.z); }; const azF = Math.min(1.5, az0 + 0.6); for (let k = 1; k <= 6; k++) { const az = az0 + (azF - az0) * k / 6, y = h.y - 0.015 * (k / 6), r = k === 6 ? wrapF(az, y) - 0.012 : wrapF(az, y) + tr + 0.004; if (k === 1 && Math.hypot(h.x, h.z) > r + 0.02) continue; pts.push(new V3(sd * Math.sin(az) * r, y, Math.cos(az) * r)); } return flat(pts); } for (let k = 1; k <= N; k++) { const az = az0 + (azE - az0) * k / N, y = y0 - 0.012 * (k / N) ** 2, r = k === N ? (hit ? wrapR(sd * az, y, tr + 0.008) : rho(az, y) - 0.004) : wrapR(sd * az, y, tr + 0.008) + tr + 0.004; if (k === 1 && Math.hypot(h.x, h.z) > r + 0.02) continue; pts.push(new V3(sd * Math.sin(az) * r, y, Math.cos(az) * r)); }
+                  return flat(pts); }) }; }
+            else { const sr = 0.024 * fsc, th1 = (Math.atan2(Math.abs(hp[0].x), hp[0].z) + Math.atan2(Math.abs(hp[1].x), hp[1].z)) / 2 + 0.12, ys = THREE.MathUtils.clamp((hp[0].y + hp[1].y) / 2, -0.8 * HB, 0.8 * HB);
+              const yAt = (az, dl) => THREE.MathUtils.clamp(ys + dl * (1 - Math.cos(az)) / 2, -0.85 * HB, 0.85 * HB);
+              const sCost = (dl) => { let n = 0; for (const q of obs) { if (q.eye) continue; const az = q.az < 0 ? q.az + 2 * Math.PI : q.az; if (az < th1 || az > 2 * Math.PI - th1) continue; const y = yAt(az, dl); if (Math.abs(q.y - y) < sr + 0.004 && q.rr > rho(az, y) + 0.10) n++; } return n; };
+              let bd = [1e9, 0]; for (const dl of [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, -0.16, 0.16, -0.2, 0.2, -0.26, 0.26]) { const v = sCost(dl) + Math.abs(dl) * 20; if (v < bd[0]) bd = [v, dl]; }
+              const NS = 44, rs = [], sy = []; for (let k = 0; k <= NS; k++) { const az = th1 + (2 * Math.PI - 2 * th1) * k / NS, y = yAt(az, bd[1]); sy.push(y); rs.push(wrapR(az > Math.PI ? az - 2 * Math.PI : az, y, sr + 0.02)); }
+              for (let pass = 0; pass < (c.ear === 'floppy' ? 2 : 7); pass++) { const r1 = rs.slice(); for (let k = 1; k < NS; k++) rs[k] = Math.max(r1[k], 0.25 * r1[k - 1] + 0.5 * r1[k] + 0.25 * r1[k + 1]); }   /* p194 */
+              const hR = hp[0].x > 0 ? hp[0] : hp[1], hL = hp[0].x > 0 ? hp[1] : hp[0], sp = [hR.clone()]; for (let k = 0; k <= NS; k++) { const az = th1 + (2 * Math.PI - 2 * th1) * k / NS, r = rs[k] + 0.008 * fsc + 0.004; sp.push(new V3(Math.sin(az) * r, sy[k], Math.cos(az) * r)); } sp.push(hL.clone());
+              fw = { strap: flat(sp) }; }
+            memo.faceWrap = fw; }
+          const unflat = (arr) => { const o = []; for (let i = 0; i < arr.length; i += 3) o.push(new THREE.Vector3(arr[i], arr[i + 1], arr[i + 2])); return o; };
+          if (fw.arms) { for (const o of rods) { faceG.remove(o); o.geometry.dispose(); }
+            for (const ar of fw.arms) { const cv = new THREE.CatmullRomCurve3(unflat(ar), false, 'centripetal'), hl = new THREE.Mesh(new THREE.TubeGeometry(cv, 22, trA + 0.007, 6), OUTLINE); hl.userData.isOutline = true; hl.userData.noOutline = true; faceG.add(hl); const tm = new THREE.Mesh(new THREE.TubeGeometry(cv, 22, trA, 6), matA); tm.userData.noOutline = true; faceG.add(tm); } }
+          if (fw.strap && stG) { stG.traverse((o) => { if (o.isMesh) o.geometry.dispose(); }); faceG.remove(stG);
+            const ribbon = (cv, n, w, t) => { const pos = [], idx = [], Pp = new THREE.Vector3(), Tt = new THREE.Vector3(), Nn = new THREE.Vector3(), Bb = new THREE.Vector3();
+              for (let i = 0; i <= n; i++) { cv.getPoint(i / n, Pp); cv.getTangent(i / n, Tt); Nn.set(Pp.x, 0, Pp.z).normalize(); Bb.crossVectors(Tt, Nn).normalize(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pos.push(Pp.x + (Nn.x * a * t + Bb.x * b * w) / 2, Pp.y + (Nn.y * a * t + Bb.y * b * w) / 2, Pp.z + (Nn.z * a * t + Bb.z * b * w) / 2); }
+              for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4; idx.push(a, b, b + 4, a, b + 4, a + 4); }
+              const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setIndex(idx); ge.computeVertexNormals(); return ge; };
+            const sc = new THREE.CatmullRomCurve3(unflat(fw.strap), false, 'centripetal'), hl = new THREE.Mesh(ribbon(sc, 70, 0.064, 0.03), OUTLINE); hl.userData.isOutline = true; hl.userData.noOutline = true; faceG.add(hl);
+            const m2 = matA.clone(); m2.side = THREE.DoubleSide; const sm = new THREE.Mesh(ribbon(sc, 70, 0.048, 0.016), m2); sm.userData.noOutline = true; faceG.add(sm); }
+          root.updateMatrixWorld(true); } }
+      const dvl = lgs.find(([lg]) => { for (let p = lg; p; p = p.parent) if (p === headGear) return true; return false; });
+      if (dvl && dvl[0].parent && dvl[0].parent.parent) { const mask = dvl[0].parent, fitG = mask.parent, snork = fitG.children.filter((o) => o !== mask && o.isMesh); root.updateMatrixWorld(true);
+        { const mv = new THREE.Vector3(); let nm = 0; lgs.forEach(([lg], i) => { let inHead = false; for (let p = lg; p; p = p.parent) if (p === headGear) inHead = true; if (inHead) { mv.add(lg.getWorldPosition(new THREE.Vector3()).sub(lens0[i])); nm++; } });
+          if (nm) { mv.multiplyScalar(1 / nm); const a0 = fitG.worldToLocal(new THREE.Vector3(0, 0, 0)), a1 = fitG.worldToLocal(mv.clone()); a1.sub(a0); a1.x = 0; for (const o of snork) o.position.add(a1); { const c0 = mask.worldToLocal(new THREE.Vector3(0, 0, 0)), c1 = mask.worldToLocal(mv.clone()).sub(c0); c1.x = 0; for (const o of mask.children) if (o.isMesh && o.geometry.type === 'BoxGeometry') o.position.add(c1); }   /* p144: nose pocket follows the lenses */ if (memo.dvPk && !GI.face && P.eye !== 'frog') for (const o of mask.children) if (o.isMesh && o.geometry.type === 'BoxGeometry') { o.position.z = memo.dvPk[0]; o.scale.z = memo.dvPk[1]; }   /* p166 */
+            const straps = mask.children.filter((o) => o.isMesh && o.geometry.type === 'TorusGeometry' && o.geometry.parameters.radius >= 0.5), b0 = mask.worldToLocal(new THREE.Vector3(0, 0, 0)), b1 = mask.worldToLocal(mv.clone()).sub(b0); b1.x = 0; b1.z = 0; for (const o of straps) o.position.add(b1); root.updateMatrixWorld(true);
+            let need = 1; for (const o of straps) { if (o.userData.isOutline) continue; const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { fq.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld).applyMatrix4(invSk); const rr = Math.hypot(fq.x, fq.z), hr = Math.sqrt(Math.max(0, 0.34 * 0.34 - fq.y * fq.y)); if (rr > 0.05 && fq.z < 0.15) need = Math.max(need, (hr + 0.006) / rr); } }
+            need = Math.min(1.3, need); if (need > 1.001) for (const o of straps) o.scale.multiplyScalar(need); root.updateMatrixWorld(true); } }   // the snorkel and the strap follow the mask
+        const eb = [[9, 9, 9, -9, -9, -9], [9, 9, 9, -9, -9, -9]];   // per side: bounding box of the eye in skull space
+        for (const em of eyeMeshes) { const pa = em.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { fq.fromBufferAttribute(pa, i).applyMatrix4(em.matrixWorld).applyMatrix4(invSk); const e = eb[fq.x < 0 ? 0 : 1]; e[0] = Math.min(e[0], fq.x); e[1] = Math.min(e[1], fq.y); e[2] = Math.min(e[2], fq.z); e[3] = Math.max(e[3], fq.x); e[4] = Math.max(e[4], fq.y); e[5] = Math.max(e[5], fq.z); } }
+        const tubes = snork.filter((o) => o.geometry.type === 'TubeGeometry' && !o.userData.isOutline), zs = skull.getWorldScale(new THREE.Vector3()).z / (fitG.getWorldScale(new THREE.Vector3()).z || 1);
+        const inEye = (dz) => { for (const o of tubes) { const pa = o.geometry.attributes.position; for (let i = 0; i < pa.count; i++) { fq.fromBufferAttribute(pa, i).applyMatrix4(o.matrixWorld).applyMatrix4(invSk); fq.z += dz; const e = eb[fq.x < 0 ? 0 : 1]; if (e[3] < e[0]) continue;
+            if (((fq.x - (e[0] + e[3]) / 2) / ((e[3] - e[0]) * 0.525)) ** 2 + ((fq.y - (e[1] + e[4]) / 2) / ((e[4] - e[1]) * 0.525)) ** 2 + ((fq.z - (e[2] + e[5]) / 2) / ((e[5] - e[2]) * 0.525)) ** 2 < 1) return true; } } return false; };
+        let dz = 0; while (dz < 0.08 && inEye(dz)) dz += 0.01;
+        if (dz > 0) for (const o of snork) o.position.z += dz * zs;
+        if (hand === 'L' && P.eye === 'frog' && !GI.face) { for (const o of snork) { o.position.x *= -1; o.scale.x *= -1; } root.updateMatrixWorld(true); }   /* p157: the frog's snorkel on the side away from the racket hand */
+        if (!GI.face && P.eye !== 'frog' && tubes.length) {   // round 6 (patches 82, 86): level strap, snorkel outside the head, both clear of ears and eyes
+          root.updateMatrixWorld(true);
+          const sW = skull.getWorldScale(new THREE.Vector3()), toH = new THREE.Matrix4().makeScale(sW.x, sW.y, sW.z).multiply(invSk), fs = fitG.getWorldScale(new THREE.Vector3()).x || 1;
+          const old = mask.children.filter((o) => o.isMesh && o.geometry.type === 'TorusGeometry' && o.geometry.parameters.radius >= 0.5), dkM = (old.find((o) => !o.userData.isOutline) || {}).material;
+          if (hand === 'L') { for (const o of snork) if (o.geometry.type === 'SphereGeometry') o.position.x *= -1; if (!memo.dvFit) for (const q of tubes[0].geometry.parameters.path.points) q.x *= -1; root.updateMatrixWorld(true); }   /* p150: snorkel on the side away from the racket hand */
+          const tb = tubes[0], hullT = snork.find((o) => o.geometry.type === 'TubeGeometry' && o.userData.isOutline);
+          let dv = memo.dvFit;
+          if (!dv) {
+            const HA = 0.34 * sW.x, HB = 0.34 * sW.y, HC = 0.34 * sW.z, HtoFit = new THREE.Matrix4().copy(fitG.matrixWorld).invert().multiply(new THREE.Matrix4().copy(toH).invert());   // head frame: metric, centre of the skull at 0
+            const rho = (th, y) => Math.sqrt(Math.max(0.02, 1 - (y / HB) ** 2)) / Math.sqrt((Math.sin(th) / HA) ** 2 + (Math.cos(th) / HC) ** 2);
+            const lp = lgs.filter(([lg]) => { for (let p = lg; p; p = p.parent) if (p === headGear) return true; return false; }).map(([lg]) => (lg.userData.dvP0 ? lg.userData.dvP0.clone() : lg.getWorldPosition(new THREE.Vector3())).applyMatrix4(toH));
+            let ys = 0, th1 = 0; for (const q of lp) { ys += q.y / lp.length; th1 += Math.atan2(Math.abs(q.x), q.z) / lp.length; } th1 = (lp.length ? th1 : 0.5) + 0.3; ys = THREE.MathUtils.clamp(ys, -0.8 * HB, 0.8 * HB);
+            // everything that sticks out of the skull (ears, horns, mane, wool, cheeks, muzzle, eyes) as points in the head frame
+            const obs = [], isEye = new Set(eyeMeshes);
+            (function walk(o) { if (o === headGear || o === faceG || o === skull || !o.visible) return; if (o.isMesh && !o.userData.isOutline && o.geometry.attributes.position) { const pa = o.geometry.attributes.position, st = Math.max(1, Math.ceil(pa.count / 120)), mm = new THREE.Matrix4().multiplyMatrices(toH, o.matrixWorld), ey = isEye.has(o); for (let i = 0; i < pa.count; i += st) { const q = new THREE.Vector3().fromBufferAttribute(pa, i).applyMatrix4(mm); q.eye = ey; q.az = Math.atan2(q.x, q.z); q.rr = Math.hypot(q.x, q.z); obs.push(q); } } for (const ch of o.children) walk(ch); })(head);
+            const wrapR = (az, y, win) => { const r0 = rho(az, y); let r = r0; for (const q of obs) { if (q.eye || Math.abs(q.y - y) > win) continue; let da = Math.abs(q.az - az); if (da > Math.PI) da = 2 * Math.PI - da; if (da < 0.13 && q.rr > r) r = q.rr; } return Math.min(r, r0 + 0.10); };   /* p155 */
+            // strap
+            const sr = 0.06 * fs, yAt = (az, dl) => THREE.MathUtils.clamp(ys + dl * (1 - Math.cos(az)) / 2, -0.85 * HB, 0.85 * HB);
+            const sCost = (dl) => { let n = 0; for (const q of obs) { if (q.eye) continue; const az = q.az < 0 ? q.az + 2 * Math.PI : q.az; if (az < th1 || az > 2 * Math.PI - th1) continue; const y = yAt(az, dl); if (Math.abs(q.y - y) < sr + 0.004 && q.rr > rho(az, y) + 0.10) n++; } return n; };
+            let bd = [1e9, 0]; for (const dl of [0, 0.04, -0.04, 0.08, -0.08, 0.12, -0.12, -0.16, 0.16, -0.2, 0.2, -0.26, 0.26]) { const v = sCost(dl) + Math.abs(dl) * 20; if (v < bd[0]) bd = [v, dl]; }
+            const rs = [], sy = []; for (let k = 0; k <= 44; k++) { const az = th1 + (2 * Math.PI - 2 * th1) * k / 44, y = yAt(az, bd[1]); sy.push(y); rs.push(wrapR(az > Math.PI ? az - 2 * Math.PI : az, y, sr + 0.02)); }
+            for (let pass = 0; pass < 2; pass++) { const r1 = rs.slice(); for (let k = 1; k < 44; k++) rs[k] = Math.max(r1[k], 0.25 * r1[k - 1] + 0.5 * r1[k] + 0.25 * r1[k + 1]); }
+            const sp = []; for (let k = 0; k <= 44; k++) { const az = th1 + (2 * Math.PI - 2 * th1) * k / 44, r = rs[k] + 0.02 * fs + 0.006;   /* p144: the flat strap lies on the surface */ sp.push(new THREE.Vector3(Math.sin(az) * r, sy[k], Math.cos(az) * r).applyMatrix4(HtoFit)); }
+            // snorkel
+            const path0 = tb.geometry.parameters.path, M = path0.getPoint(0).applyMatrix4(tb.matrixWorld).applyMatrix4(toH), sd = Math.sign(path0.getPoint(1).applyMatrix4(tb.matrixWorld).applyMatrix4(toH).x) || 1, wr = 0.075 * fs, eps = wr + 0.006;
+            let ebot = 9; for (const q of obs) if (q.eye && q.x * sd > 0) ebot = Math.min(ebot, q.y);
+            const side0 = obs.filter((q) => q.x * sd > -0.04), sst = Math.max(1, Math.ceil(side0.length / 500)), side = side0.filter((q, i) => q.eye || i % sst === 0);
+            const wrapC = new Map(), wrapM = (az, y) => { const k = az + '|' + y; let r = wrapC.get(k); if (r === undefined) { r = wrapR(az, y, wr + 0.006); wrapC.set(k, r); } return r; };   /* p174 */
+            const build = ([th, off, lean, top, dy]) => { const M2 = M.clone(); M2.y += dy; const yl = Math.max(-0.8 * HB, Math.min(M2.y, ebot - wr - 0.012)), ye = Math.max(ys, yl + 0.05), yTop = HB * top, Rv = rho(th, Math.min(Math.max(ye, 0), yTop)) + eps + off;
+              const Pt = (t, y, rr) => new THREE.Vector3(sd * Math.sin(t) * rr, y, Math.cos(t) * rr), S = (t, y) => Pt(t, y, wrapM(sd * t, y) + eps), y3 = yl + 0.6 * (ye - yl);
+              const pts = [M2, S(0.3, (M2.y + yl) / 2), S(0.62, yl), S(0.55 * th + 0.3, yl + 0.12 * (ye - yl)), Pt(th, y3, Math.max(Rv, wrapM(sd * th, y3) + eps)), Pt(th, ye, Rv), Pt(th, (ye + yTop) / 2, Rv), Pt(th, yTop, Rv)];
+              pts[6].z -= lean * (pts[6].y - ye); pts[7].z -= lean * (pts[7].y - ye); return new THREE.CatmullRomCurve3(pts, false, 'centripetal'); };
+            const tcH = new THREE.Vector3(0, tc, 0).applyMatrix4(up.matrixWorld).applyMatrix4(toH), us = up.getWorldScale(new THREE.Vector3()).x, lim2 = (wr + 0.006) ** 2;
+            const gc = Math.sqrt(lim2) * 1.0001, grid = new Map(); for (const o of side) { const k = (Math.floor(o.x / gc) + 512) * 1048576 + (Math.floor(o.y / gc) + 512) * 1024 + Math.floor(o.z / gc) + 512; let cl = grid.get(k); if (!cl) grid.set(k, cl = []); cl.push(o); }   /* p174: head samples in cells */
+            const cost = (c5) => { const cv = build(c5), M2y = M.y + c5[4]; let n = 0; for (let k = 2; k <= 36; k++) { const q = cv.getPoint(k / 36); if (((q.x - tcH.x) / (0.27 * tx * us + wr)) ** 2 + ((q.y - tcH.y) / (0.27 * ty * us + wr)) ** 2 + ((q.z - tcH.z) / (0.27 * tz * us + wr)) ** 2 < 1) n += 4;
+                const nearM = Math.hypot(q.x - M.x, q.y - M2y, q.z - M.z) < 0.06, gx = Math.floor(q.x / gc), gy = Math.floor(q.y / gc), gz = Math.floor(q.z / gc); for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) for (let iz = gz - 1; iz <= gz + 1; iz++) { const cl = grid.get((ix + 512) * 1048576 + (iy + 512) * 1024 + iz + 512); if (cl) for (const o of cl) if ((o.eye || !nearM) && q.distanceToSquared(o) < lim2) n += o.eye ? 6 : 1; } } return n; };
+            let best = null;
+            search: for (const dy of [0, 0.04]) for (const top of [1.25, 0.95]) for (const lean of [0, 0.3]) for (const off of [0, 0.02, 0.045, 0.08]) for (const th of [1.57, 1.85, 1.3, 2.1]) { const c5 = [th, off, lean, top, dy], n = cost(c5), v = n + off * 20 + Math.abs(th - 1.57) * 2 + lean * 2 + (1.25 - top) * 3 + dy * 30; if (!best || v < best[0]) best = [v, c5]; if (!n) break search; }
+            const cvH = build(best[1]), cp = cvH.getPoints(40).map((q) => q.applyMatrix4(HtoFit));
+            const flat = (arr) => { const o = []; for (const q of arr) o.push(q.x, q.y, q.z); return o; };
+            dv = memo.dvFit = { strap: flat(sp), snork: flat(cp), dy: best[1][4] / (fitG.getWorldScale(new THREE.Vector3()).y || 1) };
+          }
+          const unflat = (arr) => { const o = []; for (let i = 0; i < arr.length; i += 3) o.push(new THREE.Vector3(arr[i], arr[i + 1], arr[i + 2])); return o; };
+          if (dkM) { for (const o of old) { mask.remove(o); o.geometry.dispose(); }
+            const ribbon = (cv, n, w, t) => { const pos = [], idx = [], Pp = new THREE.Vector3(), Tt = new THREE.Vector3(), Nn = new THREE.Vector3(), Bb = new THREE.Vector3();   /* p144: flat strap */
+              for (let i = 0; i <= n; i++) { cv.getPoint(i / n, Pp); cv.getTangent(i / n, Tt); Nn.set(Pp.x, 0, Pp.z).normalize(); Bb.crossVectors(Tt, Nn).normalize(); for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) pos.push(Pp.x + (Nn.x * a * t + Bb.x * b * w) / 2, Pp.y + (Nn.y * a * t + Bb.y * b * w) / 2, Pp.z + (Nn.z * a * t + Bb.z * b * w) / 2); }
+              for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, b = i * 4 + (k + 1) % 4; idx.push(a, b, b + 4, a, b + 4, a + 4); }
+              const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); ge.setIndex(idx); ge.computeVertexNormals(); return ge; };
+            const sc = new THREE.CatmullRomCurve3(unflat(dv.strap)), hl = new THREE.Mesh(ribbon(sc, 66, 0.165, 0.085), OUTLINE); hl.userData.isOutline = true; hl.userData.noOutline = true; fitG.add(hl);
+            const sm = new THREE.Mesh(ribbon(sc, 66, 0.12, 0.04), dkM); sm.userData.noOutline = true; fitG.add(sm); }
+          const cvF = new THREE.CatmullRomCurve3(unflat(dv.snork));
+          tb.geometry.dispose(); tb.geometry = new THREE.TubeGeometry(cvF, 44, 0.075, 8); tb.position.set(0, 0, 0); if (hullT) { hullT.geometry.dispose(); hullT.geometry = new THREE.TubeGeometry(cvF, 44, 0.1, 8); hullT.position.set(0, 0, 0); }
+          for (const o of snork) { if (o.geometry.type === 'SphereGeometry') o.position.y += dv.dy; else if (o.geometry.type === 'CylinderGeometry') { o.position.copy(cvF.getPoint(0.9)); o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), cvF.getTangent(0.9).normalize()); } }
+          root.updateMatrixWorld(true);
+        }
+      }
+    }
+    // The puff tails sit high on these three rigs. Keep the float's lower arc above them
+    // after the general tail solver has finished its payload search.
+    if (GI.back === 'bc_back' && ['bear','panda','sheep'].includes(c.id)) backG.position.y += .05;
+    // Final seat correction for compact and winged back rigs.
+     const seatZ = GI.back === 'as_back'
+       ? ({ bunny: .014, fox: .088, duck: .040 }[c.id] || 0)
+       : 0;   /* p123 */
+    if (seatZ) for (const part of backG.children) {
+      if (part.userData.fitStrap || part.userData.fitLoop !== undefined) continue;
+      part.position.z += seatZ;
+    }
+     if (GI.back === 'as_back' && c.id === 'bunny') {
+       for (const part of backG.children) {
+         if (part.userData.fitStrap || part.userData.fitLoop !== undefined) continue;
+         part.position.y += .05;
+       }
+     }
+    FIT_MEMO.set(memoKey, memo);
+  }
+  { // pose round (pz02): the peach-branch sash lies round the chest - it does not go aside with the branch; a branch that the tail / wing fit
+    // moved away is laid on the sash again (nearest point on the back) and leant outwards there, clear of the head
+    const sash = backG.children.find((o) => o.userData.fitSash), stem = backG.children.find((o) => o.userData.fitStem);
+    if (sash) { sash.position.set(0, 0, 0); sash.quaternion.identity(); sash.scale.set(1, 1, 1); const sv = TT_SASH[c.id]; if (sv) { sash.geometry.dispose(); sash.geometry = sash.userData.fitSashMake(sv[0], sv[1], sv[2] || 0); } }
+    if (sash && stem) {
+      const pa = sash.geometry.attributes.position, cen = [], ax = [], v = new THREE.Vector3(); stem.updateMatrix();
+      for (let j = 0; j * 2 + 1 < pa.count; j++) { const p = new THREE.Vector3().fromBufferAttribute(pa, j * 2).add(v.fromBufferAttribute(pa, j * 2 + 1)).multiplyScalar(0.5); if (p.z < 0) { p.j = j; cen.push(p); } }
+      for (const m of stem.children.filter((o) => o.isMesh && o.geometry.type === 'CylinderGeometry').slice(0, 2)) { m.updateMatrix(); const hh = m.geometry.parameters.height / 2; for (const s of [-1, -0.5, 0, 0.5, 1]) ax.push(new THREE.Vector3(0, s * hh, 0).applyMatrix4(m.matrix).applyMatrix4(stem.matrix)); }
+      let best = Infinity, at = null, to = null; for (const p of cen) for (const q of ax) { const d = p.distanceToSquared(q); if (d < best) { best = d; at = q; to = p; } }
+      const tb = TT_BRANCH[c.id] || [0.6, 1, 0, 0];   // [lean out, size, steps along the sash towards the spine, lean back]
+      if (to && best > 0.03 * 0.03 && tb[0] !== null) { const Z = new THREE.Vector3(0, 0, 1), X = new THREE.Vector3(1, 0, 0), lean = -(Math.sign(at.x) || h) * tb[0];   // out = away from the side it stands on
+        if (tb[2]) { const j2 = to.j + (to.j > 20 ? 1 : -1) * tb[2], p2 = cen.find((p) => p.j === j2); if (p2) to = p2; }
+        stem.position.add(v.copy(to).sub(at)).sub(to).multiplyScalar(tb[1]).applyAxisAngle(Z, lean).applyAxisAngle(X, -tb[3]).add(to); stem.scale.multiplyScalar(tb[1]); stem.rotateOnWorldAxis(Z, lean); stem.rotateOnWorldAxis(X, -tb[3]);
+        if (tb[4]) stem.position.add(v.set(to.x, 0, to.z).normalize().multiplyScalar(tb[4])); }
+    }
+  }
   for (const gg of [headGear, faceG, neckG, backG]) mergeStaticGroup(gg);
   root.traverse((m) => { if (m.isMesh && !m.userData.isOutline && !(m.material && m.material.transparent)) m.castShadow = true; });
   scene.add(root);
-  const mdl = { root, body, head, arm, armEl: A.el, wrist, free, freeEl: F.el, freeWr: F.wr, feet, h, hips: hipsPv.p,
+  for (const foot of feet) {
+    const points = [], v = new THREE.Vector3();
+    foot.updateWorldMatrix(true, true);
+    const inv = new THREE.Matrix4().copy(foot.matrixWorld).invert();
+    foot.traverseVisible(o => {
+      if (!o.isMesh || o.userData.isOutline) return;
+      const positions = o.geometry.attributes.position, matrix = new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld);
+      for (let i = 0; i < positions.count; i++) {
+        v.fromBufferAttribute(positions,i).applyMatrix4(matrix); points.push(v.x,v.y,v.z);
+      }
+    });
+    foot.userData.solePoints = new Float32Array(points);
+  }
+  const mdl = { skull, root, body, head, arm, armEl: A.el, wrist, free, freeEl: F.el, freeWr: F.wr, freePaw: F.paw, feet, h, hips: hipsPv.p,
     rig: { hips: hipsPv.p, chest: chestPv.p, hipY, ankleY, legs },
     netRoom: Math.max(1, P.size * P.head * P.sq[0] / 1.274) * (c.ear === 'koala' ? 1.2 : 1),   // big-headed characters need more room in front of them at the net
     gear: { headGear, wristGear, shoes: feet, neck: neckG, back: backG, face: faceG, torso, shorts } };   // detachable groups for the later gear system
+  // Both actual paws and their wristbands are children of the elbows.
+  mdl.netOffset = 0;
+  const netParts = (groups) => {
+    const meshes = [];
+    for (const group of groups) group.traverseVisible(mesh => {
+      if (!mesh.isMesh) return;
+      meshes.push(mesh);
+      const geometry = mesh.geometry;
+      if (!geometry.boundingBox) geometry.computeBoundingBox();
+      while (netVertices.length < geometry.attributes.position.count) netVertices.push(new THREE.Vector3());
+    });
+    return meshes;
+  };
+  mdl.netRacket = netParts([mdl.armEl]);
+  mdl.netOther = netParts([mdl.freeEl, headGear]);
   // dive clearance, measured once from this model's own meshes: how far the lying body has to be lifted for the torso
   // to rest on the floor, and how far the head tips back so the face / snout does not go through it
   {
@@ -1966,9 +4941,17 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
       }
       if (part) sets[part].push(o);
     });
-    const low = (list) => {
+    const lowB = new Map(), low = (list) => {
       root.updateMatrixWorld(true); let lo = Infinity;
-      for (const o of list) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (V.y < lo) lo = V.y; } }
+      for (const o of list) { const p = o.geometry.attributes.position;
+        if (p.isInterleavedBufferAttribute || p.normalized || p.itemSize !== 3) { for (let i = 0; i < p.count; i++) { V.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (V.y < lo) lo = V.y; } continue; }
+        const A = p.array, n = p.count, e = o.matrixWorld.elements;
+        if (e[3] === 0 && e[7] === 0 && e[11] === 0 && e[15] === 1 && n > 8) { let b = lowB.get(o); if (b === undefined) lowB.set(o, b = 0); else   // (the ball is worked out at the second visit: most builds measure the head once)
+          if (!b || b.A !== A || b.n !== n) { let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity; for (let i = 0; i < n; i++) { const x = A[i * 3], y = A[i * 3 + 1], z = A[i * 3 + 2]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+            const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2; let r2 = 0; for (let i = 0; i < n; i++) { const dx = A[i * 3] - cx, dy = A[i * 3 + 1] - cy, dz = A[i * 3 + 2] - cz, d2 = dx * dx + dy * dy + dz * dz; if (d2 > r2) r2 = d2; }
+            b = { A, n, cx, cy, cz, r: Math.sqrt(r2) }; lowB.set(o, b); }
+          if (b && e[1] * b.cx + e[5] * b.cy + e[9] * b.cz + e[13] - b.r * Math.sqrt(e[1] * e[1] + e[5] * e[5] + e[9] * e[9]) * 1.0001 - 1e-7 > lo) continue; }   // every vertex of this mesh is higher than the lowest point so far
+        lo = fitLowY(A, n, e, lo); }
       return lo;
     };
     const keep = [body.rotation.x, body.position.y, head.rotation.x];
@@ -2010,9 +4993,21 @@ function buildCharacter(c, teamColor, scale, hand, gearIds) {
     for (const j of tailJoints) { j.g.rotation.x = j.rx + sp.x * j.k; j.g.rotation.z = sp.z * j.k * 0.8; }
     for (const e of earJoints) { e.g.rotation.x = e.rx + sp.e * e.soft * 0.6; e.g.rotation.z = e.rz - e.s * sp.z * e.soft * 0.15 + e.s * Math.abs(sp.e) * e.soft * 0.1; }
   };
+  mdl.fitBubble = fitBubbleK;
+  if (displayPose) {
+    const spread = P.pouches ? .55 : .46;
+    setArm(mdl, 'arm', lowerShoulders ? { s: [-.40, spread], e: [-.75, .15], w: -.73 } : POSE.serve, 0, 0);
+    if (lowerShoulders) setArm(mdl, 'free', { s: [-.18, spread], e: [-.53, 0], w: 0 }, 0, 0);
+  }
   return mdl;
 }
 
+function heldCork(mdl, target) {
+  // Pin the near lip of the skirt to the fingers. The cork hangs outboard below it.
+  mdl.freeWr.getWorldPosition(target);
+  const side = new THREE.Vector3(-mdl.h*.35, 0, .937).applyQuaternion(mdl.root.quaternion);
+  return target.addScaledVector(side,.222).addScaledVector(upV,-.17);
+}
 function buildShuttle() {
   const g = new THREE.Group();
   const cork = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), toon(0xfff4e0)); g.add(cork);
@@ -2021,6 +5016,26 @@ function buildShuttle() {
   skirt.position.y = -0.08; g.add(skirt);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.004, 4, 16), basic(0x6b8cff)); ring.rotation.x = Math.PI / 2; ring.position.y = -0.06; g.add(ring);
   addOutlines(g, 0.008); g.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  // Draw a small two-tone dot where foreground geometry hides the flying shuttle.
+  const cue = new THREE.Mesh(new THREE.CircleGeometry(0.09, 20), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, depthFunc: THREE.GreaterDepth,
+    vertexShader: `varying vec2 disk;
+      void main() {
+        disk = uv * 2.0 - 1.0;
+        vec4 center = modelViewMatrix * vec4(0., 0., 0., 1.);
+        vec4 projected = projectionMatrix * vec4(center.xy + position.xy, center.zw);
+        // Test just ahead of the full shuttle so its feathers cannot trigger the cue.
+        vec4 front = projectionMatrix * vec4(center.xy, center.z + 0.32, 1.);
+        projected.z = (front.z / front.w) * projected.w;
+        gl_Position = projected;
+      }`,
+    fragmentShader: `varying vec2 disk;
+      void main() {
+        vec3 color = mix(vec3(1., .95, .76), vec3(.19, .14, .12), smoothstep(.64, .78, length(disk)));
+        gl_FragColor = vec4(color, .9);
+      }`
+  }));
+  cue.renderOrder = 8; cue.visible = false; g.add(cue); g.userData.occlusionCue = cue;
   g.scale.setScalar(1.8); scene.add(g); return g;
 }
 
@@ -2090,9 +5105,9 @@ markerEdge.position.z = -0.002; markerEdge.renderOrder = 19;
 const markerDotEdge = new THREE.Mesh(new THREE.CircleGeometry(0.14, 20), basic(0x14122e, { transparent: true, opacity: 0.85, depthWrite: false }));
 markerDotEdge.position.z = -0.001;
 marker.add(markerEdge); marker.add(markerX); marker.add(markerDotEdge); marker.add(markerDot);
-// always drawn on top so the call is visible even when a player is standing on the spot
-for (const mm of [marker, markerDot, ...markerX.children]) { mm.material.depthTest = false; mm.renderOrder = 21; }
-for (const mm of [markerEdge, markerDotEdge]) { mm.material.depthTest = false; mm.renderOrder = 20; }
+// Draw the call over its border, with both layers occluded by the player.
+for (const mm of [marker, markerDot, ...markerX.children]) mm.renderOrder = 21;
+for (const mm of [markerEdge, markerDotEdge]) mm.renderOrder = 20;
 const reachRing = new THREE.Mesh(new THREE.RingGeometry(1.0, 1.06, 40), basic(0xffffff, { transparent: true, opacity: 0.25, depthWrite: false }));
 reachRing.rotation.x = -Math.PI / 2; reachRing.position.y = 0.04; reachRing.visible = false; scene.add(reachRing);
 // aim preview: where the charged shot will land
@@ -2136,12 +5151,14 @@ function beginSession(kind, m, me, extra) {
   const mates = new Set(m.athletes.filter((a) => a.team === session.myTeam).map((a) => a.i));
   session.models = m.athletes.map((a) => {
     const model = buildCharacter(charById(a.char), mates.has(a.i) ? 0xff7a59 : 0x6b8cff, PLAYER_SCALE, a.hand, a.gear);
+    serveWarm(model);   // A8: serve clouds and grids, once per match character
     const shadow = blob(0.95);
     let tag = null;
     if (kind !== 'local' || m.doubles) {
       tag = nameSprite(a.i === me ? 'Bạn' : a.name, mates.has(a.i) ? '#ff7a59' : '#6b8cff');
       model.root.add(tag); tag.position.y = 1.95;
     }
+    model.root.rotation.y = a.team === 0 ? Math.PI : 0;   // start already facing the net (the model used to start facing the camera and turn round during the first second)
     return { model, shadow, tag, emoteSprite: null, emoteShown: 0, yaw: a.team === 0 ? Math.PI : 0 };
   });
   shuttleMesh = buildShuttle(); shuttleShadow = blob(0.4);
@@ -2161,8 +5178,8 @@ function beginSession(kind, m, me, extra) {
   $('nameA').textContent = $('nameA').title = teamNames(L); $('nameB').textContent = $('nameB').title = teamNames(1 - L);
   session.gamesTxt = '';
   setTargetText();
-  $('venueName').textContent = S.VENUES[m.opts.venue].name;
-  $('wind').classList.toggle('hidden', S.VENUES[m.opts.venue].wind === 'none');
+  $('venueName').textContent = (S.VENUES[m.opts.venue] || S.VENUES[0]).name;
+  $('wind').classList.toggle('hidden', (S.VENUES[m.opts.venue] || S.VENUES[0]).wind === 'none');
   lastScore = '';
   updateScore();
   paused = false;
@@ -2184,7 +5201,7 @@ function beginSession(kind, m, me, extra) {
     } else help.classList.add('hidden');
   } else help.classList.add('hidden');
   Sound.whistle();
-  if (me >= 0 && !P.venues.includes(S.VENUES[m.opts.venue].id)) { P.venues.push(S.VENUES[m.opts.venue].id); saveAll(); }
+  if (me >= 0 && !P.venues.includes((S.VENUES[m.opts.venue] || S.VENUES[0]).id)) { P.venues.push((S.VENUES[m.opts.venue] || S.VENUES[0]).id); saveAll(); }
 }
 
 function endSession() {
@@ -2239,10 +5256,17 @@ const chargeNow = () => (hold.on ? clamp((performance.now() - hold.t0) / 1000 / 
 // simple controls: one key per shot; each maps to a fixed power the sim understands
 const SHOT_POWER = { hit: 0.55, smash: 0.9, drop: 0.12 };
 const queued = { power: -1, until: 0 };
+function submitShotPower(power) {
+  edges.hit = true;
+  edges.power = power;
+  const m = session.m, shuttle = m.shuttle, player = m.athletes[session.me];
+  if (session.kind !== 'local' && m.state === 'rally' && shuttle.live && shuttle.lastTeam !== player.team)
+    session.windupInput = {power, until: performance.now() + 1000};
+}
 function pressShot(kind) {
   if (!session || session.me < 0 || paused || session.over) return;
   const p = SHOT_POWER[kind];
-  edges.hit = true; edges.power = p;
+  submitShotPower(p);
   hold.last = p; hold.shownUntil = performance.now() + 450;
   queued.power = p; queued.until = performance.now() + 1500;
   if (tm.shown && tm.t !== null) tm.press = tm.t;   // mark on the timing meter where you pressed
@@ -2258,7 +5282,7 @@ function releaseHold() {
   if (!hold.on) return;
   const p = chargeNow();
   hold.on = false; hold.last = p; hold.shownUntil = performance.now() + 450;
-  edges.hit = true; edges.power = p;
+  submitShotPower(p);
 }
 const touchVec = { x: 0, y: 0 };
 let rebinding = null;
@@ -2401,16 +5425,21 @@ function popup(text, cls, pos) {
 }
 // Money shown in the top bars: whole up to 99 999, then 100K … 999K, 1.23M, 4.5B (cut, never rounded up: it must not show more than you have).
 function fmtN(n) {
-  n = Math.floor(+n || 0); if (n < 100000) return String(n);
+  n = Math.floor(+n || 0); if (n < 100000) return n.toLocaleString('vi-VN');
   const cut = (v, u) => { const d = v >= 100 ? 0 : v >= 10 ? 1 : 2, k = Math.pow(10, d); return String(Math.floor(v * k) / k) + u; };
   return n < 1e6 ? Math.floor(n / 1000) + 'K' : n < 1e9 ? cut(n / 1e6, 'M') : cut(n / 1e9, 'B');
 }
 // A notice at the top of the screen: icon in a disc, title, a quiet second line; an amount ("−600 vàng") becomes a chip with its coin.
-function toast(title, sub, ic) {
+function toast(title, sub, ic, detail) {
   const el = document.createElement('div'); el.className = 'toast';
   const m = /^([−+-])\s?(\d+)(?: (vàng|kim cương|mảnh))?$/.exec(sub || '');
-  const amt = m ? `<em class="t-amt${m[1] === '+' ? ' plus' : ''}">${m[1] === '+' ? '+' : '−'}${fmtN(m[2])}<i class="${m[3] === 'kim cương' ? 'gem' : m[3] === 'mảnh' ? 'shard' : 'coin'}"></i></em>` : '';
-  el.innerHTML = (ic ? `<i class="t-ic">${icon(ic)}</i>` : '') + `<span class="t-tx"><b>${esc(title)}</b>${sub && !m ? `<small>${esc(sub)}</small>` : ''}</span>` + amt;
+  const unit = m ? m[3] || 'vàng' : '';
+  const sign = m && m[1] === '+' ? '+' : '−';
+  const amount = m ? Number(m[2]).toLocaleString('vi-VN') : '';
+  const amt = m ? `<em class="t-amt${sign === '+' ? ' plus' : ''}"><span>${sign}</span><strong>${amount}</strong><i role="img" aria-label="${unit}" class="${unit === 'kim cương' ? 'gem' : unit === 'mảnh' ? 'shard' : 'coin'}"></i></em>` : '';
+  if (m && sign === '−') el.classList.add('purchase');
+  const caption = m ? detail : sub;
+  el.innerHTML = (ic ? `<i class="t-ic">${icon(ic)}</i>` : '') + `<span class="t-tx"><b>${esc(title)}</b>${caption ? `<small>${esc(caption)}</small>` : ''}</span>` + amt;
   $('toasts').appendChild(el); while ($('toasts').children.length > 3) $('toasts').firstChild.remove();
   setTimeout(() => el.remove(), 3200);
 }
@@ -2459,21 +5488,29 @@ function showSwapAsk(msg) {
 }
 
 // ================================================================ gear / shop (the server owns items and gold; this shows them and sends requests)
-const myGear = () => (wallet && wallet.equip && wallet.items ? Object.values(wallet.equip).filter((id) => wallet.items.includes(id)).map((id) => (wallet.lv && wallet.lv[id] ? id + '+' + wallet.lv[id] : id)) : []);
+// what one character wears: every character has its own outfit (wallet.outfits[char]); wallet.equip = the single loadout older servers send
+const wornMap = (char) => (!wallet ? {} : wallet.outfits ? wallet.outfits[char || profile.char] || {} : wallet.equip || {});
+const myGear = (char) => (wallet && wallet.items ? Object.values(wornMap(char)).filter((id) => wallet.items.includes(id) && S.gearById(id)).map((id) => (wallet.lv && wallet.lv[id] ? id + '+' + wallet.lv[id] : id)) : []);
 let gearSlot = 'racket', gearTry = null, gearTrySet = null;
 // what the stage character wears: my gear, with the item being looked at swapped into its slot
 function previewGear() {
   const worn = myGear(), g = gearTry && S.gearById(gearTry);
   if (screen === 'shop' && gearSlot === 'sets' && gearTrySet) { const ps = S.GEAR.filter((x) => x.set === gearTrySet), sl = new Set(ps.map((x) => x.slot)); return worn.filter((id) => !sl.has(S.gearById(id).slot)).concat(ps.map((x) => x.id)); }
-  return g ? worn.filter((id) => S.gearById(id).slot !== g.slot).concat(g.id) : worn;
+  const level = g && wallet?.lv?.[g.id];
+  return g ? worn.filter((id) => S.gearById(id).slot !== g.slot).concat(level ? g.id + '+' + level : g.id) : worn;
 }
 const STAT_NAMES = { spd: 'Tốc độ', jmp: 'Bật nhảy', pow: 'Lực đập', rch: 'Tầm với', ctl: 'Khéo léo', sta: 'Thể lực' };
+function setPerkLine(set, active) {
+  const perk = S.SET_PERKS[S.perkOf(set)];
+  return `<small class="set-perk"><b>${active ? 'Đã kích hoạt' : 'Khi đủ bộ'} · ${perk.name}</b> · +0,25 ${STAT_NAMES[perk.stat]}. ${perk.text}</small>`;
+}
 const gearModChips = (mods) => Object.entries(mods).filter(([, v]) => Math.abs(v) > 1e-9).map(([k, v]) => `<em class="${v > 0 ? 'up' : 'dn'}">${v > 0 ? '+' : '−'}${Math.round(Math.abs(v) * 100) / 100} ${STAT_NAMES[k]}</em>`).join('');
 function renderGearStats(c, shown) {
   const eff = S.effStats(c.id, shown);
+  const scale = Math.max(7, ...Object.values(eff));
   $('gearStats').innerHTML = Object.keys(STAT_NAMES).map((k) => {
     const d = Math.round((eff[k] - c.stats[k]) * 100) / 100;
-    return `<span>${STAT_NAMES[k]}</span><div class="bar"><i style="width:${Math.min(100, eff[k] / 7 * 100)}%"></i></div><b class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${d > 0 ? '+' + d : d < 0 ? '−' + Math.abs(d) : ''}</b>`;
+    return `<span>${STAT_NAMES[k]}</span><div class="bar"><i style="width:${Math.max(0, eff[k]) / scale * 100}%"></i></div><b class="${d > 0 ? 'up' : d < 0 ? 'dn' : ''}">${eff[k].toLocaleString('vi-VN')}</b>`;
   }).join('');
 }
 // Wardrobe: wear what you already own. Slot tiles stand round the character; the panel lists the owned items of the chosen slot
@@ -2524,42 +5561,145 @@ function wdDragInit() {
     const act = cancelled ? null : target(d, ev.clientX, ev.clientY), it = S.gearById(d.id);
     d.ghost.remove(); document.body.classList.remove('wd-dragging'); clearHot(); document.querySelectorAll('.wd-slot.drop').forEach((e) => e.classList.remove('drop'));
     wdDragEnd = performance.now();
-    if (act) { Sound.boop(); gearTry = null; gearSlot = it.slot; Net.send({ t: 'equip', slot: it.slot, id: act === 'on' ? it.id : null }); showPreview(true); renderGear(); }
+    if (act) { Sound.boop(); gearTry = null; gearSlot = it.slot; Net.send({ t: 'equip', char: profile.char, slot: it.slot, id: act === 'on' ? it.id : null }); showPreview(true); renderGear(); }
   };
   window.addEventListener('pointerup', (ev) => end(ev, false)); window.addEventListener('pointercancel', (ev) => end(ev, true));
   window.addEventListener('touchmove', (ev) => { if (wdDrag && wdDrag.on && ev.cancelable) ev.preventDefault(); }, { passive: false });
   window.addEventListener('contextmenu', (ev) => { if (wdDrag) ev.preventDefault(); });
 }
+function itemShardIcon(item) {
+  return `<span class="item-shard-icon" aria-hidden="true">${gearIconImg(item.id)}<i class="shard sp"></i></span>`;
+}
+function upgradePanel(item, wallet) {
+  const level = (wallet.lv || {})[item.id] || 0;
+  const maxed = level >= S.GEAR_MAX_LV, worn = myGear(), character = profile.char;
+  const otherSlots = worn.filter(id => S.gearById(id).slot !== item.slot);
+  const power = S.powerOf(character, worn), wearing = wornMap()[item.slot] === item.id;
+  const equippedPower = lv => S.powerOf(character, otherSlots.concat(item.id + '+' + lv));
+  const powerRow = (label, value) => `<div><dt>${label}</dt><dd>${value.toLocaleString('vi-VN')}</dd></div>`;
+  const totals = `<div class="upgrade-power"><h3 class="power-title">Sức mạnh tổng</h3><dl>${powerRow('Bộ đang mặc',power)}${wearing ? '' : powerRow('Nếu mặc món này ở +' + level,equippedPower(level))}${maxed ? '' : powerRow(wearing ? 'Sau khi nâng lên +' + (level+1) : 'Nếu mặc sau khi nâng lên +' + (level+1),equippedPower(level+1))}</dl></div>`;
+  const price = S.ITEM_SHARD_PRICE[item.rar], goldPrice = (S.ITEM_SHARD_GOLD || [])[item.rar] || 0;
+  const sources = `<div class="up-sources"><b>Cách kiếm mảnh</b><p>Chỉ mảnh của chính ${esc(item.name)} mới nâng được món này. Mở rương để tìm, hoặc mua thẳng 10 mảnh.</p>${maxed ? '' : `<div class="up-buy"><b>Mua 10 mảnh ${esc(item.name)}</b>${cashLine()}<div class="pay-opts">${goldPrice ? payCell(`<button class="pill buy" id="buyItemShardsGold" ${wallet.gold >= goldPrice ? '' : 'disabled'}><i class="coin" role="img" aria-label="vàng"></i>${fmtN(goldPrice)}</button>`, 'gold', goldPrice) : ''}${payCell(`<button class="pill buy gemb" id="buyItemShards" ${wallet.gems >= price ? '' : 'disabled'}><i class="gem" role="img" aria-label="kim cương"></i>${fmtN(price)}</button>`, 'gems', price)}</div></div>`}</div>`;
+  if (maxed) return `<section class="wd-up"><div class="up-level"><b>+${level}</b><span>Đã đạt tối đa</span></div>${totals}${sources}</section>`;
+  const have = (wallet.sh || {})[item.id] || 0;
+  const need = S.upgradeCost(level, item.rar, have).need, missing = Math.max(0, need - have);
+  const current = S.gearAtLv(item, level).mods, next = S.gearAtLv(item, level + 1).mods;
+  const stat = Object.keys(next).find((key) => next[key] > current[key]);
+  const benefit = stat ? `<span>${STAT_NAMES[stat]} <strong>${current[stat].toLocaleString('vi-VN')} → ${next[stat].toLocaleString('vi-VN')}</strong></span>` : '';
+  return `<section class="wd-up"><div class="up-level"><b>+${level} → +${level+1}</b>${benefit}</div>${totals}
+    <div class="up-material">${itemShardIcon(item)}<div><b>Mảnh ${esc(item.name)}</b><small>Đang có ${have}</small></div><strong>Cần ${need}</strong></div>
+    <p>${missing ? `<b>Thiếu ${missing} mảnh ${esc(item.name)}.</b>` : 'Đủ mảnh để nâng.'}</p>
+    <button class="pill buy" id="wdUp" ${missing ? 'disabled' : ''}>Nâng lên +${level+1}</button>
+    ${missing ? `<button class="pill" id="wdGetShards">Đến rương tìm mảnh</button>` : ''}
+    ${sources}</section>`;
+}
+let upgrading = false;
+function renderUpgradeView() {
+  const owned = (wallet?.items || []).map(S.gearById).filter(Boolean);
+  const worn = S.GEAR_SLOTS.map(([slot])=>owned.find(it=>it.id===wornMap()[slot])).filter(Boolean);
+  const bag = owned.filter(it=>!worn.includes(it));
+  const chosen = owned.find(it => it.id === gearTry) || owned.find(it => it.id === wornMap()[gearSlot]) ||
+    worn.find(it => (wallet.lv?.[it.id] || 0) < S.GEAR_MAX_LV) || worn[0] || owned[0];
+  const view = $('wdUpgradeView');
+  if (!chosen) {
+    view.innerHTML = wallet ? '<p>Bạn cần sở hữu một món trang bị để nâng cấp.</p><button class="pill buy" id="wdGetItem">Chọn món ở cửa hàng</button>' : '<p>Đang tải trang bị…</p>';
+    if ($('wdGetItem')) $('wdGetItem').onclick = () => navigate('shop');
+    return;
+  }
+  gearTry = chosen.id; gearSlot = chosen.slot;
+  const slotNames = Object.fromEntries(S.GEAR_SLOTS);
+  const itemLabel = it => `<span class="pick-art">${gearIconImg(it.id)}</span><span class="pick-name">${esc(it.name)}<small>${slotNames[it.slot]} · ${S.GEAR_RARITY[it.rar]} · +${wallet.lv?.[it.id] || 0}</small></span>`;
+  view.innerHTML = `<details class="up-picker"><summary>${itemLabel(chosen)}<span class="pick-change">Đổi món ▾</span></summary><div class="up-options" aria-label="Chọn trang bị"></div></details>${upgradePanel(chosen,wallet)}`;
+  const picker = view.querySelector('.up-picker'), options = view.querySelector('.up-options');
+  const buttons = list => list.map(it => `<button type="button" data-item="${it.id}" aria-pressed="${it.id === chosen.id}">${itemLabel(it)}</button>`).join('');
+  picker.ontoggle = () => {
+    if (!picker.open || options.childElementCount) return;
+    options.innerHTML = `<section><h3>Đang mặc · ${worn.length}</h3><div class="pick-grid">${buttons(worn) || '<small>Chưa mặc trang bị.</small>'}</div></section>
+      <section><div class="pick-filter"><h3>Trong túi <span class="bag-count">${bag.length}</span></h3></div><div class="pick-grid bag-items"></div></section>`;
+    const list = options.querySelector('.bag-items');
+    const showBag = (slot = '') => {
+      const visible = bag.filter(it => !slot || it.slot === slot);
+      list.innerHTML = buttons(visible) || '<small>Túi trống.</small>';
+      options.querySelector('.bag-count').textContent = visible.length;
+    };
+    showBag();
+    if (bag.length) {
+      const slots = [['','Tất cả vị trí'], ...S.GEAR_SLOTS.filter(([slot]) => bag.some(it => it.slot === slot))];
+      options.querySelector('.pick-filter').insertAdjacentHTML('beforeend', `<details class="bag-filter"><summary aria-label="Lọc đồ trong túi theo vị trí"><span>Tất cả vị trí</span></summary><div class="bag-filter-list">${slots.map(([slot,label]) => `<button type="button" data-slot="${slot}" aria-pressed="${!slot}">${label}<small>${slot ? bag.filter(it=>it.slot===slot).length : bag.length}</small></button>`).join('')}</div></details>`);
+      const filter = options.querySelector('.bag-filter'), trigger = filter.querySelector('summary');
+      filter.onclick = e => {
+        const choice = e.target.closest('button[data-slot]');
+        if (!choice) return;
+        const slot = choice.dataset.slot;
+        for (const b of filter.querySelectorAll('button')) b.setAttribute('aria-pressed', b === choice);
+        trigger.firstElementChild.textContent = slotNames[slot] || 'Tất cả vị trí';
+        filter.open = false; showBag(slot); trigger.focus();
+      };
+      filter.onkeydown = e => { if (e.key === 'Escape' && filter.open) { filter.open = false; trigger.focus(); } };
+    }
+  };
+  options.onclick = e => {
+    const button = e.target.closest('button[data-item]'); if (!button) return;
+    gearTry = button.dataset.item; renderGear(); showPreview(true); view.querySelector('summary').focus();
+  };
+  if ($('wdUp')) $('wdUp').onclick = () => { Sound.boop(); Net.send({t:'upgradeGear', id:chosen.id}); };
+  if ($('buyItemShards')) $('buyItemShards').onclick = e => {
+    if (!needNet()) return;
+    e.currentTarget.disabled = true;
+    e.currentTarget.textContent = 'Đang mua…';
+    Net.send({t:'buyItemShards', id:chosen.id});
+  };
+  if ($('wdGetShards')) $('wdGetShards').onclick = () => {
+    navigate('shop', false, 'chests'); document.querySelector('#gearList [data-chest]')?.scrollIntoView({block:'center'});
+  };
+  if ($('buyItemShardsGold')) $('buyItemShardsGold').onclick = e => {
+    if (!needNet()) return;
+    e.currentTarget.disabled = true; e.currentTarget.textContent = 'Đang mua…';
+    Net.send({t:'buyItemShards', id:chosen.id, pay:'gold'});
+  };
+}
+$('wdUpgradeMode').onclick = () => { upgrading = true; renderGear(); showPreview(true); };
+$('wdWearMode').onclick = () => { upgrading = false; renderGear(); showPreview(true); };
 function renderGear() {
-  if (gearSlot === 'sets' || gearSlot === 'chests') gearSlot = 'head';
+  renderOutfitBar();
+  const wornSets = S.setBonus(myGear()).sort((a,b) => b.n/b.size - a.n/a.size);
+  $('wdSetStatus').innerHTML = wornSets.map(s => {
+    const full = s.n === s.size, next = S.setTiers(s.id).find(([n]) => n > s.n);
+    const bonus = s.bonus ? `Đang cộng +${s.bonus.toLocaleString('vi-VN')} ${STAT_NAMES[s.stat]}` : '';
+    const goal = next ? `Thêm ${next[0]-s.n} món để đạt +${next[1].toLocaleString('vi-VN')} ${STAT_NAMES[s.stat]}` : '';
+    return `<div class="set-status${full ? ' complete' : ''}"><div><b>Bộ ${esc(s.name)}</b><strong>${full ? '✓ Đủ bộ' : 'Đang mặc'} · ${s.n}/${s.size}</strong></div><div class="set-pieces" aria-hidden="true">${Array.from({length:s.size},(_,i)=>i<s.n?'<i class="worn"></i>':'<i></i>').join('')}</div><small>${[bonus,goal].filter(Boolean).join(' · ')}</small>${setPerkLine(s,full)}</div>`;
+  }).join('');
+  $('s-gear').classList.toggle('upgrading', upgrading);
+  $('wdUpgradeMode').setAttribute('aria-pressed', String(upgrading));
+  $('wdWearMode').setAttribute('aria-pressed', String(!upgrading));
+  $('wdUpgradeView').classList.toggle('hidden', !upgrading);
+  if (upgrading) { renderUpgradeView(); $('stageName').textContent = charById(profile.char).name; return; }
+  $('wdUpgradeView').replaceChildren();
+  if (gearSlot === 'sets' || gearSlot === 'chests' || gearSlot === 'daily') gearSlot = 'head';
   if (!wdDragInit.done) { wdDragInit.done = true; wdDragInit(); }
   const c = charById(profile.char), worn = myGear(), set = S.gearSet(worn), shown = previewGear(), items = (wallet && wallet.items) || [];
   const slotName = (S.GEAR_SLOTS.find((s) => s[0] === gearSlot) || ['', ''])[1], cur = set[gearSlot] || null;
-  $('wdSlots').innerHTML = S.GEAR_SLOTS.map(([k, n]) => { const it = set[k]; return `<button class="wd-slot${k === gearSlot ? ' on' : ''}${it ? ' r' + it.rar : ' empty'}" data-slot="${k}">${it ? gearIconImg(it.id) : '<i>+</i>'}<span>${n}</span></button>`; }).join('');
+  const levelBadge = id => wallet?.lv?.[id] > 0 ? `<strong class="wd-lv">+${wallet.lv[id]}</strong>` : '';
+  $('wdSlots').innerHTML = S.GEAR_SLOTS.map(([k, n]) => { const it = set[k]; return `<button class="wd-slot${k === gearSlot ? ' on' : ''}${it ? ' r' + it.rar : ' empty'}" data-slot="${k}">${it ? gearIconImg(it.id) + levelBadge(it.id) : '<i>+</i>'}<span>${n}</span></button>`; }).join('');
   const own = S.GEAR.filter((it) => it.slot === gearSlot && items.includes(it.id));
   $('wdSlotName').textContent = slotName; $('wdCount').textContent = wallet ? `${own.length}/${S.GEAR.filter((it) => it.slot === gearSlot).length} món đã có` : '';
   $('wdInv').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Trang bị cần có mạng.</p>'
-    : own.length ? own.map((it) => `<button class="wd-item r${it.rar}${cur && cur.id === it.id ? ' worn' : ''}${gearTry === it.id ? ' on' : ''}" data-item="${it.id}">${gearIconImg(it.id)}<span>${esc(it.name)}</span>${cur && cur.id === it.id ? '<em>Đang mặc</em>' : ''}</button>`).join('')
+    : own.length ? own.map((it) => `<button class="wd-item r${it.rar}${cur && cur.id === it.id ? ' worn' : ''}${gearTry === it.id ? ' on' : ''}" data-item="${it.id}">${gearIconImg(it.id)}${levelBadge(it.id)}<span>${esc(it.name)}</span>${cur && cur.id === it.id ? '<em>Đang mặc</em>' : ''}</button>`).join('')
     : `<div class="wd-none"><p>Bạn chưa có món nào cho ô <b>${esc(slotName)}</b>.</p><button class="pill buy" id="wdToShop">Đến cửa hàng</button></div>`;
-  const pick = gearTry && S.gearById(gearTry).slot === gearSlot ? S.gearById(gearTry) : cur;
-  const setsHtml = S.setBonus(worn).map((b) => `<div class="wd-cmp wd-set"><small>Bộ <b>${esc(b.name)}</b> ${b.n}/${b.size} · ${b.bonus ? 'đang cộng <b>+' + b.bonus + ' ' + STAT_NAMES[b.stat] + '</b>' : 'mặc ' + S.setTiers(b.id)[0][0] + ' món để được cộng ' + STAT_NAMES[b.stat]}</small></div>`).join('');
-  if (!pick) $('wdDetail').innerHTML = setsHtml;
+  const selected = gearTry && S.gearById(gearTry);
+  const pick = selected && selected.slot === gearSlot ? S.gearAtLv(selected, (wallet?.lv || {})[selected.id] || 0) : cur;
+  if (!pick) $('wdDetail').replaceChildren();
   else {
     const isWorn = !!cur && cur.id === pick.id;
     let cmp = '';
     if (!isWorn && cur) {
-      const diff = {}; for (const k of Object.keys(STAT_NAMES)) { const d = (pick.mods[k] || 0) - (cur.mods[k] || 0); if (Math.abs(d) > 1e-9) diff[k] = d; }
-      cmp = `<div class="wd-cmp"><small>So với <b>${esc(cur.name)}</b> đang mặc:</small><div class="mods">${gearModChips(diff) || '<em>Như nhau</em>'}</div></div>`;
+      const diff = {}; for (const k of Object.keys(STAT_NAMES)) { const d = (pick.mods[k] || 0) - (cur.mods[k] || 0); if (Math.abs(d) > 1e-9) diff[k] = `<em class="${d>0?'up':'dn'}">${STAT_NAMES[k]} ${cur.mods[k] || 0} → ${pick.mods[k] || 0}</em>`; }
+      cmp = `<div class="wd-cmp"><small>So với <b>${esc(cur.name)}</b> đang mặc:</small><div class="mods">${Object.values(diff).join('') || '<em>Như nhau</em>'}</div></div>`;
     } else if (!isWorn) cmp = '<div class="wd-cmp"><small>Ô này đang trống — mặc vào là được cộng nguyên chỉ số của món.</small></div>';
-    $('wdDetail').innerHTML = `<div class="wd-card r${pick.rar}"><div class="wd-big">${gearIconImg(pick.id)}</div><div class="gi"><b>${esc(pick.name)}</b><span class="rar">${S.GEAR_RARITY[pick.rar]}</span>` +
+    $('wdDetail').innerHTML = `<div class="wd-card r${pick.rar}"><div class="wd-big">${gearIconImg(pick.id)}</div><div class="gi"><b>${esc(pick.name)}${pick.lv ? ' +' + pick.lv : ''}</b><span class="rar">${S.GEAR_RARITY[pick.rar]}</span>` +
       `<div class="mods">${gearModChips(pick.mods)}</div><small>${esc(pick.desc)}</small></div></div>${cmp}` +
-      `<button class="cta" id="wdAct" data-act="${isWorn ? 'off' : 'on'}">${isWorn ? 'Tháo ra' : 'Mặc vào'}</button>` + setsHtml;
-    { const lv = (wallet.lv || {})[pick.id] || 0, R = wallet.rules || {}, need = (R.upSp || [10, 20, 30, 50, 80])[lv], have = (wallet.sh || {})[pick.id] || 0, own = Math.min(need || 0, have), uni = ((need || 0) - own) * ((R.uniRate || [1, 2, 4, 8])[pick.rar]), sh = wallet.shards || 0;
-      $('wdAct').insertAdjacentHTML('afterend', `<div class="wd-up"><span>Cấp <b>${lv}</b>/${S.GEAR_MAX_LV}${lv ? ' · chỉ số chính +' + (lv / 10) : ''}</span>` +
-        (lv < S.GEAR_MAX_LV ? `<button class="pill buy shd" id="wdUp" ${sh >= uni ? '' : 'disabled'}>Nâng cấp</button><div class="wd-sp"><i class="shard sp"></i>Mảnh ${esc(pick.name)}: <b>${have}/${need}</b><i class="bar"><u style="width:${Math.min(100, have / need * 100)}%"></u></i></div>` +
-          `<small>${uni ? 'Còn thiếu ' + (need - own) + ' mảnh → bù bằng <i class="shard"></i>' + uni + ' mảnh vạn năng (bạn có ' + sh + ')' : 'Đủ mảnh của món này.'} Mở rương ra trùng món này sẽ được ${(R.dup || [10])[pick.rar] || 10} mảnh.</small>` : '<em>Tối đa</em>') + '</div>');
-      if ($('wdUp')) $('wdUp').onclick = () => { Sound.boop(); Net.send({ t: 'upgradeGear', id: pick.id }); }; }
-    $('wdAct').onclick = () => { Sound.boop(); Net.send({ t: 'equip', slot: pick.slot, id: isWorn ? null : pick.id }); gearTry = null; };
+      `<button class="cta" id="wdAct" data-act="${isWorn ? 'off' : 'on'}">${isWorn ? 'Tháo ra' : 'Mặc vào'}</button>`;
+    $('wdAct').onclick = () => { Sound.boop(); Net.send({ t: 'equip', char: profile.char, slot: pick.slot, id: isWorn ? null : pick.id }); gearTry = null; };
   }
   renderGearStats(c, shown);
   const trying = pick && !(cur && cur.id === pick.id);
@@ -2569,67 +5709,311 @@ function renderGear() {
   $('wdInv').querySelectorAll('.wd-item').forEach((b) => {
     const id = b.dataset.item;
     b.onclick = () => { if (performance.now() - wdDragEnd < 400) return; gearTry = id; Sound.boop(); showPreview(true); renderGear(); };
-    b.ondblclick = () => { Sound.boop(); gearTry = null; Net.send({ t: 'equip', slot: gearSlot, id }); };
+    b.ondblclick = () => { Sound.boop(); gearTry = null; Net.send({ t: 'equip', char: profile.char, slot: gearSlot, id }); };
   });
-  if ($('wdToShop')) $('wdToShop').onclick = () => { Sound.boop(); const s = gearSlot; go('shop'); gearSlot = s; renderShop(); showPreview(true); };
+  if ($('wdToShop')) $('wdToShop').onclick = () => navigate('shop');
 }
 // Shop: buy new items (they can be tried on first). Wearing and taking off happens in the wardrobe.
 function renderShop() {
   const c = charById(profile.char), shown = previewGear(), set = S.gearSet(myGear());
   const gold = wallet ? wallet.gold : 0, items = (wallet && wallet.items) || [];
-  $('gearGold').textContent = wallet ? fmtN(wallet.gold) : '…';
+  $('s-shop').classList.toggle('daily', gearSlot === 'daily'); paintCash();
   { const hd = document.querySelector('#s-shop header'); if (hd && hd.offsetHeight) document.documentElement.style.setProperty('--shopH', (hd.offsetHeight - 1) + 'px'); }
-  $('gearTabs').innerHTML = [['chests', 'Rương'], ['sets', 'Bộ đồ']].concat(S.GEAR_SLOTS).map(([k, n]) => `<button data-slot="${k}" class="${k === gearSlot ? 'on' : ''}">${n}</button>`).join('');
+  $('gearTabs').innerHTML = [['daily', 'Hôm nay'], ['chests', 'Rương'], ['sets', 'Bộ đồ']].concat(S.GEAR_SLOTS).map(([k, n]) => `<button data-slot="${k}" class="${k === gearSlot ? 'on' : ''}">${n}</button>`).join('');
   $('gearList').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>' : S.GEAR.filter((it) => it.slot === gearSlot).map((it) => {
     const own = items.includes(it.id), on = set[it.slot] && set[it.slot].id === it.id;
-    const cc = ((wallet && wallet.rules && wallet.rules.craft) || [20, 60, 150])[it.rar], sh = wallet ? wallet.shards || 0 : 0;
-    const btn = own ? `<span class="own">${on ? 'Đang mặc' : 'Đã có'}</span>` : it.set ? `<button class="pill buy shd" data-act="craft" ${sh >= cc ? '' : 'disabled'}><i class="shard"></i>${cc}</button>` : `<button class="pill buy" data-act="buy" ${gold >= it.price ? '' : 'disabled'}><i class="coin"></i>${it.price}</button>`;
-    return `<div class="gear-item r${it.rar}${gearTry === it.id ? ' try' : ''}" data-item="${it.id}"><span class="ic">${gearIconImg(it.id)}</span>` +
-      `<div class="gi"><b>${esc(it.name)}</b><span class="rar">${S.GEAR_RARITY[it.rar]}</span><div class="mods">${gearModChips(it.mods)}</div><small>${esc(it.desc)}</small></div>${btn}</div>`;
+    const cc = ((wallet && wallet.rules && wallet.rules.craftShards) || S.CRAFT_SHARDS || [30, 40, 50, 60])[it.rar], sh = wallet ? (wallet.sh || {})[it.id] || 0 : 0;
+    const st = shardState(it), open = shopBuy === it.id && !st.maxed;
+    const main = own ? `<span class="own">${on ? 'Đang mặc' : 'Đã có'}${st.lv ? ' · +' + st.lv : ''}</span>` : it.set || sh >= cc ? `<span class="pay-cell"><button class="pill buy shd" data-act="craft" title="Ghép bằng mảnh của chính món này" ${sh >= cc ? '' : 'disabled'}>${sh >= cc ? 'Ghép · ' : 'Mảnh '}${Math.min(sh, cc)}/${cc}</button>${sh >= cc ? '' : `<small class="pay-after short">Thiếu ${cc - sh} mảnh</small>`}</span>` : payCell(`<button class="pill buy" data-act="buy" ${gold >= it.price ? '' : 'disabled'}><i class="coin"></i>${fmtN(it.price)}</button>`, 'gold', it.price);
+    const btn = `<div class="shop-acts">${main}${st.maxed ? '' : `<button class="pill sm shards-btn" data-act="shards" aria-expanded="${open}" title="Mua 10 mảnh của chính món này">Mua mảnh</button>`}</div>`;
+    return `<div class="gear-item r${it.rar}${gearTry === it.id ? ' try' : ''}${open ? ' open' : ''}" data-item="${it.id}"><span class="ic">${gearIconImg(it.id)}</span>` +
+      `<div class="gi"><b>${esc(it.name)}</b><span class="rar">${S.GEAR_RARITY[it.rar]}</span><div class="mods">${gearModChips(it.mods)}</div><small>${esc(it.desc)}</small></div>${btn}${open ? bagBuyBox(it, st) : ''}</div>`;
   }).join('');
   const tryIt = gearTry && S.gearById(gearTry);
   $('stageName').innerHTML = `${esc(c.name)}<small>Sức mạnh ${S.powerOf(c.id, shown)}${tryIt ? ' · đang thử ' + esc(tryIt.name) : ''}</small>`;
-  $('gearTabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { gearSlot = b.dataset.slot; gearTry = null; gearTrySet = null; Sound.boop(); showPreview(true); renderShop(); }; });
+  $('gearTabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { gearSlot = b.dataset.slot; gearTry = null; gearTrySet = null; shopBuy = null; Sound.boop(); showPreview(true); renderShop(); }; });
+  if (gearSlot === 'daily') { renderDaily(c, shown); return; }
   if (gearSlot === 'chests') {   // chests: a random item you do not own yet
-    const gems = wallet ? wallet.gems || 0 : 0, tot = S.GEAR.length, have = items.length, gr = (wallet && wallet.gemRules) || {}, dupR = ((wallet && wallet.rules) || {}).dup || [5, 15, 40], crR = ((wallet && wallet.rules) || {}).craft || [20, 60, 150];
-    $('gearList').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>' : (wallet.chests || []).map((ch, i) => {
+    const gems = wallet ? wallet.gems || 0 : 0, tot = S.GEAR.length, have = items.length, gr = (wallet && wallet.gemRules) || {}, crR = ((wallet && wallet.rules) || {}).craft || [20, 60, 150];
+    const gemSources = [];
+    if (gr.online > 0) gemSources.push(`thắng online +${gr.online} (${gr.onlineWinsADay} trận thắng đầu ngày với người chơi khác)`);
+    if (gr.champ > 0) gemSources.push(`vô địch Giải đấu +${gr.champ} (mỗi ngày một lần)`);
+    if (gr.streak7 > 0) gemSources.push(`đăng nhập ngày thứ 7 +${gr.streak7}`);
+    gemSources.push('nhiệm vụ ngày', 'lên cấp');
+    const wishBox = () => { const w = wallet.wish; if (!w || !w.offers || !w.offers.length) return '';
+      const picked = S.gearById(w.picked);
+      const cards = w.offers.map(id => {
+        const it = S.gearById(id);
+        if (!it) return '';
+        const active = id === w.picked;
+        return `<button class="wish-card r${it.rar}${active ? ' picked' : ''}" data-wish="${active ? '' : id}" aria-pressed="${active}" ${w.got ? 'disabled' : ''}>${itemShardIcon(it)}<b>${esc(it.name)}</b><small>${S.GEAR_RARITY[it.rar]}${active ? (w.got ? ' · đã nhận' : ' · bỏ ghim') : ''}</small></button>`;
+      }).join('');
+      const hint = w.got ? `Đã nhận ${esc(picked?.name || 'món ước')}. Danh sách mới sau ${w.daysLeft} ngày.`
+        : `Ghim một món để có ${w.chance}% cơ hội nhận khi mở rương cùng độ hiếm. Bạn được đổi hoặc bỏ ghim đến khi nhận món ước.`;
+      return `<div class="wish-box"><b>Danh sách ước tuần này</b><small>${hint}</small><div class="wish-row">${cards}</div></div>`;
+    };
+    $('gearList').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>' : wishBox() + (wallet.chests || []).map((ch, i) => {
       const od = ch.odds.map((o, k) => o ? `<em class="r${k}">${S.GEAR_RARITY[k]} ${o}%</em>` : '').join('');
+      const whole = (ch.itemOdds || []).reduce((a, b) => a + b, 0), dry = (wallet.pity || {})[ch.id] || 0, sure = ch.pity ? ch.pity - dry : 0;
       const fr = (wallet.free || {})[ch.id] || 0;
-      return `<div class="gear-item chest-row r${i}" data-chest="${ch.id}"><span class="chest t${i}"><i></i>${fr ? `<u class="free-n">${fr}</u>` : ''}</span><div class="gi"><b>${esc(ch.name)}</b><div class="mods">${od}</div><small>Ra một món ngẫu nhiên. Trùng món đã có thì nhận mảnh của món đó.</small></div><div class="chest-pay">` +
+      return `<div class="gear-item chest-row r${i}" data-chest="${ch.id}"><span class="chest t${i}"><i></i>${fr ? `<u class="free-n">${fr}</u>` : ''}</span><div class="gi"><b>${esc(ch.name)}</b><div class="mods">${od}</div><small>Chủ yếu ra mảnh của một món ngẫu nhiên${whole ? `; ${whole}% ra hẳn một món` : ''}.${sure ? (sure <= 1 ? ' <b>Rương tiếp theo chắc chắn ra món.</b>' : ` Còn ${sure} rương nữa là chắc chắn ra món.`) : ''}</small></div><div class="chest-pay">` +
         (fr ? `<button class="pill buy freeb" data-pay="free">Mở miễn phí · còn ${fr}</button>` : '') +
-        (ch.gold ? `<button class="pill buy" data-pay="gold" ${gold >= ch.gold ? '' : 'disabled'}><i class="coin"></i>${ch.gold}</button>` : '') +
-        (ch.gems ? `<button class="pill buy gemb" data-pay="gems" ${gems >= ch.gems ? '' : 'disabled'}><i class="gem"></i>${ch.gems}</button>` : '') + '</div></div>';
+        (ch.gold ? payCell(`<button class="pill buy" data-pay="gold" ${gold >= ch.gold ? '' : 'disabled'}><i class="coin"></i>${fmtN(ch.gold)}</button>`, 'gold', ch.gold) : '') +
+        (ch.gems ? payCell(`<button class="pill buy gemb" data-pay="gems" ${gems >= ch.gems ? '' : 'disabled'}><i class="gem"></i>${fmtN(ch.gems)}</button>`, 'gems', ch.gems) : '') + '</div></div>';
     }).join('') + ((wallet && wallet.rules && wallet.rules.packs) || []).map((k) => `<div class="gear-item chest-row pack-row r0" data-pack="${k.id}"><span class="shard big"></span><div class="gi"><b>${k.shards} mảnh vạn năng</b><small>Thay cho mảnh riêng của bất kỳ món nào khi nâng cấp, và để ghép món của bộ đồ.</small></div><div class="chest-pay">` +
       (k.gems ? `<button class="pill buy gemb" ${gems >= k.gems ? '' : 'disabled'}><i class="gem"></i>${k.gems}</button>` : `<button class="pill buy" ${gold >= k.gold ? '' : 'disabled'}><i class="coin"></i>${k.gold}</button>`) + '</div></div>').join('') +
-      `<p class="tiny shop-hint">Mỗi món có mảnh riêng: mở rương trùng món đã có được ${dupR[0]} mảnh của món đó, dùng để nâng cấp món đó. Mảnh vạn năng bù cho mảnh còn thiếu (1 mảnh riêng = 1 / 2 / 4 / 8 vạn năng theo bậc) và ghép món của bộ đồ (${crR[0]} / ${crR[1]} / ${crR[2]} / ${crR[3] || 400}).</p>` +
-      `<p class="tiny shop-hint">Bạn đang có ${have}/${tot} món. Kim cương: thắng online +${gr.online || 1}, vô địch Giải đấu +${gr.champ || 10} (mỗi ngày một lần), đăng nhập ngày thứ 7 +${gr.streak7 || 5}.</p>`;
+      `<p class="tiny shop-hint">Mỗi món có mảnh riêng. Chưa có món: gom đủ ${crR[0]} / ${crR[1]} / ${crR[2]} / ${crR[3] || 60} mảnh của nó (Thường / Hiếm / Sử thi / Huyền thoại) thì ghép được ở tab của món. Đã có món: mảnh dùng để nâng cấp chính món đó. Ra trùng món thì nhận số mảnh bằng số cần để ghép món đó. Nếu đã nâng tối đa mọi món cùng độ hiếm, bạn nhận vàng.</p>` +
+      `<p class="tiny shop-hint">Bạn đang có ${have}/${tot} món. Kim cương: ${gemSources.join(', ')}.</p>`;
     $('stageName').innerHTML = `${esc(c.name)}<small>Sức mạnh ${S.powerOf(c.id, shown)}</small>`;
-    $('gearList').querySelectorAll('.chest-row button').forEach((b) => { b.onclick = () => { Sound.boop(); const row = b.closest('.chest-row'); if (row.dataset.pack) Net.send({ t: 'buyShards', id: row.dataset.pack }); else Net.send({ t: 'openChest', id: row.dataset.chest, pay: b.dataset.pay }); }; });
+    document.querySelectorAll('#gearList [data-wish]').forEach((b) => { b.onclick = () => { if (b.disabled) return; Sound.boop(); Net.send({ t: 'wishPick', id: b.dataset.wish }); }; }); $('gearList').querySelectorAll('.chest-row button').forEach((b) => { b.onclick = () => { Sound.boop(); const row = b.closest('.chest-row'); if (row.dataset.pack) Net.send({ t: 'buyShards', id: row.dataset.pack }); else Net.send({ t: 'openChest', id: row.dataset.chest, pay: b.dataset.pay }); }; });
     return;
   }
   if (gearSlot === 'sets') {   // outfit sets: try a whole set on, buy the missing pieces in one go
     $('gearList').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>' : S.GEAR_SETS.map((st) => {
-      const ps = S.GEAR.filter((g) => g.set === st.id), own = ps.filter((g) => items.includes(g.id)).length, cost = Math.ceil((((wallet.rules || {}).setGems) || [60, 150, 320])[ps[0].rar] * (ps.length - own) / ps.length), myGems = wallet.gems || 0;
+      const ps = S.GEAR.filter((g) => g.set === st.id), own = ps.filter((g) => items.includes(g.id)).length, cost = Math.ceil((((wallet.rules || {}).setGems) || [60, 150, 320])[ps[0].rar] * (ps.length - own) / 6), myGems = wallet.gems || 0;
+      const goldCost = Math.ceil((((wallet.rules || {}).setGold) || [])[ps[0].rar] * (ps.length - own) / 6) || 0;
       return `<div class="gear-item set-row r${ps[0].rar}${gearTrySet === st.id ? ' try' : ''}" data-set="${st.id}"><div class="gi"><b>Bộ ${esc(st.name)}</b><span class="rar">${S.GEAR_RARITY[ps[0].rar]} · có ${own}/${ps.length}</span>` +
-        `<div class="set-ics">${ps.map((g) => `<span class="ic${items.includes(g.id) ? ' has' : ''}">${gearIconImg(g.id)}</span>`).join('')}</div><small>${STAT_NAMES[st.stat]}: ${S.setTiers(st.id).map((t) => 'mặc ' + t[0] + ' món +' + t[1]).join(' · ')}</small></div>` +
-        (cost ? `<button class="pill buy gemb" data-act="buyset" ${myGems >= cost ? '' : 'disabled'}><i class="gem"></i>${cost}</button>` : '<span class="own">Đã đủ bộ</span>') + '</div>';
+        `<div class="set-ics">${ps.map((g) => `<span class="ic${items.includes(g.id) ? ' has' : ''}">${gearIconImg(g.id)}</span>`).join('')}</div><small>${STAT_NAMES[st.stat]}: ${S.setTiers(st.id).map((t) => 'mặc ' + t[0] + ' món +' + t[1]).join(' · ')}</small>${setPerkLine(st,false)}</div>` +
+        `<div class="set-pay">` + (cost ? (goldCost ? payCell(`<button class="pill buy" data-act="buyset" data-pay="gold" ${gold >= goldCost ? '' : 'disabled'}><i class="coin"></i>${fmtN(goldCost)}</button>`, 'gold', goldCost) : '') + payCell(`<button class="pill buy gemb" data-act="buyset" data-pay="gems" ${myGems >= cost ? '' : 'disabled'}><i class="gem"></i>${fmtN(cost)}</button>`, 'gems', cost) : '<span class="own">Đã đủ bộ</span>') + '</div></div>';
     }).join('');
     const ts = gearTrySet && S.GEAR_SETS.find((x) => x.id === gearTrySet);
     $('stageName').innerHTML = `${esc(c.name)}<small>Sức mạnh ${S.powerOf(c.id, shown)}${ts ? ' · đang thử bộ ' + esc(ts.name) : ''}</small>`;
     $('gearList').querySelectorAll('.set-row').forEach((row) => {
       const id = row.dataset.set;
       row.onclick = () => { gearTrySet = id; Sound.boop(); showPreview(true); renderShop(); };
-      const b = row.querySelector('button');
-      if (b) b.onclick = (ev) => { ev.stopPropagation(); Sound.boop(); Net.send({ t: 'buySet', id }); };
+      row.querySelectorAll('button[data-act="buyset"]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); Sound.boop(); gearTrySet = null; Net.send({ t: 'buySet', id, char: profile.char, pay: b.dataset.pay === 'gold' ? 'gold' : 'gems' }); }; });
     });
     return;
   }
   $('gearList').querySelectorAll('.gear-item').forEach((row) => {
     const id = row.dataset.item;
     row.onclick = () => { gearTry = id; Sound.boop(); showPreview(true); renderShop(); };
-    const b = row.querySelector('button');
-    if (b) b.onclick = (ev) => { ev.stopPropagation(); Sound.boop(); gearTry = null; Net.send({ t: b.dataset.act === 'craft' ? 'craftGear' : 'buyGear', id }); };
+    row.querySelectorAll('button').forEach((b) => { b.onclick = (ev) => {
+      ev.stopPropagation(); Sound.boop();
+      if (b.dataset.nav) { gearSlot = 'daily'; shopBuy = null; gearTry = null; showPreview(true); renderShop(); return; }
+      if (b.dataset.act === 'shards') { shopBuy = shopBuy === id ? null : id; renderShop(); return; }
+      if (!needNet()) return;
+      if (b.dataset.buy) { row.querySelectorAll('[data-buy]').forEach((x) => { x.disabled = true; }); Net.send({ t: 'buyItemShards', id, pay: b.dataset.buy === 'gold' ? 'gold' : 'gems' }); return; }
+      gearTry = null; b.disabled = true; Net.send({ t: b.dataset.act === 'craft' ? 'craftGear' : 'buyGear', id, char: profile.char });
+    }; });
+    const box = row.querySelector('.bag-buy'); if (box) box.onclick = (ev) => ev.stopPropagation();
   });
+}
+
+// ================================================================ wallet beside every price, outfit bar, bag (the server owns every number; this shows them and sends requests)
+// what is left after paying, or how much is missing - shown under every button that spends gold or diamonds
+const cashOf = (kind) => (wallet ? (kind === 'gems' ? wallet.gems || 0 : wallet.gold || 0) : 0);
+const fullN = (n) => Math.floor(+n || 0).toLocaleString('vi-VN');   // exact, with thousands dots: next to a price the player must see every coin (the top-bar chips stay short)
+const cashIcon = (kind) => `<i class="${kind === 'gems' ? 'gem' : 'coin'}" role="img" aria-label="${kind === 'gems' ? 'kim cương' : 'vàng'}"></i>`;
+function payAfter(kind, price) {
+  const d = cashOf(kind) - price;
+  return `<small class="pay-after${d < 0 ? ' short' : ''}">${d < 0 ? 'Thiếu' : 'Còn lại'} ${cashIcon(kind)}<b>${fullN(Math.abs(d))}</b></small>`;
+}
+const payCell = (button, kind, price) => `<span class="pay-cell">${button}${payAfter(kind, price)}</span>`;
+const cashLine = () => `<div class="up-cash"><small>Bạn đang có</small><span>${cashIcon('gold')}${fullN(cashOf('gold'))}</span><span>${cashIcon('gems')}${fullN(cashOf('gems'))}</span></div>`;
+let shopBuy = null;   // shop item card whose "Mua mảnh" box is open
+// ================================================================ "you got it" dialog: after crafting, buying an item or a whole set, or a whole item from a chest.
+// Nothing is worn by itself any more: the dialog asks, and "Mặc ngay" sends ordinary equip requests for the character in use.
+// what wearing these items would do to the character in use: what is replaced, which complete-set bonus is lost, power before / after
+function wearEffect(list) {
+  const before = myGear(), slots = new Set(list.map((g) => g.slot)), withLv = (g) => { const lv = (wallet.lv || {})[g.id]; return lv ? g.id + '+' + lv : g.id; };
+  const replaced = before.map((id) => S.gearById(id)).filter((g) => g && slots.has(g.slot) && !list.some((x) => x.id === g.id));
+  const after = before.filter((id) => !slots.has(S.gearById(id).slot)).concat(list.map(withLv));
+  const full = (worn) => S.setBonus(worn).filter((s) => s.n === s.size).map((s) => s.id), keep = full(after);
+  const lost = full(before).filter((id) => !keep.includes(id)).map((id) => S.GEAR_SETS.find((s) => s.id === id)).filter(Boolean);
+  return { replaced, lost, already: list.every((g) => before.some((id) => S.gearById(id).id === g.id)), power: [S.powerOf(profile.char, before), S.powerOf(profile.char, after)] };
+}
+function wearNote(list) {
+  const fx = wearEffect(list), who = esc(charById(profile.char).name), names = (a) => (a.length > 2 ? '<b>' + a.length + ' món đang mặc</b>' : a.map((g) => '<b>' + esc(g.name) + '</b>').join(' và '));
+  const power = `Sức mạnh của ${who}: ${fx.power[0].toLocaleString('vi-VN')} → <b>${fx.power[1].toLocaleString('vi-VN')}</b>`;
+  if (fx.lost.length) return `<p class="got-note warn">Mặc ngay sẽ thay ${names(fx.replaced)} và <b>mất thưởng đủ bộ ${fx.lost.map((s) => esc(s.name)).join(', ')}</b> đang mặc.<br>${power}</p>`;
+  if (fx.replaced.length) return `<p class="got-note">Mặc ngay sẽ thay ${names(fx.replaced)}.<br>${power}</p>`;
+  return `<p class="got-note">${power}</p>`;
+}
+// o: { title, cost (html), items: [gear], set (optional set record) }
+function gotPop(o) {
+  const list = o.items.filter(Boolean); if (!list.length || !wallet) return;
+  let el = $('gotPop'); if (!el) { el = document.createElement('div'); el.id = 'gotPop'; document.body.appendChild(el); }
+  const it = list[0], slotNames = Object.fromEntries(S.GEAR_SLOTS), lv = (g) => (wallet.lv || {})[g.id] || 0;
+  el.className = 'chest-pop got-pop r' + it.rar;
+  const head = o.set
+    ? `<div class="set-ics got-set">${list.map((g) => `<span class="ic has">${gearIconImg(g.id)}</span>`).join('')}</div><b>Bộ ${esc(o.set.name)}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${list.length} món</span>` +
+      `<p class="got-set-line">${STAT_NAMES[o.set.stat]}: ${S.setTiers(o.set.id).map((t) => 'mặc ' + t[0] + ' món +' + t[1]).join(' · ')}</p>`
+    : `<div class="cp-ic">${gearIconImg(it.id)}</div><b>${esc(it.name)}${lv(it) ? ' +' + lv(it) : ''}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${slotNames[it.slot]}</span><div class="mods">${gearModChips(S.gearAtLv(it, lv(it)).mods)}</div>`;
+  el.innerHTML = `<div class="cp-card got-card"><small>${esc(o.title)}</small>${head}${o.cost ? `<p class="got-cost">${o.cost}</p>` : ''}${wearNote(list)}` +
+    `<div class="cp-btn"><button class="cta" id="gotWear">${o.set ? 'Mặc cả bộ ngay' : 'Mặc ngay'}</button><button class="pill" id="gotLater">Để sau</button></div>` +
+    `<p class="got-foot">Để sau: món nằm trong Túi đồ, vào Trang bị hoặc Túi đồ để mặc bất cứ lúc nào.</p></div>`;
+  const close = () => { el.className = 'chest-pop hidden'; el.replaceChildren(); };
+  $('gotLater').onclick = () => { Sound.boop(); close(); };
+  $('gotWear').onclick = () => { Sound.boop(); if (!needNet()) return; for (const g of list) Net.send({ t: 'equip', char: profile.char, slot: g.slot, id: g.id }); close(); };
+}
+const costText = (n, unit) => `−${fullN(n)} ${unit === 'gems' ? cashIcon('gems') + 'kim cương' : unit === 'shards' ? '<i class="shard sp"></i>mảnh' : cashIcon('gold') + 'vàng'}`;
+// the top-bar chips: exact balance when it fits, the short form (823K) when the bar is too narrow; a tap always tells the exact numbers
+function paintCash() {
+  const val = (chip) => (wallet ? (chip.classList.contains('gem-chip') ? wallet.gems || 0 : wallet.gold || 0) : null);
+  const chips = [...document.querySelectorAll('.gold-chip')].filter((c) => c.querySelector(':scope > .coin, :scope > .gem') && c.querySelector(':scope > b'));
+  const put = (chip, exact) => { const v = val(chip); chip.querySelector('b').textContent = v === null ? '…' : exact ? fullN(v) : fmtN(v); chip.title = v === null ? '' : fullN(v) + (chip.classList.contains('gem-chip') ? ' kim cương' : ' vàng'); };
+  for (const chip of chips) put(chip, true);
+  for (const bar of new Set(chips.map((c) => c.parentElement))) {
+    if (!bar.offsetWidth) continue;                                              // not on screen: painted again when its screen opens
+    const mine = chips.filter((c) => c.parentElement === bar), h2 = bar.querySelector('h2');
+    const tight = bar.classList.contains('lobby-cash') ? innerWidth < 900 : bar.scrollWidth > bar.clientWidth + 1 || (h2 && h2.scrollWidth > h2.clientWidth + 1);
+    if (tight) for (const chip of mine) put(chip, false);
+  }
+}
+document.addEventListener('click', (ev) => {
+  const chip = ev.target.closest && ev.target.closest('.gold-chip'); if (!chip || !wallet || !chip.querySelector(':scope > .coin, :scope > .gem')) return;
+  toast('Bạn đang có', fullN(wallet.gold) + ' vàng · ' + fullN(wallet.gems || 0) + ' kim cương', 'star');
+});
+window.addEventListener('resize', () => { if (!session) paintCash(); });
+// what the player's shards of one item can do right now. Same rule as economy.js: only the item's own shards build or upgrade it.
+function shardState(it) {
+  const own = wallet.items.includes(it.id), lv = (wallet.lv || {})[it.id] || 0, have = (wallet.sh || {})[it.id] || 0, maxed = own && lv >= S.GEAR_MAX_LV;
+  const need = maxed ? 0 : own ? S.upgradeCost(lv, it.rar, have).need : ((wallet.rules || {}).craftShards || S.CRAFT_SHARDS)[it.rar];
+  return { own, lv, have, need, maxed, ready: !maxed && have >= need, miss: maxed ? 0 : Math.max(0, need - have) };
+}
+const shardReadyCount = () => (wallet && wallet.items ? Object.keys(wallet.sh || {}).filter((id) => wallet.sh[id] > 0 && S.gearById(id) && shardState(S.gearById(id)).ready).length : 0);
+
+// ---- wardrobe: which character is being dressed. Every character has its own outfit; owned items are shared by the whole account.
+let copyArmed = 0, copyTimer = 0;
+function useChar(id) {
+  if (id === profile.char || !isUnlocked(charById(id))) return false;
+  profile.char = id; saveAll(); Net.profile(); return true;
+}
+function renderOutfitBar() {
+  const el = $('wdChars'); if (!el) return;
+  const mine = S.CHARS.filter(isUnlocked), cur = charById(profile.char), armed = performance.now() - copyArmed < 4000;
+  el.innerHTML = `<div class="wd-chars-row" aria-label="Chọn nhân vật để mặc đồ">${mine.map((c) => `<button type="button" class="wd-char${c.id === cur.id ? ' on' : ''}" data-char="${c.id}" aria-pressed="${c.id === cur.id}" title="${esc(c.name)}"><span>${faceImg(c.id)}</span><small>${esc(c.name)}</small></button>`).join('')}</div>` +
+    `<div class="wd-chars-note"><small>Mỗi nhân vật mặc bộ đồ riêng. Đang chọn đồ cho <b>${esc(cur.name)}</b>.</small>${mine.length > 1 && wallet && wallet.outfits ? `<button type="button" class="pill sm${armed ? ' warn' : ''}" id="wdCopyAll">${armed ? 'Bấm lần nữa để xác nhận' : 'Mặc bộ này cho tất cả'}</button>` : ''}</div>`;
+  el.querySelectorAll('.wd-char').forEach((b) => { b.onclick = () => { Sound.boop(); if (!useChar(b.dataset.char)) return; copyArmed = 0; gearTry = null; showPreview(true); renderGear(); }; });
+  const row = el.querySelector('.wd-chars-row'), on = el.querySelector('.wd-char.on');
+  if (row && on) row.scrollLeft = Math.max(0, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);   // keep the chosen face in view (without scrolling the panel)
+  if ($('wdCopyAll')) $('wdCopyAll').onclick = () => {
+    Sound.boop(); clearTimeout(copyTimer);
+    if (performance.now() - copyArmed < 4000) { copyArmed = 0; if (needNet()) Net.send({ t: 'copyOutfit', char: profile.char }); renderOutfitBar(); return; }
+    copyArmed = performance.now(); renderOutfitBar(); copyTimer = setTimeout(() => { copyArmed = 0; if (screen === 'gear') renderOutfitBar(); }, 4100);
+  };
+}
+
+// ================================================================ daily shop (Cửa hàng hôm nay): six shard offers a day, each can be bought once; the server rolls and sells them
+let dailyTick = 0;
+const dailyLeftMs = () => (wallet && wallet.daily ? Math.max(0, wallet.daily.resetIn - (Date.now() - wallet.daily.at)) : 0);
+function dailyClock() { const m = Math.max(1, Math.ceil(dailyLeftMs() / 60000)), h = Math.floor(m / 60); return h ? `${h} giờ ${m % 60} phút` : `${m} phút`; }
+const dailySlotOf = (id) => (wallet && wallet.daily ? wallet.daily.slots.findIndex((s) => s.id === id && !s.bought) : -1);
+// in the bag's buy box: the way to today's shop, and whether this very item is on offer there
+function dailyHint(it) {
+  if (!wallet || !wallet.daily) return '';
+  const i = dailySlotOf(it.id), s = i >= 0 ? wallet.daily.slots[i] : null;
+  return `<div class="bag-daily"><small>${s ? `Hôm nay món này đang giảm ${s.off}%: ${s.shards} mảnh giá ${cashIcon(s.cur)}<b>${fmtN(s.price)}</b>.` : 'Cửa hàng hôm nay bán mảnh giảm giá, mỗi ngày đổi hàng một lần.'}</small><button type="button" class="pill sm" data-nav="daily">Cửa hàng hôm nay ›</button></div>`;
+}
+function renderDaily(c, shown) {
+  const D = wallet && wallet.daily, list = $('gearList'), tryIt = gearTry && S.gearById(gearTry);
+  $('stageName').innerHTML = `${esc(c.name)}<small>Sức mạnh ${S.powerOf(c.id, shown)}${tryIt ? ' · đang thử ' + esc(tryIt.name) : ''}</small>`;
+  if (!wallet) { list.innerHTML = '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>'; return; }
+  if (!D) { list.innerHTML = '<p class="tiny">Máy chủ này chưa có Cửa hàng hôm nay.</p>'; return; }
+  const slotNames = Object.fromEntries(S.GEAR_SLOTS);
+  const tile = (s, i) => {
+    const it = s.id ? S.gearById(s.id) : null, rarName = S.GEAR_RARITY[s.rar];
+    if (!it) return `<div class="daily-tile none r${s.rar}"><span class="ic">?</span><b>Mảnh ${rarName}</b><small>${s.chance < 100 ? `Hôm nay không có. Mảnh ${rarName} chỉ xuất hiện khoảng ${s.chance}% số ngày, mai ghé lại nhé.` : `Hôm nay không có: mọi món ${rarName} của bạn đã ở cấp cao nhất.`}</small></div>`;
+    const st = shardState(it), kind = s.cur === 'gems' ? 'gems' : 'gold';
+    const have = st.maxed ? 'Món này đã tối đa' : `<i class="pre">Đang có </i><b>${st.have}/${st.need}</b> mảnh<i> · ${st.own ? 'để lên +' + (st.lv + 1) : 'để ghép'}</i>`;
+    const pay = s.bought ? '<span class="own">Đã mua hôm nay</span>'
+      : payCell(`<button class="pill buy${kind === 'gems' ? ' gemb' : ''}" data-daily-buy="${i}" ${cashOf(kind) >= s.price && !st.maxed ? '' : 'disabled'}>${cashIcon(kind)}${fmtN(s.price)}</button>`, kind, s.price);
+    return `<div class="daily-tile r${it.rar}${s.bought ? ' bought' : ''}${gearTry === it.id ? ' try' : ''}" data-item="${it.id}"><span class="daily-off">−${s.off}%</span><span class="ic">${gearIconImg(it.id)}</span>` +
+      `<b>${esc(it.name)}</b><span class="rar">${rarName}<i> · ${slotNames[it.slot]}</i></span><em class="daily-n"><i class="shard sp"></i>×${s.shards} mảnh</em><small class="daily-have">${have}</small>` +
+      `<small class="daily-base">Giá thường <s>${fullN(Math.round(s.base))}</s></small>${pay}</div>`;
+  };
+  list.innerHTML = `<div class="daily-head"><b>Cửa hàng hôm nay</b><small>Đổi hàng sau <span id="dailyClock">${dailyClock()}</span></small></div>${cashLine()}<div class="daily-grid">${D.slots.map(tile).join('')}</div>` +
+    `<p class="tiny shop-hint">Mỗi ô mua được một lần mỗi ngày; mảnh mua ở đây là mảnh riêng của đúng món đó. Mảnh Thường và Hiếm ngày nào cũng có, bán bằng vàng. Mảnh Sử thi và Huyền thoại hiếm khi xuất hiện, bán bằng kim cương. Bấm vào một ô để thử món lên nhân vật.</p>`;
+  list.querySelectorAll('.daily-tile[data-item]').forEach((el) => { el.onclick = () => { gearTry = el.dataset.item; Sound.boop(); showPreview(true); renderShop(); }; });
+  list.querySelectorAll('[data-daily-buy]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); if (!needNet()) return; Sound.boop(); b.disabled = true; Net.send({ t: 'buyDaily', slot: +b.dataset.dailyBuy }); }; });
+  clearInterval(dailyTick);
+  dailyTick = setInterval(() => {
+    const el = $('dailyClock'); if (!el || screen !== 'shop' || gearSlot !== 'daily') { clearInterval(dailyTick); return; }
+    if (dailyLeftMs() <= 0) { clearInterval(dailyTick); Net.send({ t: 'wallet' }); return; }   // a new day on the server: ask for the new offers
+    el.textContent = dailyClock();
+  }, 20000);
+}
+
+// ================================================================ bag (Túi đồ): everything the account owns in one place - gear and item shards - with the action each entry allows
+let bagTab = 'gear', bagSlot = '', bagRar = -1, bagShardF = 'all', bagBuy = null;
+function bagBuyBox(it, st) {
+  const R = (wallet && wallet.rules) || {}, gems = (R.itemShardGems || S.ITEM_SHARD_PRICE)[it.rar], gold = (R.itemShardGold || S.ITEM_SHARD_GOLD || [])[it.rar] || 0, after = st.have + 10;
+  const goal = after >= st.need ? (st.own ? ' · đủ để nâng lên +' + (st.lv + 1) : ' · đủ để ghép') : ' · còn thiếu ' + (st.need - after);
+  return `<div class="bag-buy"><div class="bag-buy-head"><b>Mua 10 mảnh ${esc(it.name)}</b><small>Sau khi mua: ${after}/${st.need} mảnh${goal}</small></div><div class="pay-opts">` +
+    (gold ? payCell(`<button class="pill buy" data-buy="gold" ${cashOf('gold') >= gold ? '' : 'disabled'}>${cashIcon('gold')}${fmtN(gold)}</button>`, 'gold', gold) : '') +
+    payCell(`<button class="pill buy gemb" data-buy="gems" ${cashOf('gems') >= gems ? '' : 'disabled'}>${cashIcon('gems')}${fmtN(gems)}</button>`, 'gems', gems) +
+    `</div>${gold ? '' : '<small class="bag-buy-note">Mảnh Sử thi và Huyền thoại chỉ mua bằng kim cương.</small>'}${dailyHint(it)}</div>`;
+}
+function bagRow(it, st, gearTab) {
+  const slotName = (S.GEAR_SLOTS.find((s) => s[0] === it.slot) || ['', ''])[1], worn = wornMap()[it.slot] === it.id, open = bagBuy === it.id && !st.maxed;
+  const others = st.own && wallet.outfits ? S.CHARS.filter((c) => c.id !== profile.char && isUnlocked(c) && (wallet.outfits[c.id] || {})[it.slot] === it.id).length : 0;
+  const goal = st.maxed ? `Đã tối đa${st.have ? ' · dư ' + st.have + ' mảnh' : ''}` : `<b>${st.have}/${st.need}</b> mảnh để ${st.own ? 'lên +' + (st.lv + 1) : 'ghép'}`;
+  const state = st.maxed ? '' : st.ready ? '<em class="bag-ok">Đủ mảnh</em>' : `<em class="bag-miss">Thiếu ${st.miss}</em>`;
+  const acts = [];
+  if (gearTab) acts.push(`<button class="pill" data-act="wear">${worn ? 'Tháo' : 'Mặc'}</button>`);
+  if (!st.maxed) {
+    if (st.ready) acts.push(st.own ? `<button class="pill buy" data-act="up">Nâng lên +${st.lv + 1}</button>` : `<button class="pill buy shd" data-act="craft">Ghép món</button>`);
+    acts.push(`<button class="pill${st.ready ? '' : ' buy gemb'}" data-act="shards" aria-expanded="${open}">${st.ready ? 'Mua thêm mảnh' : 'Mua mảnh'}</button>`);
+  }
+  return `<div class="bag-row r${it.rar}${st.ready ? ' ready' : ''}${open ? ' open' : ''}" data-item="${it.id}">` +
+    `<span class="ic">${gearTab ? gearIconImg(it.id) + (st.lv ? `<strong class="wd-lv">+${st.lv}</strong>` : '') : itemShardIcon(it)}</span>` +
+    `<div class="bag-main"><div class="bag-name"><b>${esc(it.name)}${st.own && st.lv ? ' +' + st.lv : ''}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${slotName}</span>` +
+    (gearTab ? '' : `<span class="bag-has${st.own ? ' own' : ''}">${st.own ? 'Đã có món' : 'Chưa có món'}</span>`) +
+    (gearTab && worn ? `<em class="bag-worn">${esc(charById(profile.char).name)} đang mặc</em>` : '') + (gearTab && others ? `<span class="bag-has">+${others} nhân vật khác mặc</span>` : '') + `</div>` +
+    (gearTab ? `<div class="mods">${gearModChips(S.gearAtLv(it, st.lv).mods)}</div>` : '') +
+    (st.maxed ? `<div class="bag-prog max"><em class="bag-max">Tối đa +${S.GEAR_MAX_LV}</em>${st.have ? `<small>dư ${st.have} mảnh</small>` : ''}</div></div>`
+      : `<div class="bag-prog"><div class="q-bar"><i style="width:${Math.min(100, Math.round(st.have / st.need * 100))}%"></i></div><small>${goal}</small>${state}</div></div>`) +
+    `<div class="bag-acts">${acts.join('')}</div>${open ? bagBuyBox(it, st) : ''}</div>`;
+}
+function renderBag() {
+  paintCash();
+  const list = $('bagList'), tabs = $('bagTabs'), filters = $('bagFilters');
+  if (!wallet || !wallet.items) { tabs.replaceChildren(); filters.replaceChildren(); list.innerHTML = '<p class="tiny">Đang kết nối máy chủ… Túi đồ cần có mạng.</p>'; return; }
+  const slotIdx = Object.fromEntries(S.GEAR_SLOTS.map((s, i) => [s[0], i])), cur = wornMap();
+  const owned = wallet.items.map(S.gearById).filter(Boolean), stacks = Object.keys(wallet.sh || {}).filter((id) => wallet.sh[id] > 0).map(S.gearById).filter(Boolean);
+  const states = new Map(); const stOf = (it) => { let s = states.get(it.id); if (!s) states.set(it.id, s = shardState(it)); return s; };
+  const nReady = stacks.filter((it) => stOf(it).ready).length;
+  tabs.innerHTML = `<button type="button" data-tab="gear" class="${bagTab === 'gear' ? 'on' : ''}">Trang bị<small>${owned.length}</small></button>` +
+    `<button type="button" data-tab="shards" class="${bagTab === 'shards' ? 'on' : ''}">Mảnh<small>${stacks.length}</small>${nReady ? `<em title="Số món đủ mảnh">${nReady}</em>` : ''}</button>`;
+  tabs.querySelectorAll('button').forEach((b) => { b.onclick = () => { if (bagTab === b.dataset.tab) return; bagTab = b.dataset.tab; bagBuy = null; Sound.boop(); renderBag(); const sc = $('bagList').closest('.panel-body') || $('bagList').closest('.panel'); if (sc) sc.scrollTop = 0; }; });
+  const chip = (group, value, label, n, on, cls) => `<button type="button" data-f="${group}" data-v="${value}" class="${cls || ''}${on ? ' on' : ''}">${label}<small>${n}</small></button>`;
+  let rows = [], note = '', empty = '';
+  if (bagTab === 'gear') {
+    if (bagSlot && !owned.some((it) => it.slot === bagSlot)) bagSlot = '';
+    if (bagRar >= 0 && !owned.some((it) => it.rar === bagRar)) bagRar = -1;
+    const bySlot = owned.filter((it) => bagRar < 0 || it.rar === bagRar), byRar = owned.filter((it) => !bagSlot || it.slot === bagSlot);
+    filters.innerHTML = !owned.length ? '' : `<div class="bag-chips" aria-label="Lọc theo vị trí">${chip('slot', '', 'Mọi vị trí', bySlot.length, !bagSlot)}${S.GEAR_SLOTS.filter(([k]) => owned.some((it) => it.slot === k)).map(([k, n]) => chip('slot', k, n, bySlot.filter((it) => it.slot === k).length, bagSlot === k)).join('')}</div>` +
+      `<div class="bag-chips" aria-label="Lọc theo độ hiếm">${chip('rar', -1, 'Mọi độ hiếm', byRar.length, bagRar < 0)}${S.GEAR_RARITY.map((n, k) => (owned.some((it) => it.rar === k) ? chip('rar', k, n, byRar.filter((it) => it.rar === k).length, bagRar === k, 'r' + k) : '')).join('')}</div>`;
+    rows = owned.filter((it) => (!bagSlot || it.slot === bagSlot) && (bagRar < 0 || it.rar === bagRar))
+      .sort((a, b) => (cur[b.slot] === b.id) - (cur[a.slot] === a.id) || b.rar - a.rar || stOf(b).lv - stOf(a).lv || slotIdx[a.slot] - slotIdx[b.slot] || a.name.localeCompare(b.name, 'vi'));
+    note = `Đồ là của cả tài khoản: một món có thể cho nhiều nhân vật cùng mặc. Nút Mặc / Tháo ở đây tính cho <b>${esc(charById(profile.char).name)}</b>, nhân vật đang dùng.`;
+    empty = owned.length ? '<p>Không có món nào khớp bộ lọc.</p>' : '<p>Bạn chưa có món trang bị nào.</p><button class="pill buy" data-nav="shop">Đến cửa hàng</button>';
+  } else {
+    const groups = { all: stacks, ready: stacks.filter((it) => stOf(it).ready), craft: stacks.filter((it) => !stOf(it).own), up: stacks.filter((it) => stOf(it).own) };
+    if (!groups[bagShardF] || (bagShardF !== 'all' && !groups[bagShardF].length)) bagShardF = 'all';
+    filters.innerHTML = !stacks.length ? '' : `<div class="bag-chips" aria-label="Lọc mảnh">${chip('sh', 'all', 'Tất cả', stacks.length, bagShardF === 'all')}${chip('sh', 'ready', 'Đủ mảnh', groups.ready.length, bagShardF === 'ready')}${chip('sh', 'craft', 'Chưa có món', groups.craft.length, bagShardF === 'craft')}${chip('sh', 'up', 'Đã có món', groups.up.length, bagShardF === 'up')}</div>`;
+    const rank = (it) => { const s = stOf(it); return s.maxed ? 3 : s.ready ? 0 : 1; };
+    rows = groups[bagShardF].slice().sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? stOf(b).have / stOf(b).need - stOf(a).have / stOf(a).need : 0) || b.rar - a.rar || a.name.localeCompare(b.name, 'vi'));
+    note = 'Mảnh của món nào chỉ dùng cho chính món đó: chưa có món thì gom đủ để <b>ghép</b>, có rồi thì để <b>nâng cấp</b>. Món đủ mảnh xếp lên đầu.';
+    empty = '<p>Bạn chưa có mảnh nào. Mảnh ra từ rương; ở tab Trang bị bạn có thể mua thẳng mảnh cho món đã có.</p><button class="pill buy" data-nav="chests">Mở rương</button>';
+  }
+  if (bagBuy && !rows.some((it) => it.id === bagBuy)) bagBuy = null;
+  filters.querySelectorAll('button').forEach((b) => { b.onclick = () => { const v = b.dataset.v; if (b.dataset.f === 'slot') bagSlot = v; else if (b.dataset.f === 'rar') bagRar = +v; else bagShardF = v; bagBuy = null; Sound.boop(); renderBag(); }; });
+  list.innerHTML = rows.length ? `<p class="tiny bag-note">${note}</p><div class="bag-list">${rows.map((it) => bagRow(it, stOf(it), bagTab === 'gear')).join('')}</div>` : `<div class="wd-none bag-empty">${empty}</div>`;
+  list.onclick = (ev) => {
+    const b = ev.target.closest('button'); if (!b || b.disabled) return;
+    if (b.dataset.nav) { navigate('shop', false, b.dataset.nav === 'chests' ? 'chests' : b.dataset.nav === 'daily' ? 'daily' : undefined); return; }
+    const row = b.closest('.bag-row'), it = row && S.gearById(row.dataset.item); if (!it) return;
+    Sound.boop();
+    if (b.dataset.act === 'shards') { bagBuy = bagBuy === it.id ? null : it.id; renderBag(); return; }
+    if (!needNet()) return;
+    if (b.dataset.buy) { row.querySelectorAll('[data-buy]').forEach((x) => { x.disabled = true; }); Net.send({ t: 'buyItemShards', id: it.id, pay: b.dataset.buy === 'gold' ? 'gold' : 'gems' }); }
+    else if (b.dataset.act === 'craft') { b.disabled = true; Net.send({ t: 'craftGear', id: it.id, char: profile.char }); }
+    else if (b.dataset.act === 'up') { b.disabled = true; Net.send({ t: 'upgradeGear', id: it.id }); }
+    else if (b.dataset.act === 'wear') Net.send({ t: 'equip', char: profile.char, slot: it.slot, id: wornMap()[it.slot] === it.id ? null : it.id });
+  };
+  if (bagBuy) list.querySelector('.bag-row.open')?.scrollIntoView({ block: 'nearest' });
 }
 
 // ================================================================ economy (the server owns every number; the client only shows them)
@@ -2639,53 +6023,104 @@ function overLevel() { const el = $('overLevel'); if (!el) return; if (!wallet) 
   const p = S.clamp((wallet.xp - wallet.levelAt) / Math.max(1, wallet.levelNext - wallet.levelAt), 0, 1), nx = (wallet.levelRewards || [])[0];
   el.innerHTML = `<b>Cấp ${wallet.level}</b><div class="q-bar lvl-bar"><i style="width:${Math.round(p * 100)}%"></i></div><small>${nx ? `Cấp ${nx.level}: <i class="coin"></i>${nx.gold} <i class="gem"></i>${nx.gems}${nx.chest ? ' + rương' : ''}` : ''}</small>`; }
 function chestPop(ch) {
-  const it = S.gearById(ch.item); if (!it) return;
+  const it = S.gearById(ch.item); if (!it) { if (ch.gold) toast('Rương', '+' + ch.gold + ' vàng', 'check', 'Mọi món loại này đã ở cấp cao nhất'); return; }
+  if (ch.kind !== 'shards' && !ch.dup) { gotPop({ title: 'Rương cho bạn một món mới', items: [it] }); return; }   // a whole new item: the same dialog as after buying or crafting
   let el = $('chestPop'); if (!el) { el = document.createElement('div'); el.id = 'chestPop'; document.body.appendChild(el); }
   el.className = 'chest-pop r' + it.rar;
-  el.innerHTML = `<div class="cp-card"><small>Bạn nhận được</small><div class="cp-ic">${gearIconImg(it.id)}</div><b>${esc(it.name)}</b><span class="rar">${S.GEAR_RARITY[it.rar]}</span><div class="mods">${gearModChips(it.mods)}</div>` +
-    (ch.dup ? `<p class="cp-dup">Bạn đã có món này → nhận <b><i class="shard sp"></i>${ch.shards} mảnh ${esc(it.name)}</b><br><small>Dùng để nâng cấp chính món này trong Trang bị.</small></p><div class="cp-btn"><button class="cta" id="cpClose">Nhận mảnh</button></div></div>`
-      : `<div class="cp-btn"><button class="cta" id="cpWear">Mặc ngay</button><button class="pill" id="cpClose">Đóng</button></div></div>`);
+  // three results: shards of an item (same icon as on the upgrade screen), an item already owned turned into shards, a new item
+  const part = ch.kind === 'shards', conv = !part && ch.dup, rarName = S.GEAR_RARITY[it.rar];
+  const progress = ch.owned ? 'Dùng để nâng cấp chính món này trong Trang bị.' : ch.have >= ch.craft ? `Đã đủ ${ch.craft} mảnh: ghép được món này trong Túi đồ.` : `Đang có ${ch.have}/${ch.craft} mảnh. Đủ ${ch.craft} thì ghép được món này trong Túi đồ.`;
+  el.innerHTML = part
+    ? `<div class="cp-card cp-shards"><small>Bạn nhận được mảnh</small><div class="cp-shard">${itemShardIcon(it)}<em>×${ch.shards}</em></div><b>${ch.shards} mảnh ${esc(it.name)}</b><span class="rar">Mảnh ${rarName}${ch.owned ? ' · món bạn đã có' : ' · bạn chưa có món này'}</span><p class="cp-dup"><small>${progress}</small></p><div class="cp-btn"><button class="cta" id="cpClose">Nhận mảnh</button></div></div>`
+    : conv
+    ? `<div class="cp-card cp-shards"><small>Ra món bạn đã có → đổi thành mảnh</small><div class="cp-conv"><span class="cp-had">${gearIconImg(it.id)}<u>Đã có</u></span><i>→</i><div class="cp-shard">${itemShardIcon(it)}<em>×${ch.shards}</em></div></div><b>${ch.shards} mảnh ${esc(it.name)}</b><span class="rar">${rarName}</span><p class="cp-dup"><small>Dùng để nâng cấp chính món này trong Trang bị.</small></p><div class="cp-btn"><button class="cta" id="cpClose">Nhận mảnh</button></div></div>`
+    : `<div class="cp-card"><small>Bạn nhận được món mới</small><div class="cp-ic">${gearIconImg(it.id)}</div><b>${esc(it.name)}</b><span class="rar">${rarName}</span><div class="mods">${gearModChips(it.mods)}</div><div class="cp-btn"><button class="cta" id="cpWear">Mặc ngay</button><button class="pill" id="cpClose">Đóng</button></div></div>`;
   const close = () => { el.className = 'chest-pop hidden'; };
   $('cpClose').onclick = () => { Sound.boop(); close(); };
-  if ($('cpWear')) $('cpWear').onclick = () => { Sound.boop(); Net.send({ t: 'equip', slot: it.slot, id: it.id }); close(); };
+  if ($('cpWear')) $('cpWear').onclick = () => { Sound.boop(); Net.send({ t: 'equip', char: profile.char, slot: it.slot, id: it.id }); close(); };
+}
+function renderMatchRewards() {
+  const el = $('overRewards');
+  el.classList.toggle('hidden', session.me < 0);
+  if (session.me < 0) return;
+  const grant = session.reward;
+  const parts = [];
+  const amount = (value, unit) => value > 0 ? '+' + '\u00a0' + fmtN(value) + ' ' + unit : '';
+  const line = (title, values) => {
+    const items = values.filter(Boolean);
+    return items.length ? '<b>' + esc(title) + '</b><p>' + items.map(esc).join(' · ') + '</p>' : '';
+  };
+  if (grant) {
+    parts.push(line('Thưởng trận này', [amount(grant.gold, 'vàng'), amount(grant.xp, 'XP'), amount(grant.gems - (grant.levelGems || 0), 'kim cương')]));
+    if (grant.levelUp) {
+      const chests = (grant.levelChests || []).map(id => wallet.chests.find(c => c.id === id)?.name || 'Rương miễn phí');
+      const venues = S.VENUES.filter((v, i) => i >= 6 && venueLevel(i) > wallet.level - grant.levelUp && venueLevel(i) <= wallet.level);
+      parts.push(line('Lên cấp ' + wallet.level, [amount(grant.levelGold, 'vàng'), amount(grant.levelGems, 'kim cương'), ...chests.map(name => name + ' (mở ở Cửa hàng)'), ...venues.map(v => 'Mở sân ' + v.name)]));
+    }
+    if (!parts.some(Boolean)) parts.push('<b>Trận này không có thưởng</b>');
+    if (grant.why) parts.push('<small>' + esc(grant.why) + '</small>');
+  } else {
+    parts.push('<b>Thưởng trận này</b><p>' + (Net.ok && !session.rewardDisconnected ? 'Đang tính phần thưởng…' : 'Chưa nhận được xác nhận thưởng từ máy chủ.') + '</p>');
+  }
+  el.innerHTML = parts.join('');
 }
 function onWallet(msg) {
   store.set('sp.level', msg.level || 1);
-  wallet = { gold: msg.gold, owned: msg.owned, prices: msg.prices, login: msg.login, quests: msg.quests, localLeft: msg.localLeft, items: msg.items || [], equip: msg.equip || {}, level: msg.level || 1, xp: msg.xp || 0, levelAt: msg.levelAt || 0, levelNext: msg.levelNext || 40, gems: msg.gems || 0, shards: msg.shards || 0, sh: msg.sh || {}, lv: msg.lv || {}, rules: msg.rules || {}, chests: msg.chests || [], gemRules: msg.gemRules || {}, free: msg.freeChests || {}, levelRewards: msg.levelRewards || [] };
+  wallet = { gold: msg.gold, owned: msg.owned, prices: msg.prices, login: msg.login, quests: msg.quests, localLeft: msg.localLeft, localXpLeft: msg.localXpLeft || 0, pity: msg.pity || {}, wish: msg.wish || null, items: msg.items || [], equip: msg.equip || {}, outfits: msg.outfits || null, level: msg.level || 1, xp: msg.xp || 0, levelAt: msg.levelAt || 0, levelNext: msg.levelNext || 40, gems: msg.gems || 0, shards: msg.shards || 0, sh: msg.sh || {}, lv: msg.lv || {}, daily: msg.daily ? Object.assign({ at: Date.now() }, msg.daily) : null, rules: msg.rules || {}, chests: msg.chests || [], gemRules: msg.gemRules || {}, free: msg.freeChests || {}, levelRewards: msg.levelRewards || [] };
   document.querySelectorAll('.gemN').forEach((b) => { b.textContent = fmtN(wallet.gems); }); document.querySelectorAll('.goldN').forEach((b) => { b.textContent = fmtN(wallet.gold); }); document.querySelectorAll('.shardN').forEach((b) => { b.textContent = fmtN(wallet.shards); });
-  if (msg.note) { if (msg.note.ok) { Sound.ach(); toast(msg.note.why, msg.note.spent ? '−' + msg.note.spent : '', 'check'); } else toast(msg.note.why, '', 'lock'); }
+  wallet.levelReceipts = msg.levelReceipts || [];
+  if (msg.note) {
+    const note = msg.note;
+    if (note.ok) {
+      Sound.ach();
+      if (note.itemShards) toast(S.gearById(note.item).name, '−' + note.spent + (note.pay === 'gold' ? ' vàng' : ' kim cương'), 'check', 'Đã nhận ' + note.itemShards + ' mảnh riêng');
+      else if (note.shards) toast('Đã nhận mảnh vạn năng', '+' + note.shards + ' mảnh', 'check');
+      else if (note.set) {
+        const set = S.GEAR_SETS.find((s) => s.id === note.set);
+        gotPop({ title: 'Đã mua bộ trang phục', set: set || { name: note.set, id: note.set, stat: 'spd' }, cost: costText(note.spent, note.pay === 'gold' ? 'gold' : 'gems'), items: S.GEAR.filter((g) => g.set === note.set) });
+      } else if (note.spent) gotPop({ title: 'Ghép thành công', cost: costText(note.spent, 'shards'), items: [S.gearById(note.item)] });
+      else toast(note.why, '', 'check');
+    } else toast(note.why, '', 'lock');
+  }
   store.set('sp.wallet', wallet);
   if (!isUnlocked(charById(profile.char))) { profile.char = 'cat'; saveAll(); Net.profile(); }
   const g = msg.grant;
-  if (g && g.gold > 0) {
-    Sound.ach();
-    if (!$('over').classList.contains('hidden')) $('overAch').insertAdjacentHTML('afterbegin', `<div class="toast"><i class="coin"></i>+${g.gold} vàng<small>${esc(g.why)}</small></div>`);
-    else toast('+' + g.gold + ' vàng', g.why, 'star');
-  } else if (g && g.why && (screen === 'rewards' || !$('over').classList.contains('hidden'))) toast(g.why, '', 'clock');
-  if (g && g.gems > 0) { if (!$('over').classList.contains('hidden')) $('overAch').insertAdjacentHTML('afterbegin', `<div class="toast"><i class="gem"></i>+${g.gems} kim cương</div>`); else toast('+' + g.gems + ' kim cương', g.why, 'star'); }
-  if (g && g.levelUp > 0) {   // level up: gold, a diamond and maybe a free chest waiting in the shop
-    const cn = (g.levelChests || []).map((id) => ((wallet.chests || []).find((c) => c.id === id) || {}).name).filter(Boolean);
-    const line = (g.levelGold ? '+' + g.levelGold + ' vàng · ' : '') + '+' + g.levelUp + ' kim cương' + (cn.length ? ' · ' + cn.join(', ') + ' miễn phí (mở ở Cửa hàng)' : '') + S.VENUES.filter((v, i) => i >= 6 && venueLevel(i) > wallet.level - g.levelUp && venueLevel(i) <= wallet.level).map((v) => ' · sân mới: ' + v.name).join('');
-    if (!$('over').classList.contains('hidden')) $('overAch').insertAdjacentHTML('afterbegin', `<div class="toast lvl"><i class="lvl-star"></i>Lên cấp ${wallet.level}!<small>${esc(line)}</small></div>`); else toast('Lên cấp ' + wallet.level + '!', line, 'star');
+  // Local results and manual claims get one ordered grant reply each. Online results
+  // arrive unsolicited, before the final score; only match grants carry an XP field.
+  const onlineGrant = g && session?.kind === 'online' && g.xp !== undefined;
+  const request = g && !onlineGrant ? Net.grantRequests.shift() : null;
+  if (onlineGrant || request?.match) {
+    if (onlineGrant || session === request.match) {
+      session.reward = g;
+      if (session.over) renderMatchRewards();
+      if (g.gold || g.gems || g.xp) Sound.ach();
+    }
+  } else if (g) {
+    if (g.gold > 0) { Sound.ach(); toast(g.why || 'Nhận thưởng', '+' + g.gold + ' vàng', 'star'); }
+    if (g.gems > 0) toast(g.why || 'Nhận thưởng', '+' + g.gems + ' kim cương', 'star');
+    if (!g.gold && !g.gems && g.why && screen === 'rewards') toast(g.why, '', 'clock');
   }
   overLevel();
   const ch = msg.chest; if (ch && ch.ok) { Sound.ach(); chestPop(ch); } else if (ch) toast(ch.why, '', 'lock');
   const b = msg.bought;
-  if (b && b.ok) { profile.char = b.char; infoChar = b.char; saveAll(); Net.profile(); Sound.ach(); toast('Đã mở khoá ' + charById(b.char).name, '−' + b.spent + ' vàng', 'check'); showPreview(true); }
+  if (b && b.ok) { profile.char = b.char; infoChar = b.char; saveAll(); Net.profile(); Sound.ach(); toast(charById(b.char).name, '−' + b.spent + ' vàng', 'check', 'Đã mở khóa nhân vật'); showPreview(true); }
   else if (b) toast(b.why, '', 'lock');
   const bg = msg.boughtGear;
-  if (bg && bg.ok) { Sound.ach(); toast(bg.why, '−' + bg.spent + ' vàng · đã mặc', 'check'); } else if (bg) toast(bg.why, '', 'lock');
+  if (bg && bg.ok) { Sound.ach(); gotPop({ title: 'Đã mua', cost: costText(bg.spent, 'gold'), items: [S.gearById(bg.item)] }); } else if (bg) toast(bg.why, '', 'lock');
   renderWallet();
 }
 function renderWallet() {
-  $('homeGold').textContent = wallet ? fmtN(wallet.gold) : '…';
+  $('homeGold').textContent = wallet ? fmtN(wallet.gold) : '…'; paintCash();
+  { const n = shardReadyCount(), dot = $('bagDot'); if (dot) { dot.textContent = n; dot.classList.toggle('hidden', !n); } }
+  if (screen === 'bag') renderBag();
   const n = wallet ? (wallet.login.can ? 1 : 0) + wallet.quests.filter((q) => q.prog >= q.goal && !q.claimed).length : 0;
   $('rewardDot').textContent = n; $('rewardDot').classList.toggle('hidden', !n); $('rewardsBtn').classList.toggle('can', !!n);
   if (screen === 'rewards') renderRewards();
   if (screen === 'chars') renderChars();
   if (screen === 'gear') { renderGear(); showPreview(true); }
   if (screen === 'shop') { renderShop(); showPreview(true); }
-  if (screen === 'home') { const c = charById(profile.char); $('homeChar').textContent = c.name + ' · Cấp ' + ((wallet && wallet.level) || 1) + ' · Sức mạnh ' + S.powerOf(c.id, myGear()); }
+  if (screen === 'home') { const c = charById(profile.char); $('homeChar').textContent = c.name + ' · Cấp ' + ((wallet && wallet.level) || 1) + ' · Sức mạnh ' + S.powerOf(c.id, myGear());
+    const sig = c.id + ':' + myGear().join(','); if (preview && !session && preview.gearSig !== sig) showPreview(true); }
 }
 function renderRewards() {
   const el = $('rewardsBody');
@@ -2695,16 +6130,22 @@ function renderRewards() {
   const quests = wallet.quests.map((q) => {
     const ok = q.prog >= q.goal;
     return `<div class="quest"><div class="q-main"><b>${esc(q.name)}</b><div class="q-bar"><i style="width:${Math.round(q.prog / q.goal * 100)}%"></i></div><small>${q.prog}/${q.goal}</small></div>` +
-      `<button class="pill q-btn${q.claimed ? ' done' : ok ? ' can' : ''}" data-quest="${q.id}" ${ok && !q.claimed ? '' : 'disabled'}>${q.claimed ? 'Đã nhận' : `<i class="coin"></i>${q.reward}`}</button></div>`;
+      `<button class="pill q-btn${q.claimed ? ' done' : ok ? ' can' : ''}" data-quest="${q.id}" ${ok && !q.claimed ? '' : 'disabled'}>${q.claimed ? 'Đã nhận' : (q.reward ? `<i class="coin"></i>${q.reward}` : '') + (q.reward && q.gems ? ' ' : '') + (q.gems ? `<i class="gem"></i>${q.gems}` : '')}</button></div>`;
   }).join('');
-  el.innerHTML = `<p class="gold-line"><span class="gold-chip"><i class="coin"></i><b>${wallet.gold}</b></span></p>` +
+  const receipts = wallet.levelReceipts || [];
+  const unopened = Object.values(wallet.free || {}).reduce((n,count)=>n+count,0);
+  const chestName = id => wallet.chests.find(ch=>ch.id===id)?.name || 'Rương';
+  const history = receipts.map(r=>`<li><b>Cấp ${r.level}</b> · ${fmtN(r.gold)} vàng · ${fmtN(r.gems)} kim cương${r.chest ? ' · 1 ' + esc(chestName(r.chest)) : ''}</li>`).join('');
+  el.innerHTML =
+    `<h3>Quà lên cấp</h3><div class="lvl-box"><p>Vàng và kim cương tự cộng vào ví. Rương miễn phí chờ bạn mở ở Cửa hàng.</p>${history ? `<details open><summary>Quà đã nhận gần đây</summary><ul>${history}</ul></details>` : ''}<p>Rương miễn phí chưa mở: <b>${unopened}</b></p>${unopened ? '<button class="pill buy" id="rewardChests">Đến mở rương</button>' : ''}</div>` +
     `<h3>Cấp ${wallet.level}</h3><div class="lvl-box"><div class="q-bar lvl-bar"><i style="width:${Math.round(S.clamp((wallet.xp - wallet.levelAt) / Math.max(1, wallet.levelNext - wallet.levelAt), 0, 1) * 100)}%"></i></div><small>${wallet.xp - wallet.levelAt}/${wallet.levelNext - wallet.levelAt} kinh nghiệm · đánh xong trận nào cũng được cộng</small>` +
     `<div class="lvl-row">${(wallet.levelRewards || []).map((r) => `<div class="lvl-card${r.chest ? ' has' : ''}"><small>Cấp ${r.level}</small><span class="lvl-slot">${r.chest ? `<span class="chest t${+r.chest[1]} mini"><i></i></span>` : '<em></em>'}</span><b><i class="coin"></i>${r.gold}</b><b><i class="gem"></i>${r.gems}</b><small class="lvl-map">${(S.VENUES.find((v, i) => i >= 6 && venueLevel(i) === r.level) || { name: '' }).name}</small></div>`).join('')}</div><small>Mỗi cấp từ 2 đến 10 mở thêm một sân đấu (tên sân ghi dưới mỗi ô).</small></div>` +
     `<h3>Quà đăng nhập</h3><div class="login-row">${days}</div>` +
     `<button class="cta" id="loginClaim" ${L.can ? '' : 'disabled'}>${L.can ? `Nhận quà ngày ${L.streak} · ${L.reward} vàng` : 'Hôm nay đã nhận · mai quay lại nhé'}</button>` +
     `<h3>Nhiệm vụ hôm nay</h3>${quests}` +
-    `<p class="tiny">Thắng bot: 20–60 vàng tuỳ độ khó · thắng online: 60 vàng. Vàng đấu bot hôm nay còn nhận được: ${wallet.localLeft}.</p>`;
+    `<p class="tiny">Thắng bot: 30–120 vàng tuỳ độ khó · thắng online: 80 vàng + ${(wallet.gemRules || {}).online || 5} kim cương (${(wallet.gemRules || {}).onlineWinsADay || 6} trận đầu mỗi ngày). Xong cả ${wallet.quests.length} nhiệm vụ: +${(wallet.gemRules || {}).allQuests || 6} kim cương. Đấu bot hôm nay còn nhận được: ${wallet.localLeft} vàng, ${wallet.localXpLeft} kinh nghiệm.</p>`;
   $('loginClaim').onclick = () => { Sound.boop(); Net.send({ t: 'claimLogin' }); };
+  if ($('rewardChests')) $('rewardChests').onclick = () => navigate('shop', false, 'chests');
   el.querySelectorAll('[data-quest]').forEach((b) => { b.onclick = () => { Sound.boop(); Net.send({ t: 'claimQuest', id: b.dataset.quest }); }; });
 }
 
@@ -2714,10 +6155,19 @@ function handleEvent(e) {
   const m = session.m, me = session.me;
   switch (e.type) {
     case 'hit': {
+      session.windupInput = null;
       if (session.models[e.i]) {
         const md = session.models[e.i];
         md.checkAt = { x: e.x, y: e.y, z: e.z };
         if (matchClipsEnabled) md.strokeEvent = { ...e, receivedClock: m.clock, athleteX: m.athletes[e.i].x, athleteZ: m.athletes[e.i].z };
+        session.serveVisual=null;
+        if (md.matchClip==='serveHold' && md.serveAddress && (e.shot==='serveShort' || e.shot==='serveHigh')) {
+          const at=md.model.wrist.localToWorld(new THREE.Vector3(0,-.71,0));
+          session.serveVisual={offset:at.clone().sub(new THREE.Vector3(e.x,e.y+.05,e.z)),time:m.clock};
+          md.serveRelease={time:m.clock,high:e.shot==='serveHigh',joints:[md.model.arm,md.model.armEl,md.model.wrist].map(n=>n.quaternion.clone()),
+            free:[md.model.free.quaternion.clone(),md.model.freeEl.quaternion.clone()],mv:md.serveSetup?md.serveSetup.mv:[0,0,0],chest:md.model.rig.chest.quaternion.clone(),head:md.model.head.quaternion.clone(),headY:md.model.head.rotation.y};   // A8
+          md.checkAt={x:at.x,y:at.y,z:at.z};
+        } else md.serveRelease=null;
         if (matchClipsEnabled && session.kind !== 'local') md.evSwingStart = e.c !== undefined && session.simNow !== undefined ? clamp(session.simNow - e.c, 0, 0.1) : 0;
       }
       const p = clamp(e.speed / 30, 0, 1);
@@ -2733,14 +6183,16 @@ function handleEvent(e) {
     case 'swing': if (e.i === me) Sound.whoosh(); break;
     case 'jump': if (e.i === me) Sound.jump(); break;
     case 'net': Sound.net(); break;
+    case 'setPerk': { const a = m.athletes[e.i], perk = S.SET_PERKS[e.kind]; if (a && perk) popup(perk.name, 'good', {x:a.x,y:2.15,z:a.z}); break; }
     case 'tired': { const a = m.athletes[e.i]; if (a) popup(e.i === me ? 'Mệt rồi!' : (a.team === session.myTeam ? 'Đồng đội mệt' : 'Đối thủ đuối sức!'), e.i === me ? 'bad' : 'gp', { x: a.x, y: 2.1, z: a.z }); break; }
     case 'netcord': Sound.net(); popup('Chạm lưới… vẫn qua!', 'gp', { x: m.shuttle.p.x, y: 2.2, z: 0 }); break;
     case 'interval': setTimeout(() => toast('Nghỉ giữa ván', e.ends ? 'Ván quyết định: hai bên đổi sân' : 'Uống nước, lau mồ hôi…', 'pause'), 900); break;
-    case 'ends': if (S.VENUES[m.opts.venue].wind !== 'none') setTimeout(() => toast('Đổi sân', 'Gió giờ thổi theo chiều ngược lại', 'swap'), 1400); break;
+    case 'ends': if ((S.VENUES[m.opts.venue] || S.VENUES[0]).wind !== 'none') setTimeout(() => toast('Đổi sân', 'Gió giờ thổi theo chiều ngược lại', 'swap'), 1400); break;
     case 'land': Sound.land(); break;
     case 'emote': Sound.pop(); break;
     case 'serve': m.rally = 0; break;
     case 'point': {
+      session.windupInput = null;
       if (session.officials) session.officials.onPoint(e);
       const mine = e.team === session.myTeam;
       const why = e.why === 'winner' ? (me < 0 ? 'Điểm!' : mine ? 'Ghi điểm!' : 'Mất điểm') : e.why;
@@ -2805,6 +6257,7 @@ function finishMatch(res) {
   const st = (me >= 0 && res.stats[me]) || { perfect: 0, smash: 0, hits: 0, diveSaves: 0, winners: 0, errors: 0 };
   $('overStats').innerHTML = [['Perfect', st.perfect], ['Đập cầu', st.smash], ['Rally dài nhất', res.longest || 0], ['Cú đánh', st.hits], ['Ghi điểm trực tiếp', st.winners], ['Cứu cầu', st.diveSaves]]
     .map(([k, v]) => `<div><b>${v || 0}</b><small>${k}</small></div>`).join('');
+  renderMatchRewards();
   $('overAch').innerHTML = ''; overLevel();
   $('rematchInfo').textContent = '';
   $('again').classList.toggle('hidden', session.kind === 'watch');
@@ -3036,10 +6489,19 @@ function fitMatchRacket(mdl, target, weight) {
     for (const n of chain) { n.updateMatrix(); n.matrixWorld.multiplyMatrices(n.parent.matrixWorld, n.matrix); }
     return world.copy(tip).applyMatrix4(mdl.wrist.matrixWorld).distanceTo(target);
   };
-  for (const step of [0.32,0.16,0.08,0.04,0.02]) for (let pass=0; pass<6; pass++) for (const [r,k,lo,hi] of joints) {
-    const original=r[k]; let best=distance(), value=original;
-    for (const sign of [-1,1]) { r[k]=clamp(original+sign*step*weight,lo,hi); const d=distance(); if(d<best){best=d;value=r[k];} }
-    r[k]=value;
+  let best=distance();
+  for (const step of [0.32,0.16,0.08,0.04,0.02]) for (let pass=0; pass<6; pass++) {
+    const start=best;
+    for (const [r,k,lo,hi] of joints) {
+      const original=r[k]; let value=original;
+      for (const sign of [-1,1]) {
+        r[k]=clamp(original+sign*step*weight,lo,hi);
+        if (r[k]===original) continue;
+        const d=distance(); if(d<best){best=d;value=r[k];}
+      }
+      r[k]=value;
+    }
+    if (best===start) break;
   }
   for (const [r,k,lo,hi] of joints) if (!(r[k] >= lo && r[k] <= hi)) {
     (window.__matchFitBoundViolations ||= []).push({ axis: k, value: r[k], lo, hi });
@@ -3078,23 +6540,6 @@ function fitMatchClean(mdl, target) {
   if (foldError < posedError - 0.01) return foldError;
   nodes.forEach((n, i) => n.quaternion.copy(posed[i]));
   return posedError;
-}
-// Preparation aim. `store[key]` holds the last SOLVED correction (relative to `aimBase`, the contact pose being aimed):
-// the next solve warm-starts from it, so the solution stays in one branch while the target and the body move. Another
-// branch is taken only when it is better by 3 cm and there is still time to travel there (or the kept one misses by
-// 10 cm). Returns the correction to SHOW: `shown` moved toward the solution so that it gets there by the predicted
-// contact time `tLeft` (never slower than 8 rad/s).
-function trackMatchAim(store, key, mdl, nodes, aimBase, target, shown, tLeft, dt) {
-  const cleanError = fitMatchClean(mdl, target), cleanSolved = nodes.map(n => n.quaternion.clone());
-  if (store[key]) {
-    nodes.forEach((n, i) => n.quaternion.copy(aimBase[i]).multiply(store[key][i]));
-    const keptError = fitMatchRacket(mdl, target, 1);
-    const switchBranch = keptError > 0.10 || (tLeft > 0.12 && keptError > cleanError + 0.03);
-    if (switchBranch && cleanError < keptError) nodes.forEach((n, i) => n.quaternion.copy(cleanSolved[i]));
-  }
-  store[key] = nodes.map((n, i) => aimBase[i].clone().invert().multiply(n.quaternion));
-  const frames = Math.max(1, Math.round(tLeft / dt));
-  return store[key].map((q, i) => { const angle = shown[i].angleTo(q); return shown[i].clone().slerp(q, angle ? Math.min(1, Math.max(8 * dt, angle / frames) / angle) : 1); });
 }
 // Racket-head position in the model's own frame (neutral stance) at a clip's authored contact pose.
 // Joint Euler values are restored exactly: later code reads them component-wise.
@@ -3147,9 +6592,10 @@ function animateAthlete(a, md, dt, t, m) {
     let diff = ang - facing; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
     yaw = facing + clamp(diff, -0.9, 0.9) * (srv && (a === srv || a === rcv) ? 0.85 : 0.6);
   }
+  if (a === srv && s.held) yaw = facing - mdl.h*.95;
   // predict where the shuttle will reach this player's racket (drives the visual swing so the racket meets it)
   md.pred = null;
-  if (s.live && !s.netted && s.lastTeam !== a.team && (a.swingT < 0 || a.swingT > 0.2) && a.diveT < 0) {
+  if (s.live && !s.netted && s.lastTeam !== a.team && (a.swingT < 0 || a.swingT > 0.2) && a.diveT < 0 && a.recoverT <= 0) {
     const p = { x: s.p.x, y: s.p.y, z: s.p.z }, v = { x: s.v.x, y: s.v.y, z: s.v.z };
     // Opt-in clips: the athlete keeps travelling until contact, so test reach from where it will be.
     // Presentation only; the simulation's own reach test and positions are untouched.
@@ -3163,17 +6609,29 @@ function animateAthlete(a, md, dt, t, m) {
     // Swing family by contact height relative to the athlete at contact: a jump moves the body, not the swing
     // (a bot can leap 1 m and meet the shuttle at waist height; the overhead pose cannot reach down there).
     md.pred.type = swingType(md.pred.y - md.pred.jy);
+    if (md.closePrep && md.pred.t<.34) md.pred.type=md.closePrep.type;
     md.pred.clips = prepClips(m, a, mdl.h, md.pred);
     md.pred.clip = md.pred.clips.length === 1 ? md.pred.clips[0]
       : md.prepClip && md.pred.clips.includes(md.prepClip) ? md.prepClip   // already preparing it and it is still possible: keep it
       : null;                                                             // shot unknown: neutral preparation
   }
+  if(md.pred && md.pred.t<.30) {
+    if(!md.closePrep) md.closePrep={type:md.pred.type,clip:md.pred.clip};
+    md.pred.clip=md.closePrep.clip;
+  } else if(!md.pred || md.pred.t>=.34) md.closePrep=null;
   md.prepClip = md.pred ? md.pred.clip || null : null;
   if (md.pred && md.pred.t < 0.6) md.lastPred = Object.assign({ at: t }, md.pred);
   if (matchClipsEnabled && session && session.kind === 'online' && a.i === session.me)
     session.meSyncWant = (md.pred && md.pred.t < 0.35) || (md.stroke && md.stroke.elapsed < 0.2) || md.strokeEvent ? 1 : 0;
   // turn so the racket side faces the contact point (overhead: almost square on; side-arm: well turned)
-  const cp = md.pred && md.pred.t < 0.6 ? md.pred : (a.swingT >= 0 && a.swingT < 0.25 && md.lastPred && t - md.lastPred.at < 0.5 ? md.lastPred : null);
+  const movingToReceive = matchClipsEnabled && !debugPose && s.live && !s.netted && s.lastTeam !== a.team &&
+    a.ctrl !== 'bot' && a.swingT < 0 && !md.strokeEvent && !md.stroke && !a.hitQueue &&
+    !(session?.me===a.i && (hold.on || session.windupInput?.until>performance.now())) &&
+    (Math.hypot(a.vx,a.vz)>.25 || md.runningReceive);
+  md.runningReceive = movingToReceive;
+  // A new footstep changes the predicted reach point. Keep locomotion in charge
+  // until a press commits the player to reaching for that point.
+  const cp = movingToReceive ? null : md.pred && md.pred.t < 0.6 ? md.pred : (a.swingT >= 0 && a.swingT < 0.25 && md.lastPred && t - md.lastPred.at < 0.5 ? md.lastPred : null);
   // where this model's racket head sits (in its own frame) at the contact frame of each swing type
   if (!md.headLocal) {
     md.headLocal = {};
@@ -3246,7 +6704,8 @@ function animateAthlete(a, md, dt, t, m) {
   md.yaw += dy * (1 - Math.exp(-12 * dt));
   // Clip-facing is acquired during prediction, not snapped at the hit event.
   if (matchClipsEnabled) {
-    const desired = md.clipFacing !== undefined ? md.clipFacing
+    const serviceFacing = m.state === 'serve' && m.serverIdx === a.i && m.shuttle.held;
+    const desired = serviceFacing ? facing + mdl.h*1.10 : md.clipFacing !== undefined ? md.clipFacing
       : cp ? facing + clamp(Math.atan2(Math.sin(md.yaw - facing), Math.cos(md.yaw - facing)), -1.2, 1.2) : md.yaw;
     const turn = Math.atan2(Math.sin(desired - previousFacing), Math.cos(desired - previousFacing));
     mdl.root.rotation.y = previousFacing + clamp(turn, -3.2 * dt, 3.2 * dt);
@@ -3264,6 +6723,7 @@ function animateAthlete(a, md, dt, t, m) {
   const accF = clamp((ax * sinY + az * cosY) / 30, -1, 1), accS = clamp((ax * cosY - az * sinY) / 30, -1, 1);
   md.accF = damp(md.accF || 0, accF, 10, dt); md.accS = damp(md.accS || 0, accS, 10, dt);
   let by = Math.abs(Math.sin(md.phase)) * 0.055 * run;                       // two bounces per stride
+  if (movingToReceive) by *= .45;
   if (speed < 0.3) by += Math.sin(t * 2.6 + a.i * 1.7) * 0.012;                // idle: on the toes, breathing
   if (a.splitT > 0) by += Math.sin((0.28 - a.splitT) / 0.28 * Math.PI) * 0.1;
   // landing squash / take-off stretch
@@ -3300,15 +6760,7 @@ function animateAthlete(a, md, dt, t, m) {
     const need = (0.48 + toNet * (0.26 + lean * 1.15)) * (mdl.netRoom || 1), push = Math.max(0, need - mdl.root.position.z * sgT);
     md.netPush = push > (md.netPush || 0) ? push : damp(md.netPush || 0, push, 8, dt);
     mdl.root.position.z += sgT * md.netPush;
-    { // floor guard: while the body is in a low pose its lowest point (sampled vertices, racket excluded) may not go under the court
-      const low = a.diveT >= 0 || a.recoverT > 0 || (md.matchClip && md.matchClip !== 'ready') || Math.abs(mdl.body.rotation.x) > 0.12 || (md.crouch || 0) > 0.03 || Math.abs(md.lunge || 0) > 0.03;
-      let need = 0;
-      if (low) { mdl.root.updateMatrixWorld(true); let y0 = 9; const V = floorV;
-        mdl.body.traverse((o) => { if (!o.isMesh || o.userData.isOutline || !o.geometry.attributes.position) return; for (let q = o; q && q !== mdl.body; q = q.parent) if (q === mdl.wrist) return;
-          const p = o.geometry.attributes.position, e = o.matrixWorld.elements, st = p.count > 60 ? 5 : 2; for (let k = 0; k < p.count; k += st) { const y = e[1] * p.getX(k) + e[5] * p.getY(k) + e[9] * p.getZ(k) + e[13]; if (y < y0) y0 = y; } });
-        need = Math.max(0, 0.012 - y0); }
-      md.floorUp = need > (md.floorUp || 0) ? need : damp(md.floorUp || 0, need, 9, dt);
-      if (md.floorUp > 0.0005) mdl.root.position.y += md.floorUp; }
+
   }
   mdl.body.position.y = by;
   mdl.body.rotation.x = damp(mdl.body.rotation.x, tiltX, 14, dt);
@@ -3334,7 +6786,18 @@ function animateAthlete(a, md, dt, t, m) {
   // racket arm
   const sh = m.shuttle, holding = m.state === 'serve' && a.i === m.serverIdx && sh.held;
   const incoming = sh.live && !sh.netted && sh.lastTeam !== a.team;
-  let pose = POSE.ready, rate = 10, fpose = FREE.rest;
+  const ownInput = session && session.me === a.i;
+  const charge = ownInput && hold.on;
+  const power = a.hitQueue > 0 ? a.hitPower : charge ? chargeNow()
+    : ownInput && session.windupInput?.until > performance.now() ? session.windupInput.power : undefined;
+  const preparingShot = matchClipsEnabled && !debugPose && incoming && m.state === 'rally' &&
+    a.swingT < 0 && a.diveT < 0 && a.recoverT <= 0 && power !== undefined;
+  if (!preparingShot) md.windup = null;
+  const RO = READY_OUT[a.char] || READY_OUT._;
+  const bwR = mdl.fitBubble, RDY = mdl.fitReady || (mdl.fitReady = bwR ? { s: [POSE.ready.s[0] + 0.2, POSE.ready.s[1] + 0.14 + (bwR[0] - 1) * 0.3 + RO[0]], e: [POSE.ready.e[0] + 0.3, POSE.ready.e[1]], w: POSE.ready.w }   // helmet worn: racket lower and wider
+    : RO[0] ? { s: [POSE.ready.s[0], POSE.ready.s[1] + RO[0]], e: POSE.ready.e, w: POSE.ready.w } : POSE.ready);
+  const REST = mdl.fitRest || (mdl.fitRest = RO[1] ? { s: [FREE.rest.s[0], FREE.rest.s[1] + RO[1]], e: FREE.rest.e, w: FREE.rest.w } : FREE.rest);
+  let pose = RDY, rate = 10, fpose = REST;
   // a new swing started: if we were tracking an incoming shuttle it was a real hit, so the racket is
   // already at the contact frame (k = 0.38); otherwise it is a fresh swing from the start
   if (a.swingT >= 0 && !(md.prevSwingT >= 0 && a.swingT >= md.prevSwingT)) {
@@ -3345,30 +6808,72 @@ function animateAthlete(a, md, dt, t, m) {
     md.swingKind = lp ? lp.type : swingType(a.swingHigh ? 2 : 0.8);
   }
   md.prevSwingT = a.swingT;
-  if (a.swingT >= 0) {
+  if (a.diveT >= 0 || a.recoverT > 0) {
+    const reach = a.diveT >= 0 ? 1 : clamp(a.recoverT / .48, 0, 1);
+    const blend = reach * reach * (3 - 2 * reach);
+    pose = mixPose(RDY, POSE.dive, blend);
+    fpose = mixPose(REST, FREE.dive, blend);
+    rate = 16;
+  }
+  else if (a.swingT >= 0) {
     const k = md.swingMode === 'contact' ? 0.38 + clamp(a.swingT / 0.4, 0, 1) * 0.62 : clamp(a.swingT / 0.4, 0, 1);
     pose = swingPose(md.swingKind, k); rate = 0; if (md.swingKind === 'hi' && k < 0.6) fpose = FREE.up;
   }
-  else if (md.pred && md.pred.t < 0.55 && a.diveT < 0 && a.recoverT <= 0) {
-    // wind up so the swing arrives exactly when the shuttle does
-    const pt = md.pred.t, k = pt <= 0.26 ? 0.12 + (1 - pt / 0.26) * 0.26 : 0.12 * (1 - (pt - 0.26) / 0.29);
-    pose = swingPose(md.pred.type, k); rate = pt <= 0.26 ? 0 : 14; if (md.pred.type === 'hi') fpose = FREE.up;
+  else if (preparingShot) {
+    // Commit the wind-up on input. The hit event still owns contact and the follow-through.
+    const at = md.pred || sh.p;
+    const shot = humanShotAt(a, at.shotY ?? at.y, a.input?.y || 0, power);
+    if (!md.windup || md.windup.shot !== shot) {
+      const clip = selectMatchStroke(a, mdl.h, {x:at.x,y:at.y,z:at.z,shot});
+      md.windup = {clip, shot, time:0};
+    }
+    if (md.windup.clip) {
+      const contact = SPAnim.CLIPS[md.windup.clip].contact;
+      const timeLeft = md.pred?.t ?? .3;
+      const clock = Math.max(contact * .48, contact - Math.max(.045, timeLeft));
+      md.windup.time = Math.max(md.windup.time, clock);
+      const prep = SPAnim.sample(md.windup.clip, md.windup.time);
+      pose = prep.arm; fpose = prep.free; rate = 17;
+    }
   }
-  else if (a.diveT >= 0 || a.recoverT > 0) { pose = POSE.dive; fpose = FREE.dive; }
-  else if (a.mood > 0 && (m.state === 'point' || m.state === 'gameBreak')) { pose = mixPose(POSE.cheer, POSE.ready, 0.5 + Math.sin(t * 10) * 0.5); fpose = FREE.up; }
-  else if (holding) { pose = POSE.serve; fpose = FREE.hold; }
-  else if (hold.on && session && a.i === session.me) { const c = chargeNow(); pose = mixPose(POSE.ready, POSE.cockHi, c); mdl.body.position.y -= c * 0.06; }
+  else if (movingToReceive) {
+    pose = POSE.runReady;
+  }
+  else if (md.pred && md.pred.t < 0.55 && a.diveT < 0 && a.recoverT <= 0) {
+    const reach = clamp(1 - md.pred.t / .55, 0, 1);
+    pose = mixPose(RDY, md.pred.type === 'hi' ? POSE.cockHi : RDY, .28 * reach);
+  }
+  else if (a.mood > 0 && (m.state === 'point' || m.state === 'gameBreak')) {
+    const lift = Math.sin(Math.PI * clamp(m.stateT / .85, 0, 1));
+    pose = mixPose(RDY, POSE.cheer, lift); fpose = mixPose(REST, FREE.up, lift);
+  }
+  else if (holding) {
+    pose = POSE.serve;
+    fpose = FREE.hold;
+    if (a.char === 'panda') fpose = FREE.holdPanda;
+    else if (a.char === 'penguin') fpose = FREE.holdPenguin;
+    else if ((a.char === 'bear' || a.char === 'hamster' || a.char === 'frog') && a.gear?.includes('as_head')) fpose = FREE.holdHelmet;
+    if (md.serveAddress && md.serveSetup && FREE[md.serveSetup.fp]) fpose = FREE[md.serveSetup.fp];   // A8: the hold of the chosen setup
+  }
+  else if (hold.on && session && a.i === session.me) { const c = chargeNow(); pose = mixPose(RDY, POSE.cockHi, c); mdl.body.position.y -= c * 0.06; }
   else if (incoming) {
     // get the racket back early as the shuttle comes in
     const d = Math.hypot(sh.p.x - a.x, sh.p.z - a.z);
     const prep = clamp(1 - (d - 0.6) / 2.2, 0, 1);
-    if (prep > 0) { const hi = sh.p.y > 1.45; pose = mixPose(POSE.ready, hi ? POSE.cockHi : POSE.cockLo, prep * 0.85); if (hi) fpose = mixPose(FREE.rest, FREE.up, prep); }
+    if (prep > 0) { const hi = sh.p.y > 1.45; pose = mixPose(RDY, hi ? POSE.cockHi : POSE.cockLo, prep * 0.85); if (hi) fpose = mixPose(REST, FREE.up, prep); }
   }
   // the non-racket arm swings opposite the legs while running
-  if (fpose === FREE.rest && run > 0.05) fpose = { s: [FREE.rest.s[0] + Math.sin(md.phase) * 0.7 * run * Math.sign(fwd || 1), FREE.rest.s[1]], e: [FREE.rest.e[0] - 0.3 * run, FREE.rest.e[1]], w: 0 };
+  if (fpose === REST && run > 0.05) fpose = { s: [REST.s[0] + Math.sin(md.phase) * 0.7 * run * Math.sign(fwd || 1), REST.s[1]], e: [REST.e[0] - 0.3 * run, REST.e[1]], w: 0 };
   if (debugPose && session && a.i === session.me) { pose = debugPose.k !== undefined ? swingPose(debugPose.hi, debugPose.k) : POSE[debugPose.name]; fpose = debugPose.free ? FREE[debugPose.free] : fpose; rate = 0; }
   if (matchClipsEnabled && !debugPose) { mdl.arm.rotation.y = 0; mdl.armEl.rotation.y = 0; mdl.wrist.rotation.y = 0; mdl.wrist.rotation.z = 0; }
-  setArm(mdl, 'arm', pose, rate, dt);
+  if (matchClipsEnabled && !debugPose && rate > 0) {
+    // Ease from the displayed grip to a complete target. Reusing individual Euler
+    // angles from a clearance correction can keep the wrist folded after a dive.
+    setArm(mdl, 'arm', pose, 0, dt);
+    [mdl.arm, mdl.armEl, mdl.wrist].forEach((joint,i)=>{
+      joint.quaternion.slerp(previousSolved[i], Math.exp(-rate*dt));
+    });
+  } else setArm(mdl, 'arm', pose, rate, dt);
   setArm(mdl, 'free', fpose, debugPose ? 0 : 9, dt);
   if (matchClipsEnabled && !debugPose) {
     const ev = md.strokeEvent;
@@ -3378,48 +6883,13 @@ function animateAthlete(a, md, dt, t, m) {
       md.strokeEvent = null;
     }
     if (m.state !== 'rally' || a.diveT >= 0 || a.recoverT > 0) md.stroke = null;
-    let stroke = md.stroke, clip = stroke && stroke.clip, ct;
-    if (!holding) md.serveClipTime = 0;
-    if (stroke) ct = SPAnim.CLIPS[clip].contact + stroke.elapsed;
-    else if (holding) {
-      // While the shuttle is held, settle into the authored service preparation.
-      // Release timing remains authoritative; never delay input or the physics.
-      // Shot choice is unknowable until input: shared neutral preparation avoids a false high-serve windup.
-      clip = null;
-      md.serveClipTime = 0;
-    }
-    else if (md.pred && md.pred.t < 0.3 && incoming && a.diveT < 0) {
-      // Preparation uses the clip the hit will select when that is already determined; the hit event still decides.
-      clip = md.pred.clip || null;
-      ct = clip ? Math.max(0, SPAnim.CLIPS[clip].contact - md.pred.t) : 0;
-    }
-    // Unknown shot: no clip is assumed. What every candidate shares is the contact point.
-    if (!clip && !stroke && !holding && md.pred && md.pred.t < 0.3 && incoming && a.swingT < 0 && a.diveT < 0 && a.recoverT <= 0 && mdl.rig) {
-      const layerNodes=[mdl.arm,mdl.armEl,mdl.wrist,mdl.rig.chest];
-      // Independent poses (never the damped Euler values of the last rendered frame).
-      const setBase=(p)=>{mdl.arm.rotation.set(p.s[0],0,p.s[1]*mdl.h); mdl.armEl.rotation.set(p.e[0],0,p.e[1]*mdl.h); mdl.wrist.rotation.set(p.w,0,0); mdl.rig.chest.rotation.set(0,0,0);};
-      // 1. Aim: fit the neutral swing's own contact pose to the predicted contact point. That correction varies
-      //    slowly (only with the prediction and the body), so the 8 rad/s slew keeps up with it.
-      const hit=swingPose(md.pred.type,0.38), fitTarget=new THREE.Vector3(md.pred.x,md.pred.y,md.pred.z);
-      setBase(hit);
-      const hitBase=layerNodes.map(n=>n.quaternion.clone());
-      if(!md.neutralCorrection) md.neutralCorrection=layerNodes.map(()=>new THREE.Quaternion());   // enter from no correction, slewed like every later frame
-      const correction=trackMatchAim(md,'neutralAim',mdl,layerNodes,hitBase,fitTarget,md.neutralCorrection,md.pred.t,dt);
-      md.neutralCorrection=correction.map(q=>q.clone());
-      // 2. Show: the neutral swing, carrying the aim in as the shuttle arrives; at contact it is the fitted contact
-      //    pose, which the hit frame then starts from. A low swing goes from ready straight to its contact pose:
-      //    its drawn-back start passes through the floor (the floor guard would pop the wrist).
-      const u=clamp((0.3-md.pred.t)/0.3,0,1);
-      setBase(md.pred.type!=='hi' ? mixPose(POSE.ready,hit,u*u*(3-2*u)) : pose);   // side-arm and low wind-ups can dip under the floor (floor-guard pop)
-      const base=layerNodes.map(n=>n.quaternion.clone()), w=clamp(1-md.pred.t/0.2,0,1), weight=w*w*(3-2*w);
-      layerNodes.forEach((n,i)=>n.quaternion.copy(base[i]).multiply(new THREE.Quaternion().slerp(correction[i],weight)));
-      md.matchClip='neutralPrep';   // owner label: crossfades in and out, chest restored before the next frame
-    } else { md.neutralCorrection=null; md.neutralAim=null; }
-    if (clip) {
+    const stroke = md.stroke;
+    if (stroke) {
+      const clip = stroke.clip, ct = SPAnim.CLIPS[clip].contact + stroke.elapsed;
       const contact = SPAnim.CLIPS[clip].contact, length = SPAnim.clipLength(clip);
       const q = SPAnim.sample(clip, ct);
       // Layer authored arms over distance-driven feet. Recovery yields gradually to locomotion.
-      const blend = stroke ? clamp((length - ct) / 0.22, 0, 1) : holding ? clamp(ct/0.2,0,1) : clamp((0.3-md.pred.t)/0.12,0,1);
+      const blend = clamp((length - ct) / .22, 0, 1);
       // Independent authored state: never derive it from last rendered corrected Euler angles.
       const ap=mixPose(pose,q.arm,blend);
       const armNodes=[mdl.arm,mdl.armEl,mdl.wrist];
@@ -3433,8 +6903,8 @@ function animateAthlete(a, md, dt, t, m) {
       md.armLayer.authored=clean.map(q=>q.clone());
       armNodes.forEach((n,i)=>n.quaternion.copy(md.armLayer.authored[i]));
       setArm(mdl, 'free', mixPose(fpose,q.free,blend), 0, dt);
-      const target = stroke ? stroke.event : md.pred;
-      if (target && (!stroke || stroke.elapsed < 0.16)) {
+      const target = stroke.event;
+      if (target && stroke.elapsed < .16) {
         // Measure the selected clip's contact pose, not the old hi/mid/lo calibration.
         // Temporarily sampling joints does not render or move the root/feet.
         const rotations = [mdl.arm, mdl.armEl, mdl.wrist].map(n => n.quaternion.clone());
@@ -3450,19 +6920,10 @@ function animateAthlete(a, md, dt, t, m) {
         md.clipFacing=facing+clamp(relative,-1.2,1.2);
       }
 
-      const w = stroke ? clamp(1-stroke.elapsed/0.16,0,1) : holding ? 0 : clamp(1-md.pred.t/0.2,0,1);
+      const w = clamp(1-stroke.elapsed/.16,0,1);
       const layerNodes=[mdl.arm,mdl.armEl,mdl.wrist,mdl.rig.chest];
       const base=layerNodes.map(n=>n.quaternion.clone());
-      // Preparation aims the clip's own contact pose (its correction varies slowly, so the slew keeps up and the hit
-      // frame starts from a racket that is already there); a running stroke is fitted where it is.
-      let aim=base;
-      if(!stroke && w>0){
-        const cpose=SPAnim.sample(clip,contact).arm;
-        aim=[new THREE.Quaternion().setFromEuler(new THREE.Euler(cpose.s[0],0,cpose.s[1]*mdl.h,'XYZ')),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(cpose.e[0],0,cpose.e[1]*mdl.h,'XYZ')),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(cpose.w,0,0,'XYZ')), base[3].clone()];
-        layerNodes.forEach((n,i)=>n.quaternion.copy(aim[i]));
-      }
+      const aim=base;
       if(w>0){
         if(stroke && stroke.elapsed===0){
           md.armLayer.correction=base.map((q,i)=>q.clone().invert().multiply(previousSolved[i]));
@@ -3470,23 +6931,18 @@ function animateAthlete(a, md, dt, t, m) {
         // Solver warm start is a separate pose, not next frame's authored data.
         const fitTarget=new THREE.Vector3(target.x,target.y,target.z);
         if(stroke && stroke.elapsed===0) mdl.rig.chest.quaternion.copy(previousSolved[3]);   // clips do not author the chest: start it where it was rendered
-        let fitError=0, fitStart='clean', tracked=null;
-        if(!stroke){
-          // preparation: branch-stable aim, shown correction arrives by the predicted contact time
-          if(!md.armLayer.correction) md.armLayer.correction=layerNodes.map(()=>new THREE.Quaternion());
-          tracked=trackMatchAim(md.armLayer,'aim',mdl,layerNodes,aim,fitTarget,md.armLayer.correction,md.pred.t,dt);
-        } else fitError=fitMatchClean(mdl,fitTarget);
+        const fitError=fitMatchClean(mdl,fitTarget);
         if(stroke && md.armLayer.correction){
           // Lower contact error wins; an exact tie keeps the warm start (continuity).
           const cleanSolved=layerNodes.map(n=>n.quaternion.clone());
           layerNodes.forEach((n,i)=>n.quaternion.copy(aim[i]).multiply(md.armLayer.correction[i]));
           const warmError=fitMatchRacket(mdl,fitTarget,1);
           if(window.__matchFitTrace) window.__matchFitTrace({player:a.i,clip,clock:m.clock,first:!!(stroke && stroke.elapsed===0),stroke:!!stroke,clean:fitError,warm:warmError});
-          if(warmError<=fitError+0.02){fitError=warmError;fitStart='warm';}   // warm keeps unless beaten by more than the finest solver step
-          else layerNodes.forEach((n,i)=>n.quaternion.copy(cleanSolved[i]));
+          // Keep the warm solution unless the clean solve is better by a full solver step.
+          if(warmError>fitError+.02) layerNodes.forEach((n,i)=>n.quaternion.copy(cleanSolved[i]));
         }
-        let correction=tracked || layerNodes.map((n,i)=>aim[i].clone().invert().multiply(n.quaternion));
-        if(!tracked && md.armLayer.correction && !(stroke && stroke.elapsed===0)) correction=correction.map((q,i)=>{
+        let correction=layerNodes.map((n,i)=>aim[i].clone().invert().multiply(n.quaternion));
+        if(md.armLayer.correction && !(stroke && stroke.elapsed===0)) correction=correction.map((q,i)=>{
           const prev=md.armLayer.correction[i],angle=prev.angleTo(q);
           return prev.clone().slerp(q,angle?Math.min(1,8*dt/angle):1);
         });
@@ -3520,28 +6976,30 @@ function animateAthlete(a, md, dt, t, m) {
   }
   if(md.readyHandoff && (md.stroke || cp || a.swingT>=0 || a.diveT>=0 || speed>=0.3 || m.state!=='rally')) md.readyHandoff=null;
   if (matchClipsEnabled && !debugPose && holding && mdl.rig && !md.stroke) {
-    const p=POSE.serve, holdNodes=[mdl.arm,mdl.armEl,mdl.wrist,mdl.rig.chest];
-    mdl.arm.rotation.set(p.s[0],0,p.s[1]*mdl.h); mdl.armEl.rotation.set(p.e[0],0,p.e[1]*mdl.h); mdl.wrist.rotation.set(p.w,0,0); mdl.rig.chest.rotation.set(0,0,0);
-    const holdTarget=new THREE.Vector3(sh.p.x,sh.p.y,sh.p.z), holdClean=holdNodes.map(n=>n.quaternion.clone());
-    const holdGap=()=>{mdl.root.updateMatrixWorld(true);return mdl.wrist.localToWorld(new THREE.Vector3(0,-0.71,0)).distanceTo(holdTarget);};
-    // The target is static while held: keep the last solution until it drifts past the solver's finest step (~2 cm).
-    if(md.holdSolved) holdNodes.forEach((n,i)=>n.quaternion.copy(md.holdSolved[i]));
-    if(!md.holdSolved || holdGap()>md.holdGapSolved+0.02){
-      const warmError=md.holdSolved?fitMatchRacket(mdl,holdTarget,1):Infinity, warmSolved=holdNodes.map(n=>n.quaternion.clone());
-      holdNodes.forEach((n,i)=>n.quaternion.copy(holdClean[i]));
-      if(fitMatchClean(mdl,holdTarget)+0.02>=warmError) holdNodes.forEach((n,i)=>n.quaternion.copy(warmSolved[i]));
-      md.holdSolved=holdNodes.map(n=>n.quaternion.clone()); md.holdGapSolved=holdGap();
+    // Prepare once, then carry the address with the player. Refitting a held
+    // shuttle every frame makes the wrist oscillate between IK solutions.
+    const joints=[mdl.arm,mdl.armEl,mdl.wrist,mdl.rig.chest];
+    if (!md.serveAddress) {
+      setArm(mdl,'arm',SPAnim.sample('misc_serveShortBH',.60).arm,0,0);
+      setArm(mdl,'free',fpose,0,0);
+      // A8: one verified setup per character x hand x outfit (serveSetup, memoised). No online pose search any more.
+      const setup = serveSetup(mdl, a, sh.p);
+      md.serveSetup = setup; md.serviceGrip = setup ? setup.grip : undefined; md.serveGripAngle = setup ? setup.angle : 0;
+      if (setup) {
+        [mdl.arm, mdl.armEl, mdl.wrist].forEach((node,i) => node.quaternion.fromArray(setup.q[i]));
+        if (FREE[setup.fp]) setArm(mdl,'free',FREE[setup.fp],0,0);
+      }
+      md.serveAddress=joints.map(j=>j.quaternion.clone());
     }
-    // Shown pose slews from the last rendered pose at the fitted layer's existing 8 rad/s limit.
-    holdNodes.forEach((n,i)=>{const to=n.quaternion.clone(), angle=previousSolved[i].angleTo(to); n.quaternion.copy(previousSolved[i]).slerp(to,angle>0?Math.min(1,8*dt/angle):1);});
+    joints.forEach((j,i)=>j.quaternion.copy(md.serveAddress[i]));
     md.matchClip='serveHold';
-  } else md.holdSolved=null;
+  } else md.serveAddress=null;
   if(md.armLayer && (!md.matchClip || a.diveT>=0 || m.state!=='rally')) md.armLayer=null;
   // Opt-in first integration: only grounded, stationary rally readiness/split-step.
   // Shot prediction, serves, movement, dives and all contact poses stay procedural.
   if (matchClipsEnabled && mdl.rig && m.state === 'rally' && speed < 0.3 &&
       a.jumpY === 0 && a.diveT < 0 && a.recoverT <= 0 && a.swingT < 0 &&
-      !md.stroke && !cp && !(hold.on && session && a.i === session.me) && !debugPose) {
+      !md.stroke && !cp && !movingToReceive && !preparingShot && !(hold.on && session && a.i === session.me) && !debugPose) {
     const name = a.splitT > 0 ? 'splitStep' : 'ready';
     const clipTime = name === 'splitStep' ? clamp((0.28 - a.splitT) / 0.28, 0, 1) * 0.6 : t;
     if (!md.readyHandoff && md.readyFrame !== md.frameNo - 1)   // fresh entry: blend in from the pose it has now
@@ -3550,6 +7008,7 @@ function animateAthlete(a, md, dt, t, m) {
     mdl.body.position.y = 0;
     mdl.body.rotation.x = 0; mdl.body.rotation.z = 0;
     SPAnim.apply(mdl, SPAnim.sample(name, clipTime), { noJump: true });
+    if (RO[0]) mdl.arm.rotation.z += RO[0] * mdl.h;   // the clip snaps the racket arm to POSE.ready: same clearance as RDY
     if(md.readyHandoff) {
       const handoff=md.readyHandoff, u=clamp(handoff.elapsed/0.22,0,1), blend=u*u*(3-2*u);
       for(const prev of handoff.nodes) {
@@ -3584,7 +7043,7 @@ function animateAthlete(a, md, dt, t, m) {
     const low = () => { let mn = 9; for (const y of [-0.4, -0.6, -0.71, -0.86]) mn = Math.min(mn, mdl.wrist.localToWorld(guardV.set(0, y, 0)).y); return mn; };
     if (low() < 0.06) {
       const nodes = [mdl.arm, mdl.armEl, mdl.wrist], from = nodes.map(n => n.quaternion.clone());
-      for (const p of [POSE.ready, POSE.cockHi, POSE.hitHi]) {
+      for (const p of [RDY, POSE.cockHi, POSE.hitHi]) {
       const safe = [new THREE.Quaternion().setFromEuler(new THREE.Euler(p.s[0], 0, p.s[1] * mdl.h, 'XYZ')), new THREE.Quaternion().setFromEuler(new THREE.Euler(p.e[0], 0, p.e[1] * mdl.h, 'XYZ')), new THREE.Quaternion().setFromEuler(new THREE.Euler(p.w, 0, 0, 'XYZ'))];
       const set = (u) => { nodes.forEach((n, i) => n.quaternion.copy(from[i]).slerp(safe[i], u)); mdl.arm.updateMatrixWorld(true); return low(); };
       let lo = 0, hi = 1;
@@ -3593,7 +7052,61 @@ function animateAthlete(a, md, dt, t, m) {
       }
     }
   }
+  if (md.serveRelease && md.stroke) {
+    const release=md.serveRelease, age=m.clock-release.time, joints=[mdl.arm,mdl.armEl,mdl.wrist];
+    const push=Math.sin(Math.PI*.5*clamp(age/.12,0,1));
+    const fade=clamp((age-.12)/.23,0,1), ease=fade*fade*(3-2*fade), mv=release.mv||[1,1];
+    const target=joints.map(n=>n.quaternion.clone());
+    joints.forEach((n,i)=>n.quaternion.copy(release.joints[i]));
+    const swingAxis = new THREE.Vector3(0,mdl.h,-.32*mdl.h).normalize();
+    mdl.arm.quaternion.premultiply(sq1.setFromAxisAngle(swingAxis,(release.high ? .28 : .15)*push));
+    mdl.armEl.rotation.x -= (release.high ? .28 : .10) * mv[1] * push;
+    joints.forEach((n,i)=>n.quaternion.slerp(target[i],ease));
+    if (release.free) {   // A8: the hand that let go swings out of the racket's way, then joins the stroke clip
+      const u=clamp(age/.09,0,1), out=.5*u*u*(3-2*u), way=serveAways[mv[2]||0], toFree=mdl.free.quaternion.clone(), toEl=mdl.freeEl.quaternion.clone();
+      mdl.free.quaternion.copy(release.free[0]).premultiply(sq1.setFromAxisAngle(serveX,-way[1]*out)).premultiply(sq1.setFromAxisAngle(upV,-mdl.h*way[0]*out)).slerp(toFree,ease);
+      mdl.freeEl.quaternion.copy(release.free[1]).slerp(toEl,ease);
+      if (age<.12) mdl.head.rotation.y=release.headY;   // the glance follows the shuttle only after the racket has left the head's side
+    }
+    if(fade>=1)md.serveRelease=null;
+  }
+  const waitingForHit = md.closePrep && incoming && !movingToReceive && !preparingShot && a.swingT < 0 && a.diveT < 0 && a.recoverT <= 0 && !md.stroke && !debugPose;
+  if (preparingShot && md.pred && md.pred.t < .15 && !md.stroke) {
+    const shoulder = mdl.arm.quaternion.clone(), elbow = mdl.armEl.quaternion.clone();
+    foldMatchArm(mdl, new THREE.Vector3(md.pred.x, md.pred.y, md.pred.z));
+    const remaining = clamp(md.pred.t / .15, 0, 1);
+    mdl.arm.quaternion.slerp(shoulder, remaining);
+    mdl.armEl.quaternion.slerp(elbow, remaining);
+  }
+  if (waitingForHit && md.closePrep.grip) {
+    [mdl.arm, mdl.armEl, mdl.wrist].forEach((joint,i)=>joint.quaternion.copy(md.closePrep.grip[i]));
+  }
+  const serviceArm = md.serveRelease && md.stroke && m.clock-md.serveRelease.time < .35
+    ? [mdl.arm,mdl.armEl,mdl.wrist].map(j => j.quaternion.clone()) : null;
   floorGuard(mdl);
+  if (a.team !== undefined) guardMatchPose(mdl, a.team, !!md.checkAt, previousSolved, dt);
+  if (waitingForHit) {
+    // Carry the cleared grip with the torso until input commits a stroke.
+    md.closePrep.grip = [mdl.arm, mdl.armEl, mdl.wrist].map(joint=>joint.quaternion.clone());
+  }
+  if (mdl.update) mdl.update(dt, t);
+  if (a.team !== undefined) {
+    supportMatchPose(mdl);
+    guardNet(mdl, a.team, dt, !!md.checkAt);
+  }
+  if (serviceArm) {
+    [mdl.arm,mdl.armEl,mdl.wrist].forEach((joint,i) => joint.quaternion.copy(serviceArm[i]));
+    const age=m.clock-md.serveRelease.time;
+    const keep=1-clamp((age-.09)/.22,0,1);
+    mdl.rig.chest.quaternion.slerp(md.serveRelease.chest,keep);
+    mdl.head.quaternion.slerp(md.serveRelease.head,keep);
+  }
+  if (holding && md.serveAddress && md.serviceGrip?.free) mdl.free.quaternion.fromArray(md.serviceGrip.free);
+  if (holding && md.serveAddress && md.serviceGrip?.palmAxis) {
+    [mdl.arm,mdl.armEl,mdl.wrist].forEach((joint,i) => joint.quaternion.copy(md.serveAddress[i]));
+    mdl.rig.chest.quaternion.identity(); mdl.head.rotation.set(.02,-mdl.h*.34,0);
+  }
+  if (holding && md.serveAddress && md.serviceGrip?.freeEl) mdl.freeEl.quaternion.fromArray(md.serviceGrip.freeEl);
   if (matchClipsEnabled && md.checkAt && md.clipMeasurement) {
     mdl.root.updateMatrixWorld(true);
     const hp = mdl.wrist.localToWorld(new THREE.Vector3(0,-0.71,0));
@@ -3611,14 +7124,13 @@ function animateAthlete(a, md, dt, t, m) {
       clock:m.clock,root:[a.x,a.jumpY,a.z]});
     md.continuity={tip,joints};
   }
-  if (mdl.update) mdl.update(dt, t);   // tail / ear secondary motion
   if (md.checkAt && window.__contacts) {   // debug: how far the drawn racket head is from the shuttle at contact
     const hp = mdl.wrist.localToWorld(new THREE.Vector3(0, -0.71, 0)), c = md.checkAt;
     const hl = md.headLocal && md.headLocal[md.swingKind], ad = Math.hypot(c.x - a.x, c.z - a.z);
     window.__contacts.push({ d: +Math.hypot(hp.x - c.x, hp.y - c.y, hp.z - c.z).toFixed(2), dy: +(hp.y - c.y).toFixed(2), dxz: +Math.hypot(hp.x - c.x, hp.z - c.z).toFixed(2), h: +c.y.toFixed(2), reachDist: +ad.toFixed(2), headR: hl ? +hl.r.toFixed(2) : null, headY: hl ? +hl.y.toFixed(2) : null, lunge: +(md.lunge || 0).toFixed(2), swingT: +a.swingT.toFixed(2), yawErr: +(Math.atan2(Math.sin(md.yaw - yaw), Math.cos(md.yaw - yaw))).toFixed(2), kind: md.swingKind, mode: md.swingMode });
   }
   md.checkAt = null;
-  md.shadow.position.set(a.x, 0.032, a.z);
+  md.shadow.position.set(mdl.root.position.x, courtLineY + .001, mdl.root.position.z);
   md.shadow.scale.setScalar(1 - Math.min(0.5, a.jumpY * 0.4));
   if (a.emote !== md.emoteShown) {
     if (md.emoteSprite) { mdl.root.remove(md.emoteSprite); md.emoteSprite.material.dispose(); md.emoteSprite = null; }
@@ -3660,16 +7172,83 @@ function confettiTick(dt) {
 const upV = new THREE.Vector3(0, 1, 0), vdir = new THREE.Vector3();
 function animateShuttle(m) {
   const s = m.shuttle;
+  const md = session.models[m.serverIdx];
+  shuttleMesh.userData.occlusionCue.visible = !!s.live && !s.held;
   shuttleMesh.position.set(s.p.x, s.p.y + 0.05, s.p.z);
   if (s.held) {
     shuttleMesh.quaternion.setFromUnitVectors(upV, vdir.set(0, -1, 0));
-    const md = session.models[m.serverIdx];
-    if (md && md.model.freeWr) { md.model.freeWr.updateMatrixWorld(true); md.model.freeWr.localToWorld(vdir.set(0, -0.03, 0.05)); shuttleMesh.position.set(vdir.x, vdir.y - 0.05, vdir.z); }
+    if (md && md.model.freeWr) {
+      const mdl=md.model;
+      if (md.serveAddress && md.serviceGrip) {
+        mdl.freePaw.localToWorld(shuttleMesh.position.fromArray(md.serviceGrip.anchor));
+        vdir.set(0,1,0).applyQuaternion(mdl.freePaw.getWorldQuaternion(sq1)).normalize();
+        shuttleMesh.quaternion.setFromUnitVectors(upV, vdir);
+      } else {
+        heldCork(mdl,shuttleMesh.position);
+        vdir.set(-mdl.h*.147,-.908,.394).applyQuaternion(mdl.root.quaternion).normalize();
+        shuttleMesh.quaternion.setFromUnitVectors(upV,vdir);
+        if (md.serveAddress && md.serveGripAngle) {
+          // Rotate the held shuttle about the fingers in the player's frame.
+          const axis = gripAxis.set(1,0,0).applyQuaternion(mdl.root.quaternion);
+          gripTurn.setFromAxisAngle(axis,md.serveGripAngle);
+          mdl.freeWr.getWorldPosition(gripPivot);
+          shuttleMesh.position.sub(gripPivot).applyQuaternion(gripTurn).add(gripPivot);
+          shuttleMesh.quaternion.premultiply(gripTurn);
+        }
+      }
+    }
   }
   else if (s.live) { vdir.set(s.v.x, s.v.y, s.v.z); if (vdir.lengthSq() > 0.01) shuttleMesh.quaternion.setFromUnitVectors(upV, vdir.normalize()); }
   else shuttleMesh.quaternion.setFromUnitVectors(upV, vdir.set(0.3, -0.2, 0.9).normalize());
+  if (shuttleMesh.position.y < .35) {
+    const axisY = vdir.copy(upV).applyQuaternion(shuttleMesh.quaternion).y;
+    const radialY = Math.sqrt(Math.max(0, 1 - axisY * axisY));
+    const low = Math.min(-.035, -.02 * axisY - .035 * radialY, -.14 * axisY - .085 * radialY);
+    shuttleMesh.position.y = Math.max(shuttleMesh.position.y, courtLineY - low * shuttleMesh.scale.y);
+  }
   const vp = shuttleMesh.position;   // visual position (follows the server's paw while held)
-  shuttleShadow.position.set(vp.x, 0.034, vp.z);
+  if (session.serveVisual && s.live && !s.held && !s.netted) {
+    const u=clamp((m.clock-session.serveVisual.time)/.15,0,1);
+    vp.addScaledVector(session.serveVisual.offset,1-u*u*(3-2*u));
+    if(u===1)session.serveVisual=null;
+  } else session.serveVisual=null;
+  if (md?.serveRelease && md.serveRelease.time === m.clock && !s.held) {
+    const bed = md.model.wrist.children.find(o => o.isMesh && o.geometry?.type === 'CircleGeometry');
+    if (bed) {
+      const at = bed.getWorldPosition(new THREE.Vector3());
+      const normal = new THREE.Vector3(0, 0, 1).applyQuaternion(bed.getWorldQuaternion(new THREE.Quaternion()));
+      md.serveRelease.face = 1;
+      if (normal.dot(vdir.copy(s.v)) < 0) { normal.negate(); md.serveRelease.face = -1; }
+      vp.copy(at).addScaledVector(normal, 0.045);
+      shuttleMesh.quaternion.setFromUnitVectors(upV, normal.clone().negate());
+    }
+  } else if (md?.serveRelease && md.serveRelease.face && s.live && !s.held && m.clock - md.serveRelease.time < .15) {
+    // A8: leaving, the shuttle stays in front of the bed it was hit from and clear of the frame
+    const bed = md.model.wrist.children.find(o => o.isMesh && o.geometry?.type === 'CircleGeometry');
+    if (bed) {
+      const at = bed.getWorldPosition(new THREE.Vector3());
+      const normal = new THREE.Vector3(0, 0, md.serveRelease.face).applyQuaternion(bed.getWorldQuaternion(new THREE.Quaternion()));
+      const c = normal.dot(vdir.copy(upV).applyQuaternion(shuttleMesh.quaternion)), r = Math.sqrt(Math.max(0, 1 - c * c));
+      const low = Math.min(-.035, -.02 * c - .035 * r, -.14 * c - .085 * r) * shuttleMesh.scale.y;   // lowest point of the shuttle along the normal
+      const h = normal.dot(vdir.copy(vp).sub(at)), lat = Math.sqrt(Math.max(0, vdir.lengthSq() - h * h));
+      if (lat < 1.1 && h + low < .05) vp.addScaledVector(normal, .05 - h - low);   // over the head, the shaft or the hand: 5 cm clear of the racket's plane
+    }
+  }
+  if (!s.held && Math.abs(vp.z)<.37 && Math.abs(vp.x)<S.DBL_W+.24 && vp.y<S.NET_H+.36) {
+    // The physics point can stop on the tape while the enlarged skirt still straddles it.
+    // Project the cork and both rims onto the net normal and the vertical axis.
+    const axis=vdir.copy(upV).applyQuaternion(shuttleMesh.quaternion), scale=shuttleMesh.scale.y;
+    const extent = n => Math.max(.044, -.02*n + .044*Math.sqrt(Math.max(0,1-n*n)),
+      -.147*n + .095*Math.sqrt(Math.max(0,1-n*n))) * scale;
+    const side=s.netted ? S.sgn(s.lastTeam) : Math.sign(s.p.z) || S.sgn(s.lastTeam);
+    const depth=.019+extent(-side*axis.z);
+    if(vp.z*side<depth) {
+      if(!s.netted && s.p.y>=S.NET_H-.04) vp.y=Math.max(vp.y,S.NET_H+.004+extent(-axis.y));
+      else vp.z=side*depth;
+    }
+    shuttleMesh.userData.occlusionCue.visible=false;
+  }
+  shuttleShadow.position.set(vp.x, courtLineY + .001, vp.z);
   shuttleShadow.scale.setScalar(Math.max(0.55, 1.15 - s.p.y * 0.08));
   if (s.live) { trailPts.push(s.p.x, s.p.y, s.p.z); if (trailPts.length > TRAIL_N * 3) trailPts.splice(0, 3); }
   const arr = trailGeo.attributes.position.array, n = trailPts.length / 3;
@@ -3834,7 +7413,6 @@ function hideMeter() {
 
 const camPos = new THREE.Vector3(0, 7, 14), camLook = new THREE.Vector3(0, 1, -2);
 let camShake = 0;   // smash impact
-const floorV = new THREE.Vector3();
 let camOverride = null, debugSpeed = 1, freeCam = null, debugPose = null;
 const CAM_PRESET = (mode, portrait) => (mode === 'mid' ? { ty: portrait ? 12.5 : 8.0, tz: portrait ? 17 : 16.0, lz: portrait ? 0.3 : -0.5 } : mode === 'low' ? { ty: portrait ? 9.5 : 5.6, tz: portrait ? 19 : 17.5, lz: portrait ? -1.0 : -2.5 } : null);
 const HIGH_FOV = [36, 50];   // [landscape, portrait]
@@ -3849,7 +7427,7 @@ function updateCamera(dt, t) {
     const lob = portrait && screen === 'home';   // lobby on a tall screen: the character stands just above the buttons, a little closer
     tx = side; ty = portrait ? 1.95 : 1.8; tz = 3.2 + (lob ? 6.3 : portrait ? 7.2 : 5.6); lx = side; ly = lob ? 0.35 : portrait ? -1.0 : wideLobby ? 0.55 : 1.2; lz = 3.2;
     if (screen === 'gear' || screen === 'shop') {   // dressing room: move in on the part of the body being dressed ([look height, distance])
-      const f = gearSlot === 'head' ? [1.62, 4.4] : gearSlot === 'face' ? [1.56, 3.5] : gearSlot === 'neck' ? [1.3, 3.5] : gearSlot === 'sets' || gearSlot === 'chests' ? [1.05, 5.3] : gearSlot === 'shoes' ? [0.62, 3.5] : gearSlot === 'racket' ? [1.4, 5.2] : gearSlot === 'shorts' ? [0.95, 3.7] : gearSlot === 'wrist' ? [1.1, 3.6] : [1.25, 3.9];
+      const f = gearSlot === 'head' ? [1.62, 4.4] : gearSlot === 'face' ? [1.56, 3.5] : gearSlot === 'neck' ? [1.3, 3.5] : gearSlot === 'sets' || gearSlot === 'chests' || gearSlot === 'daily' ? [1.05, 5.3] : gearSlot === 'shoes' ? [0.62, 3.5] : gearSlot === 'racket' ? [1.4, 5.2] : gearSlot === 'shorts' ? [0.95, 3.7] : gearSlot === 'wrist' ? [1.1, 3.6] : [1.25, 3.9];
       const d = f[1] * (portrait ? 1.5 : 1);
       tz = 3.2 + d; ty = f[0] + 0.4; ly = f[0] - (portrait ? 0.3 * d : 0); tx = lx = portrait ? 0 : 1.35 * d / 5.6;
     }
@@ -4245,14 +7823,13 @@ function frame(now) {
     if (session.kind !== 'local') $('ping').textContent = Math.round(Net.rtt * 1000) + ' ms';
   }
   if (preview) {
-    const st = t - previewSwing;
     previewTurn = damp(previewTurn, (screen === 'gear' || screen === 'shop') && gearSlot === 'back' ? Math.PI : 0, 6, rdt);   // back items: the character turns round to show them
-    preview.root.rotation.y = (screen === 'chars' || screen === 'gear' || screen === 'shop' || screen === 'home' ? -0.35 + Math.sin(t * 0.7) * 0.35 : Math.sin(t * 0.8) * 0.5) + previewTurn;
-    preview.body.position.y = Math.abs(Math.sin(t * 3)) * 0.1 + (st < 0.6 ? Math.sin(st / 0.6 * Math.PI) * 0.45 : 0);
+    preview.root.rotation.y = previewYaw ?? (-0.35 + previewTurn);
+    preview.rig.chest.rotation.x=.022*Math.sin(t*2.2);
+    preview.head.rotation.y=.075*Math.sin(t*.9);
+    preview.head.rotation.z=.022*Math.sin(t*1.3);
+    preview.update?.(rdt,t);
     if (preview.podium) { const sg = preview.podium.userData.stars; sg.rotation.y = t * 0.5; sg.children.forEach((c, i) => { c.position.y = 0.6 + (i % 3) * 0.5 + Math.sin(t * 2 + i) * 0.12; c.rotation.y = t * 3; }); }
-    if (st < 0.7) setArm(preview, 'arm', swingPose(true, st / 0.7), 0, rdt);
-    else setArm(preview, 'arm', mixPose(POSE.ready, POSE.cockLo, 0.12 + Math.sin(t * 2.2) * 0.12), 8, rdt);
-    setArm(preview, 'free', st < 0.3 ? FREE.up : FREE.rest, 8, rdt);
   }
   excite = damp(excite, 0, 0.8, rdt);
   if (venue) {
@@ -4269,13 +7846,28 @@ function frame(now) {
 // ================================================================ UI screens
 let preview = null;
 let infoChar = null;
-let previewSwing = -1, previewTurn = 0;
+let previewTurn = 0;
+let previewYaw = null, turning = null;
+window.addEventListener('pointerdown', e => {
+  if (!preview || session || turning || !e.isPrimary || e.button !== 0) return;
+  if (!e.target.matches('#c, .screen, .lobby-char')) return;
+  turning = {id:e.pointerId, x:e.clientX, yaw:preview.root.rotation.y};
+  e.target.setPointerCapture(e.pointerId);
+});
+window.addEventListener('pointermove', e => {
+  if (!turning || turning.id !== e.pointerId || !preview) return;
+  const dx = e.clientX - turning.x;
+  if (Math.abs(dx) > 3 || previewYaw !== null) preview.root.rotation.y = previewYaw = turning.yaw + dx * 0.012;
+});
+for (const event of ['pointerup','pointercancel','lostpointercapture']) window.addEventListener(event, e => {
+  if (turning?.id === e.pointerId) turning = null;
+});
 function showPreview(on) {
   if (preview) { scene.remove(preview.root); disposeTree(preview.root); if (preview.podium) { scene.remove(preview.podium); disposeTree(preview.podium); } preview = null; }
   if (on && !session) {
     setVenue(0);
     const id = screen === 'chars' && infoChar ? infoChar : profile.char;
-    preview = buildCharacter(charById(id), 0xff7a59, 1.35, settings.hand, screen === 'gear' || screen === 'shop' ? previewGear() : id === profile.char ? myGear() : []); preview.root.position.set(0, 0.32, 3.2);
+    preview = buildCharacter(charById(id), 0xff7a59, 1.35, settings.hand, screen === 'gear' || screen === 'shop' ? previewGear() : myGear(id), true); preview.root.position.set(0, 0.32, 3.2); preview.gearSig = id + ':' + myGear(id).join(',');
     const pod = new THREE.Group(); pod.position.set(0, 0, 3.2);
     const p1 = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.22, 48), toon(0x2b2340)); p1.position.y = 0.11; pod.add(p1);
     const p2 = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.18, 0.12, 48), toon(0xfff6ea)); p2.position.y = 0.27; p2.receiveShadow = true; pod.add(p2);
@@ -4287,7 +7879,6 @@ function showPreview(on) {
     for (let i = 0; i < 10; i++) { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), basic([0xffd23f, 0xffffff, 0xff9fb8][i % 3])); const a = i / 10 * Math.PI * 2; st.position.set(Math.cos(a) * 1.45, 0.5 + (i % 3) * 0.5, Math.sin(a) * 1.45); stars.add(st); }
     pod.add(stars); pod.userData.stars = stars;
     scene.add(pod); preview.podium = pod;
-    previewSwing = performance.now() / 1000;
   }
 }
 const CAM_NAMES = { high: 'Trên cao', mid: 'Vừa', low: 'Thấp', close: 'Sau lưng', full: 'Toàn sân' };
@@ -4303,30 +7894,57 @@ $('camBtn').onclick = cycleCam;
 $('camQuick').onclick = (e) => { e.stopPropagation(); Sound.boop(); cycleCam(); };
 function bindCamSeg() { if (!CAM_NAMES[settings.cam]) settings.cam = 'high'; camSegSync = seg('setCam', () => settings.cam, (v) => { settings.cam = v; saveAll(); setCamBtn(); if (session) toast('Góc nhìn: ' + CAM_NAMES[settings.cam], '', 'camera'); }); }
 bindCamSeg();   // bound once at start, so the row works wherever Settings is opened from (lobby or the pause menu)
-const SCREENS = ['home', 'bot', 'tour', 'chars', 'gear', 'shop', 'rewards', 'ach', 'stats', 'profile', 'settings', 'guide', 'online', 'room'];
+const SCREENS = ['home', 'bot', 'tour', 'chars', 'gear', 'shop', 'bag', 'rewards', 'ach', 'stats', 'profile', 'settings', 'guide', 'online', 'room'];
 let screen = 'home';
 function hideScreens() { for (const s of SCREENS) $('s-' + s).classList.add('hidden'); $('stageName').classList.add('hidden'); $('wdSlots').classList.add('hidden'); showPreview(false); }
 let charsBack = 'home';
-function go(name) {
+function go(name, view = {}) {
   if (session && !session.over) return;
+  if (name !== screen) { previewYaw = null; turning = null; }
   endSession();
   if (name === 'chars' && screen !== 'chars') { charsBack = screen; infoChar = profile.char; }
-  screen = name; gearTry = null; renderRejoin();
+  gearTry = null;
+  gearTrySet = null;
+  if (name === 'shop') {
+    gearSlot = view.slot || (screen === 'gear' ? gearSlot : 'daily');   // the shop opens on today's offers
+  } else if (name === 'gear') {
+    gearSlot = view.slot || 'racket';
+    upgrading = !!view.upgrading;
+    if (upgrading) gearTry = view.item;
+  }
+  screen = name; renderRejoin();
   $('stageName').classList.toggle('hidden', name !== 'chars' && name !== 'gear' && name !== 'shop'); $('stageName').classList.toggle('wd', name === 'gear'); $('stageName').classList.toggle('ch', name === 'chars');
   $('wdSlots').classList.toggle('hidden', name !== 'gear'); $('rejoinBar').classList.toggle('lobby', name === 'home');   // at the lobby the rejoin bar sits under the top bar, clear of the buttons
   for (const s of SCREENS) $('s-' + s).classList.toggle('hidden', s !== name);
   $('searching').classList.add('hidden'); $('over').classList.add('hidden');
   showPreview(true);
-  ({ home: renderHome, bot: renderBot, tour: renderTour, chars: renderChars, ach: renderAch, gear: renderGear, shop: renderShop, rewards: renderRewards, stats: renderStats, profile: renderProfile, guide: renderGuide, settings: renderSettings, online: enterOnline, room: renderRoom }[name] || (() => {}))();
+  ({ home: renderHome, bot: renderBot, tour: renderTour, chars: renderChars, ach: renderAch, gear: renderGear, shop: renderShop, bag: renderBag, rewards: renderRewards, stats: renderStats, profile: renderProfile, guide: renderGuide, settings: renderSettings, online: enterOnline, room: renderRoom }[name] || (() => {}))();
+  paintCash();
+  if (name === 'shop') {
+    document.querySelector('#s-shop .panel').scrollTop = 0;
+    $('gearTabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
 }
 // Back buttons lead to the screen the player came from (profile -> gear -> shop -> back -> gear -> back -> profile), not always to the menu.
 const navStack = [];
-document.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => { Sound.init(); Sound.boop();
-  const from = screen; let to = b.dataset.go;
-  if (b.classList.contains('back')) { let prev = navStack.pop(); while (prev && prev === from) prev = navStack.pop(); if (prev) to = prev; }
+function navigate(to, back = false, slot) {
+  Sound.init(); Sound.boop();
+  const from = screen;
+  let view = { slot };
+  if (back) {
+    let prev = navStack.pop();
+    while (prev && prev.name === from) prev = navStack.pop();
+    if (prev) { to = prev.name; view = prev; }
+  }
   else if (to === 'home') navStack.length = 0;
-  else if (from && from !== to && SCREENS.includes(from)) { navStack.push(from); if (navStack.length > 12) navStack.shift(); }
-  go(to); if (to === 'home') navStack.length = 0; }));
+  else if (from && from !== to && SCREENS.includes(from)) {
+    navStack.push(from === 'gear' ? { name: from, slot: gearSlot, upgrading, item: gearTry } : { name: from });
+    if (navStack.length > 12) navStack.shift();
+  }
+  go(to, view);
+  if (to === 'home') navStack.length = 0;
+}
+document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => navigate(b.dataset.go, b.classList.contains('back'))));
 
 function seg(id, getter, setter) {
   const el = $(id);
@@ -4349,7 +7967,7 @@ function renderTour() {
   const next = TOUR[tour.round];
   $('tourInfo').textContent = tour.round === 0 ? 'Thắng liền 5 trận để giành cúp. Thua một trận là bị loại, phải đấu lại từ đầu!' : `Đang ở ${next.name}. Thua là bị loại — tập trung nhé!`;
   $('tourList').innerHTML = TOUR.map((r, i) => {
-    const c = charById(r.opp), v = S.VENUES[r.venue];
+    const c = charById(r.opp), v = S.VENUES[r.venue] || S.VENUES[0];
     const cls = i < tour.round ? 'done' : i === tour.round ? 'next' : 'lock';
     const st = i < tour.round ? icon('check') + 'Đã thắng' : i === tour.round ? icon('play') + 'Trận tiếp' : icon('lock');
     return `<div class="tour-row ${cls}${i === TOUR.length - 1 ? ' final' : ''}"><span class="tf">${i === TOUR.length - 1 ? icon('cup') : faceImg(c.id)}</span>`
@@ -4438,7 +8056,14 @@ function fillChip(el) {
 $('botChar').onclick = () => { Sound.boop(); go('chars'); };
 $('onChar').onclick = () => { Sound.boop(); go('chars'); };
 const backTarget = () => (charsBack === 'chars' || !charsBack ? 'home' : charsBack);
-$('charsBack').onclick = () => { Sound.boop(); go(backTarget()); };
+$('charsBack').onclick = () => {
+  Sound.boop();
+  // The character grid is a preview until the player presses Chọn. Leaving it
+  // must discard that preview so reopening the screen cannot look like a
+  // character was selected by the back button.
+  infoChar = profile.char;
+  go(backTarget());
+};
 $('charsDone').onclick = () => {
   Sound.boop();
   const ic = charById(infoChar || profile.char), price = charPrice(ic.id);
@@ -4449,8 +8074,12 @@ $('charsDone').onclick = () => {
     else Net.send({ t: 'buyChar', id: ic.id });
     return;
   }
-  if (charsBack === 'bot') { startLocal(Object.assign({}, botOpts)); return; }
-  go(backTarget());
+  if (ic.id === profile.char) return;
+  profile.char = ic.id;
+  saveAll();
+  Net.profile();
+  showPreview(true);
+  renderChars();
 };
 function renderBot() {
   fillChip($('botChar'));
@@ -4475,7 +8104,6 @@ function renderChars() {
     b.innerHTML = `${ok ? '' : `<span class="lock">${icon('lock')}</span>`}<div class="dot" style="background:${col}40">${faceImg(c.id)}</div><small>${esc(c.name)}</small>`;
     b.onclick = () => {
       infoChar = c.id;
-      if (ok) { profile.char = c.id; saveAll(); Net.profile(); }
       showPreview(true); Sound.boop(); renderChars();
     };
     grid.appendChild(b);
@@ -4486,10 +8114,10 @@ function renderChars() {
     .map(([n, k]) => `<span>${n}</span><div class="bar"><i style="width:${c.stats[k] * 20}%"></i></div>`).join('');
   // the buy button sits under the character on the stage (not in the side panel, where it pushed the list into scrolling)
   $('stageName').innerHTML = `${esc(c.name)}<small>${esc(c.kind)}${ok ? '' : ' · ' + icon('lock') + ' Chưa mở khoá'}</small>`;
-  if (ok) $('charsDone').textContent = charsBack === 'bot' ? 'Chọn & vào trận' : charsBack === 'room' ? 'Chọn & về phòng' : 'Chọn';
-  else $('charsDone').innerHTML = price ? `Mua · <i class="coin"></i>${price}` : icon('lock') + 'Chưa mở khoá';
-  $('charsDone').disabled = !ok && !price; $('charsDone').classList.toggle('buy', !ok && !!price); $('charsDone').classList.toggle('short', !ok && !!price && !!wallet && wallet.gold < price);
-  document.querySelectorAll('.goldN').forEach((b) => { b.textContent = wallet ? fmtN(wallet.gold) : '…'; });
+  if (ok) $('charsDone').textContent = c.id === profile.char ? 'Đang dùng' : 'Chọn';
+  else $('charsDone').innerHTML = price ? `Mua · <i class="coin"></i>${fmtN(price)}${wallet ? payAfter('gold', price) : ''}` : icon('lock') + 'Chưa mở khoá';
+  $('charsDone').disabled = ok ? c.id === profile.char : !price; $('charsDone').classList.toggle('buy', !ok && !!price); $('charsDone').classList.toggle('short', !ok && !!price && !!wallet && wallet.gold < price);
+  paintCash();
   $('charInfo').innerHTML = `<h3>${faceImg(c.id)}${esc(c.name)} <small style="color:var(--ink2)">· ${esc(c.kind)}</small></h3><p>${esc(c.desc)}</p>` +
     (ok ? '' : (req ? `<p>${icon('lock')} Mở khoá: <b>${esc(req.name)}</b>, ${esc(req.desc)}${price ? ' · hoặc mua bằng vàng' : ''}</p>` : '') +
       '') + `<div class="bars">${bars}</div>`;
@@ -4625,6 +8253,8 @@ const Net = {
     ws.onopen = () => { this.send({ t: 'hello', dareN: (store.get('sp.dareG', null) || {}).n || 0, backup: store.get('sp.backup', null) || undefined, id: profile.id, secret: profile.secret, name: profile.name, char: profile.char, assist: settings.assist, hand: settings.hand }); this.retry = 0; };
     ws.onmessage = (ev) => { let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; } this.onMsg(msg); };
     ws.onclose = () => {
+      this.grantRequests.length = 0;
+      if (session?.over && !session.reward) { session.rewardDisconnected = true; renderMatchRewards(); }
       const was = this.ok; this.ok = false; this.ws = null; this.room = null;
       this.status('Mất kết nối · đang thử lại…', false);
       if (session && session.kind !== 'local') { if (session.kind === 'online' && !session.over) this.autoRejoin = session.netId; toast('Mất kết nối tới máy chủ', this.autoRejoin ? 'Bot đánh thay · sẽ tự vào lại khi có mạng' : ''); session.over = true; go('online'); }
@@ -4633,8 +8263,15 @@ const Net = {
     };
     ws.onerror = () => this.status('Không kết nối được server', false);
   },
-  reconnect() { if (this.ws) { this.ws.onclose = null; this.ws.close(); this.ws = null; } this.ok = false; this.connect(); },
-  send(o) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(o)); },
+  reconnect() { this.grantRequests.length = 0; if (this.ws) { this.ws.onclose = null; this.ws.close(); this.ws = null; } this.ok = false; this.connect(); },
+  grantRequests: [],
+  send(o) {
+    if (!this.ws || this.ws.readyState !== 1) return;
+    this.ws.send(JSON.stringify(o));
+    if (o.t === 'localResult' || o.t === 'claimLogin' || o.t === 'claimQuest') {
+      this.grantRequests.push({ match: o.t === 'localResult' ? session : null });
+    }
+  },
   profile() { this.send({ t: 'profile', name: profile.name, char: profile.char, assist: settings.assist, hand: settings.hand }); },
   status(text, ok) { const el = $('netStatus'); el.textContent = text; el.classList.toggle('ok', ok); },
   onMsg(msg) {
@@ -4754,7 +8391,7 @@ function renderLobby() {
   $('roomList').innerHTML = L.rooms.length ? L.rooms.map((r) => {
     const n = r.slots.filter(Boolean).length;
     const host = r.slots.find((s) => s && s.id === r.host) || r.slots.find(Boolean) || { name: '?' };
-    return `<div class="item">${icon(r.mode === '2v2' ? 'users' : 'user', 'lg')}<div class="grow"><b>Phòng của ${esc(host.name)}</b><small>${r.mode} · tới ${r.points}${(r.games || 1) > 1 ? ' · 3 ván' : ''} · ${r.venue < 0 ? 'Sân ngẫu nhiên' : esc(S.VENUES[r.venue].name)} · ${n}/${r.slots.length} người</small></div><button class="pill solid" data-join="${esc(r.code)}">Vào</button></div>`;
+    return `<div class="item">${icon(r.mode === '2v2' ? 'users' : 'user', 'lg')}<div class="grow"><b>Phòng của ${esc(host.name)}</b><small>${r.mode} · tới ${r.points}${(r.games || 1) > 1 ? ' · 3 ván' : ''} · ${r.venue < 0 ? 'Sân ngẫu nhiên' : esc((S.VENUES[r.venue] || S.VENUES[0]).name)} · ${n}/${r.slots.length} người</small></div><button class="pill solid" data-join="${esc(r.code)}">Vào</button></div>`;
   }).join('') : '<div class="empty">Chưa có phòng mở nào. Tạo một phòng đi!</div>';
   $('matchList').innerHTML = L.matches.length ? L.matches.map((m) => {
     const half = m.names.length / 2;
@@ -4772,7 +8409,7 @@ function renderRoom() {
   if (!r) return;
   $('roomCode').textContent = r.code;
   const isHost = r.host === profile.id;
-  $('roomInfo').textContent = `${r.mode} · tới ${r.points}${(r.games || 1) > 1 ? ' · 3 ván thắng 2' : ' · 1 ván'} · ${r.venue < 0 ? 'Sân ngẫu nhiên' : S.VENUES[r.venue].name} · ${r.open ? 'Phòng mở, ai cũng vào được' : 'Chỉ bạn bè có mã/link'}`;
+  $('roomInfo').textContent = `${r.mode} · tới ${r.points}${(r.games || 1) > 1 ? ' · 3 ván thắng 2' : ' · 1 ván'} · ${r.venue < 0 ? 'Sân ngẫu nhiên' : (S.VENUES[r.venue] || S.VENUES[0]).name} · ${r.open ? 'Phòng mở, ai cũng vào được' : 'Chỉ bạn bè có mã/link'}`;
   const per = r.mode === '2v2' ? 2 : 1;
   const seated = r.slots.some((s) => s && s.id === profile.id), bench = r.bench || [];
   const slotHtml = (i) => {
