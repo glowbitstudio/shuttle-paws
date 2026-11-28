@@ -4962,13 +4962,14 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   // dive clearance, measured once from this model's own meshes: how far the lying body has to be lifted for the torso
   // to rest on the floor, and how far the head tips back so the face / snout does not go through it
   {
-    const V = new THREE.Vector3(), sets = { torso: [], head: [] };
-    body.traverse((o) => {
-      if (!o.isMesh || o.userData.isOutline) return;
+    const V = new THREE.Vector3(), sets = { torso: [], head: [], legs: [] };
+    body.traverseVisible((o) => {   /* divefix df01: what is drawn, outline hulls included - the same meshes the run-time floor guard (supportMatchPose) looks at */
+      if (!o.isMesh || !o.geometry.attributes.position) return;
       let part = 'torso';
       for (let q = o; q && q !== body; q = q.parent) {
         if (q === head) { part = 'head'; break; }
-        if (q === arm || q === free || legs.some((l) => l.thigh === q)) { part = null; break; }
+        if (legs.some((l) => l.thigh === q)) { part = 'legs'; break; }   /* divefix df01: the legs are measured in their own lying pose */
+        if (q === arm || q === free) { part = null; break; }
       }
       if (part) sets[part].push(o);
     });
@@ -4986,12 +4987,27 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       return lo;
     };
     const keep = [body.rotation.x, body.position.y, head.rotation.x];
+    /* divefix df01: rest on the real court top (the lines, courtLineY), signed - a body that hung above it is lowered too */
+    const REST = courtLineY + 0.002;
     body.rotation.x = 1.25; body.position.y = 0.13;
-    let lift = Math.max(0, 0.005 - low(sets.torso)); body.position.y += lift;
+    let lift = REST - low(sets.torso); body.position.y += lift;
     let bestX = 0, bestLo = -Infinity;
-    for (let hx = 0; hx >= -1.2001; hx -= 0.075) { head.rotation.x = hx; const lo = low(sets.head); if (lo > bestLo) { bestLo = lo; bestX = hx; } if (lo >= 0.005) break; }
-    if (bestLo < 0.005) lift += 0.005 - bestLo;
-    mdl.diveLift = lift; mdl.diveHeadX = bestX;
+    // (a lying head may still glance 0.2 rad to either side: the tilt that clears the court has to clear it there too)
+    const keepY = head.rotation.y, headLow = () => { let lo = low(sets.head); if (lo >= REST) for (const gy of [-0.2, 0.2]) { head.rotation.y = gy; lo = Math.min(lo, low(sets.head)); } head.rotation.y = 0; return lo; };
+    head.rotation.y = 0;
+    for (let hx = 0; hx >= -1.2001; hx -= 0.075) { head.rotation.x = hx; const lo = headLow(); if (lo > bestLo) { bestLo = lo; bestX = hx; } if (lo >= REST) break; }
+    head.rotation.x = bestX; head.rotation.y = keepY;
+    if (bestLo < REST) { lift += REST - bestLo; body.position.y += REST - bestLo; }
+    // lying legs: straight back from the hips (phi = hip angle toward the floor), feet turned out and lying on their inner edge
+    // (toes pointing out and a little back - a foot that keeps the body's pitch points its toes straight into the court);
+    // phi is solved so the feet just touch
+    const legLow = (phi) => { for (const leg of legs) { const L = (leg.L1 + leg.L2) * 0.985; SPAnim.legIK(mdl, leg, V.set(leg.hx * 1.15, leg.thigh.position.y - L * Math.cos(phi), L * Math.sin(phi)), 0.35, leg.side * 1.25); } return low(sets.legs); };
+    let pLo = -0.5, pHi = 0.6, phi = pHi;
+    if (legLow(pHi) < REST) {
+      if (legLow(pLo) < REST) { phi = pLo; const d = REST - legLow(pLo); lift += d; body.position.y += d; }
+      else { for (let i = 0; i < 8; i++) { const mid = (pLo + pHi) / 2; if (legLow(mid) >= REST) pLo = mid; else pHi = mid; } phi = pLo; }
+    }
+    mdl.diveLift = lift; mdl.diveHeadX = bestX; mdl.diveLeg = [phi, 0.35, 1.25];
     body.rotation.x = keep[0]; body.position.y = keep[1]; head.rotation.x = keep[2]; root.updateMatrixWorld(true);
   }
   for (const leg of legs) SPAnim.legIK(mdl, leg, new THREE.Vector3(leg.hx, ankleY, 0.03), 0, 0);   // stand: feet flat on the floor
@@ -5749,15 +5765,20 @@ function renderGear() {
 // Shop: buy new items (they can be tried on first). Wearing and taking off happens in the wardrobe.
 function renderShop() {
   const c = charById(profile.char), shown = previewGear(), set = S.gearSet(myGear());
-  const gold = wallet ? wallet.gold : 0, items = (wallet && wallet.items) || [];
+  const gold = wallet ? wallet.gold : 0, items = (wallet && wallet.items) || [], shopWm = wearerMap();
   $('s-shop').classList.toggle('daily', gearSlot === 'daily'); paintCash();
+  { const hint = document.querySelector('#s-shop p.shop-hint');   // the line under the title says what THIS tab is for
+    if (hint) hint.innerHTML = gearSlot === 'chests' ? 'Rương cho <b>mảnh</b> của một món ngẫu nhiên, đôi khi cho hẳn một món. Rương có hai giá: trả bằng vàng <b>hoặc</b> kim cương, chọn một.'
+      : gearSlot === 'sets' ? 'Mua cả bộ một lần; món đã có được trừ vào giá. Bộ có hai giá: trả bằng vàng <b>hoặc</b> kim cương, chọn một. Bấm một bộ để mặc thử.'
+      : 'Bấm một món để mặc thử. Mua xong game hỏi bạn mặc cho nhân vật nào. Món thuộc <b>bộ đồ</b> không bán lẻ: gom mảnh để ghép, hoặc mua cả bộ.'; }
   { const hd = document.querySelector('#s-shop header'); if (hd && hd.offsetHeight) document.documentElement.style.setProperty('--shopH', (hd.offsetHeight - 1) + 'px'); }
   $('gearTabs').innerHTML = [['daily', 'Hôm nay'], ['chests', 'Rương'], ['sets', 'Bộ đồ']].concat(S.GEAR_SLOTS).map(([k, n]) => `<button data-slot="${k}" class="${k === gearSlot ? 'on' : ''}">${n}</button>`).join('');
   $('gearList').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>' : S.GEAR.filter((it) => it.slot === gearSlot).map((it) => {
     const own = items.includes(it.id), on = set[it.slot] && set[it.slot].id === it.id;
     const cc = ((wallet && wallet.rules && wallet.rules.craftShards) || S.CRAFT_SHARDS || [30, 40, 50, 60])[it.rar], sh = wallet ? (wallet.sh || {})[it.id] || 0 : 0;
     const st = shardState(it), open = shopBuy === it.id && !st.maxed;
-    const main = own ? `<span class="own">${on ? 'Đang mặc' : 'Đã có'}${st.lv ? ' · +' + st.lv : ''}</span>` : it.set || sh >= cc ? `<span class="pay-cell"><button class="pill buy shd" data-act="craft" title="Ghép bằng mảnh của chính món này" ${sh >= cc ? '' : 'disabled'}>${sh >= cc ? 'Ghép · ' : 'Mảnh '}${Math.min(sh, cc)}/${cc}</button>${sh >= cc ? '' : `<small class="pay-after short">Thiếu ${cc - sh} mảnh</small>`}</span>` : payCell(`<button class="pill buy" data-act="buy" ${gold >= it.price ? '' : 'disabled'}><i class="coin"></i>${fmtN(it.price)}</button>`, 'gold', it.price);
+    const lentTo = own && !on && shopWm[it.id] && shopWm[it.id] !== profile.char ? shopWm[it.id] : null;
+    const main = own ? `<span class="own${on ? ' mine' : lentTo ? ' lent' : ' free'}">${on ? whoFace(profile.char, 'me') + esc(c.name) + ' đang mặc' : lentTo ? whoFace(lentTo) + esc(charById(lentTo).name) + ' đang mặc' : 'Đã có · chưa ai mặc'}${st.lv ? ' · +' + st.lv : ''}</span>` : it.set || sh >= cc ? `<span class="pay-cell"><button class="pill buy shd" data-act="craft" title="Ghép bằng mảnh của chính món này" ${sh >= cc ? '' : 'disabled'}>${sh >= cc ? 'Ghép · ' : 'Mảnh '}${Math.min(sh, cc)}/${cc}</button>${sh >= cc ? '' : `<small class="pay-after short">Thiếu ${cc - sh} mảnh</small>`}</span>` : payCell(`<button class="pill buy" data-act="buy" ${gold >= it.price ? '' : 'disabled'}><i class="coin"></i>${fmtN(it.price)}</button>`, 'gold', it.price);
     const btn = `<div class="shop-acts">${main}${st.maxed ? '' : `<button class="pill sm shards-btn" data-act="shards" aria-expanded="${open}" title="Mua 10 mảnh của chính món này">Mua mảnh</button>`}</div>`;
     return `<div class="gear-item r${it.rar}${gearTry === it.id ? ' try' : ''}${open ? ' open' : ''}" data-item="${it.id}"><span class="ic">${gearIconImg(it.id)}</span>` +
       `<div class="gi"><b>${esc(it.name)}</b><span class="rar">${S.GEAR_RARITY[it.rar]}</span><div class="mods">${gearModChips(it.mods)}</div><small>${esc(it.desc)}</small></div>${btn}${open ? bagBuyBox(it, st) : ''}</div>`;
@@ -5779,7 +5800,7 @@ function renderShop() {
         const it = S.gearById(id);
         if (!it) return '';
         const active = id === w.picked;
-        return `<button class="wish-card r${it.rar}${active ? ' picked' : ''}" data-wish="${active ? '' : id}" aria-pressed="${active}" ${w.got ? 'disabled' : ''}>${itemShardIcon(it)}<b>${esc(it.name)}</b><small>${S.GEAR_RARITY[it.rar]}${active ? (w.got ? ' · đã nhận' : ' · bỏ ghim') : ''}</small></button>`;
+        return `<button class="wish-card r${it.rar}${active ? ' picked' : ''}" data-wish="${active ? '' : id}" aria-pressed="${active}" ${w.got ? 'disabled' : ''}>${itemShardIcon(it)}<b>${esc(it.name)}</b><small>${S.GEAR_RARITY[it.rar]}${active ? (w.got ? ' · đã nhận' : ' · đang ghim, bấm để bỏ') : w.got ? '' : ' · bấm để ghim'}</small></button>`;
       }).join('');
       const hint = w.got ? `Đã nhận ${esc(picked?.name || 'món ước')}. Danh sách mới sau ${w.daysLeft} ngày.`
         : `Ghim một món để có ${w.chance}% cơ hội nhận khi mở rương cùng độ hiếm. Bạn được đổi hoặc bỏ ghim đến khi nhận món ước.`;
@@ -5791,7 +5812,7 @@ function renderShop() {
       const fr = (wallet.free || {})[ch.id] || 0;
       return `<div class="gear-item chest-row r${i}" data-chest="${ch.id}"><span class="chest t${i}"><i></i>${fr ? `<u class="free-n">${fr}</u>` : ''}</span><div class="gi"><b>${esc(ch.name)}</b><div class="mods">${od}</div><small>Chủ yếu ra mảnh của một món ngẫu nhiên${whole ? `; ${whole}% ra hẳn một món` : ''}.${sure ? (sure <= 1 ? ' <b>Rương tiếp theo chắc chắn ra món.</b>' : ` Còn ${sure} rương nữa là chắc chắn ra món.`) : ''}</small></div><div class="chest-pay">` +
         (fr ? `<button class="pill buy freeb" data-pay="free">Mở miễn phí · còn ${fr}</button>` : '') +
-        (ch.gold ? payCell(`<button class="pill buy" data-pay="gold" ${gold >= ch.gold ? '' : 'disabled'}><i class="coin"></i>${fmtN(ch.gold)}</button>`, 'gold', ch.gold) : '') +
+        (ch.gold ? payCell(`<button class="pill buy" data-pay="gold" ${gold >= ch.gold ? '' : 'disabled'}><i class="coin"></i>${fmtN(ch.gold)}</button>`, 'gold', ch.gold) : '') + (ch.gold && ch.gems ? '<i class="pay-or">hoặc</i>' : '') +
         (ch.gems ? payCell(`<button class="pill buy gemb" data-pay="gems" ${gems >= ch.gems ? '' : 'disabled'}><i class="gem"></i>${fmtN(ch.gems)}</button>`, 'gems', ch.gems) : '') + '</div></div>';
     }).join('') + ((wallet && wallet.rules && wallet.rules.packs) || []).map((k) => `<div class="gear-item chest-row pack-row r0" data-pack="${k.id}"><span class="shard big"></span><div class="gi"><b>${k.shards} mảnh vạn năng</b><small>Thay cho mảnh riêng của bất kỳ món nào khi nâng cấp, và để ghép món của bộ đồ.</small></div><div class="chest-pay">` +
       (k.gems ? `<button class="pill buy gemb" ${gems >= k.gems ? '' : 'disabled'}><i class="gem"></i>${k.gems}</button>` : `<button class="pill buy" ${gold >= k.gold ? '' : 'disabled'}><i class="coin"></i>${k.gold}</button>`) + '</div></div>').join('') +
@@ -5807,7 +5828,7 @@ function renderShop() {
       const goldCost = Math.ceil((((wallet.rules || {}).setGold) || [])[ps[0].rar] * (ps.length - own) / 6) || 0;
       return `<div class="gear-item set-row r${ps[0].rar}${gearTrySet === st.id ? ' try' : ''}" data-set="${st.id}"><div class="gi"><b>Bộ ${esc(st.name)}</b><span class="rar">${S.GEAR_RARITY[ps[0].rar]} · có ${own}/${ps.length}</span>` +
         `<div class="set-ics">${ps.map((g) => `<span class="ic${items.includes(g.id) ? ' has' : ''}">${gearIconImg(g.id)}</span>`).join('')}</div><small>${STAT_NAMES[st.stat]}: ${S.setTiers(st.id).map((t) => 'mặc ' + t[0] + ' món +' + t[1]).join(' · ')}</small>${setPerkLine(st,false)}</div>` +
-        `<div class="set-pay">` + (cost ? (goldCost ? payCell(`<button class="pill buy" data-act="buyset" data-pay="gold" ${gold >= goldCost ? '' : 'disabled'}><i class="coin"></i>${fmtN(goldCost)}</button>`, 'gold', goldCost) : '') + payCell(`<button class="pill buy gemb" data-act="buyset" data-pay="gems" ${myGems >= cost ? '' : 'disabled'}><i class="gem"></i>${fmtN(cost)}</button>`, 'gems', cost) : '<span class="own">Đã đủ bộ</span>') + '</div></div>';
+        `<div class="set-pay">` + (cost ? (goldCost ? payCell(`<button class="pill buy" data-act="buyset" data-pay="gold" ${gold >= goldCost ? '' : 'disabled'}><i class="coin"></i>${fmtN(goldCost)}</button>`, 'gold', goldCost) : '') + (goldCost ? '<i class="pay-or">hoặc</i>' : '') + payCell(`<button class="pill buy gemb" data-act="buyset" data-pay="gems" ${myGems >= cost ? '' : 'disabled'}><i class="gem"></i>${fmtN(cost)}</button>`, 'gems', cost) : '<span class="own">Đã đủ bộ</span>') + '</div></div>';
     }).join('');
     const ts = gearTrySet && S.GEAR_SETS.find((x) => x.id === gearTrySet);
     $('stageName').innerHTML = `${esc(c.name)}<small>Sức mạnh ${S.powerOf(c.id, shown)}${ts ? ' · đang thử bộ ' + esc(ts.name) : ''}</small>`;
@@ -6076,11 +6097,11 @@ function renderDaily(c, shown) {
     const it = s.id ? S.gearById(s.id) : null, rarName = S.GEAR_RARITY[s.rar];
     if (!it) return `<div class="daily-tile none r${s.rar}"><span class="ic">?</span><b>Mảnh ${rarName}</b><small>${s.chance < 100 ? `Hôm nay không có. Mảnh ${rarName} chỉ xuất hiện khoảng ${s.chance}% số ngày, mai ghé lại nhé.` : `Hôm nay không có: mọi món ${rarName} của bạn đã ở cấp cao nhất.`}</small></div>`;
     const st = shardState(it), kind = s.cur === 'gems' ? 'gems' : 'gold';
-    const have = st.maxed ? 'Món này đã tối đa' : `<i class="pre">Đang có </i><b>${st.have}/${st.need}</b> mảnh<i> · ${st.own ? 'để lên +' + (st.lv + 1) : 'để ghép'}</i>`;
+    const have = st.maxed ? 'Món này đã tối đa' : `Có <b>${st.have}/${st.need}</b><i class="pre"> mảnh</i> ${st.own ? 'để lên +' + (st.lv + 1) : 'để ghép'}`;
     const pay = s.bought ? '<span class="own">Đã mua hôm nay</span>'
       : payCell(`<button class="pill buy${kind === 'gems' ? ' gemb' : ''}" data-daily-buy="${i}" ${cashOf(kind) >= s.price && !st.maxed ? '' : 'disabled'}>${cashIcon(kind)}${fmtN(s.price)}</button>`, kind, s.price);
     return `<div class="daily-tile r${it.rar}${s.bought ? ' bought' : ''}${gearTry === it.id ? ' try' : ''}" data-item="${it.id}"><span class="daily-off">−${s.off}%</span><span class="ic">${gearIconImg(it.id)}</span>` +
-      `<b>${esc(it.name)}</b><span class="rar">${rarName}<i> · ${slotNames[it.slot]}</i></span><em class="daily-n"><i class="shard sp"></i>×${s.shards} mảnh</em><small class="daily-have">${have}</small>` +
+      `<b>${esc(it.name)}</b><span class="rar">${rarName}<i> · ${slotNames[it.slot]}</i></span><em class="daily-n"><i class="shard sp"></i>Gói ${s.shards} mảnh</em><small class="daily-have">${have}</small>` +
       `<small class="daily-base">Giá thường <s>${fullN(Math.round(s.base))}</s></small>${pay}</div>`;
   };
   list.innerHTML = `<div class="daily-head"><b>Cửa hàng hôm nay</b><small>Đổi hàng sau <span id="dailyClock">${dailyClock()}</span></small></div>${cashLine()}<div class="daily-grid">${D.slots.map(tile).join('')}</div>` +
@@ -6216,7 +6237,7 @@ function renderMatchRewards() {
     return items.length ? '<b>' + esc(title) + '</b><p>' + items.map(esc).join(' · ') + '</p>' : '';
   };
   if (grant) {
-    parts.push(line('Thưởng trận này', [amount(grant.gold, 'vàng'), amount(grant.xp, 'XP'), amount(grant.gems - (grant.levelGems || 0), 'kim cương')]));
+    parts.push(line('Thưởng trận này', [amount(grant.gold, 'vàng'), amount(grant.xp, 'kinh nghiệm'), amount(grant.gems - (grant.levelGems || 0), 'kim cương')]));
     if (grant.levelUp) {
       const chests = (grant.levelChests || []).map(id => wallet.chests.find(c => c.id === id)?.name || 'Rương miễn phí');
       const venues = S.VENUES.filter((v, i) => i >= 6 && venueLevel(i) > wallet.level - grant.levelUp && venueLevel(i) <= wallet.level);
@@ -6297,7 +6318,7 @@ function renderRewards() {
   const quests = wallet.quests.map((q) => {
     const ok = q.prog >= q.goal;
     return `<div class="quest"><div class="q-main"><b>${esc(q.name)}</b><div class="q-bar"><i style="width:${Math.round(q.prog / q.goal * 100)}%"></i></div><small>${q.prog}/${q.goal}</small></div>` +
-      `<button class="pill q-btn${q.claimed ? ' done' : ok ? ' can' : ''}" data-quest="${q.id}" ${ok && !q.claimed ? '' : 'disabled'}>${q.claimed ? 'Đã nhận' : (q.reward ? `<i class="coin"></i>${q.reward}` : '') + (q.reward && q.gems ? ' ' : '') + (q.gems ? `<i class="gem"></i>${q.gems}` : '')}</button></div>`;
+      `<button class="pill q-btn${q.claimed ? ' done' : ok ? ' can' : ''}" data-quest="${q.id}" ${ok && !q.claimed ? '' : 'disabled'}>${q.claimed ? 'Đã nhận' : (ok ? 'Nhận ' : '') + (q.reward ? `<i class="coin"></i>${q.reward}` : '') + (q.reward && q.gems ? ' ' : '') + (q.gems ? `<i class="gem"></i>${q.gems}` : '')}</button></div>`;
   }).join('');
   const receipts = wallet.levelReceipts || [];
   const unopened = Object.values(wallet.free || {}).reduce((n,count)=>n+count,0);
@@ -6311,6 +6332,7 @@ function renderRewards() {
     `<button class="cta" id="loginClaim" ${L.can ? '' : 'disabled'}>${L.can ? `Nhận quà ngày ${L.streak} · ${L.reward} vàng` : 'Hôm nay đã nhận · mai quay lại nhé'}</button>` +
     `<h3>Nhiệm vụ hôm nay</h3>${quests}` +
     `<p class="tiny">Thắng bot: 30–120 vàng tuỳ độ khó · thắng online: 80 vàng + ${(wallet.gemRules || {}).online || 5} kim cương (${(wallet.gemRules || {}).onlineWinsADay || 6} trận đầu mỗi ngày). Xong cả ${wallet.quests.length} nhiệm vụ: +${(wallet.gemRules || {}).allQuests || 6} kim cương. Đấu bot hôm nay còn nhận được: ${wallet.localLeft} vàng, ${wallet.localXpLeft} kinh nghiệm.</p>`;
+  { const kids = [...el.children], i = kids.findIndex((n) => n.tagName === 'H3' && n.textContent === 'Quà đăng nhập'); if (i > 0) el.prepend(...kids.slice(i)); }   // login gift + quests first, level rewards after
   $('loginClaim').onclick = () => { Sound.boop(); Net.send({ t: 'claimLogin' }); };
   if ($('rewardChests')) $('rewardChests').onclick = () => navigate('shop', false, 'chests');
   el.querySelectorAll('[data-quest]').forEach((b) => { b.onclick = () => { Sound.boop(); Net.send({ t: 'claimQuest', id: b.dataset.quest }); }; });
@@ -6860,7 +6882,8 @@ function animateAthlete(a, md, dt, t, m) {
   if (matchClipsEnabled && !debugPose) {
     const v = md.lungeVec || (md.lungeVec = { x: 0, z: 0 }), rate = cp ? 16 : 5;
     v.x = damp(v.x, lungeStep ? lungeStep.x * near : 0, rate, dt); v.z = damp(v.z, lungeStep ? lungeStep.z * near : 0, rate, dt);
-    mdl.root.position.set(a.x + v.x, a.jumpY + md.rise, a.z + v.z);
+    const downK = a.diveT >= 0 ? Math.min(1, a.diveT / 0.12) : a.recoverT > 0 ? Math.min(1, a.recoverT / 0.2) : 0;   // divefix df04: diving / lying - no reach rise under a body that is down
+    mdl.root.position.set(a.x + v.x, a.jumpY + md.rise * (1 - downK), a.z + v.z);
     if (md.serveShift) { mdl.root.position.x += md.serveShift.x; mdl.root.position.z += md.serveShift.z; }   // servefix: serve stand
   } else if (md.lungeDir) mdl.root.position.set(a.x + md.lungeDir.x * md.lunge, a.jumpY + md.rise, a.z + md.lungeDir.z * md.lunge);
   if (a.diveT >= 0 && (a.diveDx || a.diveDz)) {
@@ -6910,7 +6933,8 @@ function animateAthlete(a, md, dt, t, m) {
     tiltX = 1.25 * k; by = (0.13 + (mdl.diveLift || 0)) * k;   // lifted so belly/face rest on the floor when lying forward
   }
   if (m.state === 'point' || m.state === 'gameBreak' || m.state === 'overPending' || m.state === 'over') {
-    if (a.mood > 0) by += Math.abs(Math.sin(t * 9)) * 0.25; else tiltX = 0.25;
+    if (a.diveT >= 0 || a.recoverT > 0) { /* divefix df02: still down from a dive - the lying pose finishes first */ }
+    else if (a.mood > 0) by += Math.abs(Math.sin(t * 9)) * 0.25; else tiltX = 0.25;
   }
   const fat = S.fatigue(a);
   if (fat > 0 && a.diveT < 0 && a.recoverT <= 0) { tiltX += 0.16 * fat; by += Math.sin(t * 7) * 0.02 * fat; }   // hunched, panting
@@ -6940,7 +6964,17 @@ function animateAthlete(a, md, dt, t, m) {
     const bs = mdl.body.scale.y || 1, stance = speed < 0.3 ? 1.35 : 1.05;
     for (const leg of mdl.rig.legs) {
       const ph = md.phase + (leg.side > 0 ? 0 : Math.PI), stride = 0.13 * run;
-      SPAnim.legIK(mdl, leg, legTgt.set(leg.hx * stance + Math.cos(ph) * stride * side * 0.8, mdl.rig.ankleY + Math.max(0, Math.sin(ph)) * 0.07 * run - mdl.body.position.y / bs, 0.03 + Math.cos(ph) * stride * fwd), Math.sin(ph) * 0.35 * run * fwd, 0);
+      legTgt.set(leg.hx * stance + Math.cos(ph) * stride * side * 0.8, mdl.rig.ankleY + Math.max(0, Math.sin(ph)) * 0.07 * run - mdl.body.position.y / bs, 0.03 + Math.cos(ph) * stride * fwd);
+      let footPitch = Math.sin(ph) * 0.35 * run * fwd, footYaw = 0;
+      if (md.lie > 0 && mdl.diveLeg) {   // divefix df01: lying - legs straight back, toes pointed (pose solved at build time), not standing on the toes under a pitched body
+        const L = (leg.L1 + leg.L2) * 0.985, phi = mdl.diveLeg[0], w = md.lie * md.lie * (3 - 2 * md.lie);
+        legTgt.x += (leg.hx * 1.15 - legTgt.x) * w; legTgt.y += (leg.thigh.position.y - L * Math.cos(phi) - legTgt.y) * w; legTgt.z += (L * Math.sin(phi) - legTgt.z) * w;
+        // the foot stays flat on the court while the body is still upright-ish and turns out onto its inner edge as the body goes down
+        const rx = Math.max(0, mdl.body.rotation.x), u = clamp((rx / 1.25 - 0.1) / 0.5, 0, 1), s = u * u * (3 - 2 * u);
+        footPitch = -rx * (1 - s) + mdl.diveLeg[1] * s; footYaw = leg.side * mdl.diveLeg[2] * s;
+        legTgt.y += L * 0.25 * Math.sin(Math.PI * s) * w;
+      }
+      SPAnim.legIK(mdl, leg, legTgt, footPitch, footYaw);
     }
   }
   // head: small idle drift, droops when tired, glances toward the shuttle
@@ -6952,6 +6986,7 @@ function animateAthlete(a, md, dt, t, m) {
     const hy = clamp(Math.atan2(Math.sin(la), Math.cos(la)), -0.6, 0.6);
     mdl.head.rotation.y = damp(mdl.head.rotation.y, hy, 6, dt);
   } else mdl.head.rotation.y = damp(mdl.head.rotation.y, Math.sin(t * 0.5 + a.i) * 0.2, 2, dt);
+  if (md.lie > 0) { const lim = 0.6 - 0.4 * md.lie; mdl.head.rotation.y = clamp(mdl.head.rotation.y, -lim, lim); }   // divefix df01: a head turned far to the side put cheek / wool / whiskers through the court and the guard lifted the whole body
   // racket arm
   const sh = m.shuttle, holding = m.state === 'serve' && a.i === m.serverIdx && sh.held;
   const incoming = sh.live && !sh.netted && sh.lastTeam !== a.team;
@@ -7209,7 +7244,10 @@ function animateAthlete(a, md, dt, t, m) {
     // Continuous guard: blend the racket arm toward a pose that is clear of the floor (ready; lying in a dive: racket
     // held up) by the smallest amount that lifts the racket clear. The wrist-bending guard below is the safety net.
     mdl.root.updateMatrixWorld(true);
-    const low = () => { let mn = 9; for (const y of [-0.4, -0.6, -0.71, -0.86]) mn = Math.min(mn, mdl.wrist.localToWorld(guardV.set(0, y, 0)).y); return mn; };
+    const rimToo = md.lie > 0;   // divefix df03: lying, the rim of the racket head counts too (it went into the court while the axis was clear, and the body was lifted for it)
+    const low = () => { let mn = 9; for (const y of [-0.4, -0.6, -0.71, -0.86]) mn = Math.min(mn, mdl.wrist.localToWorld(guardV.set(0, y, 0)).y);
+      if (rimToo) for (const p of [[0.155, -0.71], [-0.155, -0.71], [0.11, -0.86], [-0.11, -0.86], [0, -0.925]]) mn = Math.min(mn, mdl.wrist.localToWorld(guardV.set(p[0], p[1], 0)).y - 0.012);
+      return mn; };
     if (low() < 0.06) {
       const nodes = [mdl.arm, mdl.armEl, mdl.wrist], from = nodes.map(n => n.quaternion.clone());
       for (const p of [RDY, POSE.cockHi, POSE.hitHi]) {

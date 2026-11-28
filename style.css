@@ -1699,3 +1699,22 @@ body:not(.dev) .only-dev{display:none!important}
   .move-row{margin:6px 0}.move-card{padding:10px 16px 12px!important}.move-card .cp-btn{margin-top:8px}.move-sub{margin-top:4px}
   .who-top{margin-bottom:6px}.who-bar{padding:4px 10px 4px 6px}.who-face.big{width:38px;height:38px}
 }
+/* ==== bagui stage 2 (2026-11-28): clarity pass - shop "who wears it", "hoặc" between two prices, compact landscape bag ==== */
+.shop-acts .own{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;text-align:center;line-height:1.25}
+.shop-acts .own .who-face{width:22px;height:22px}
+.shop-acts .own.lent{color:#ffe1a3}.shop-acts .own.free{color:#c5d6cf}
+.pay-or{flex:none!important;min-width:0!important;align-self:center;font:800 11px/1 Nunito,sans-serif;font-style:normal;color:#d6e8df;text-align:center;opacity:.9}
+.chest-row .chest-pay .pay-or,.set-pay .pay-or{margin:0 2px}
+.shop-hint b{color:#ffe1a3}
+/* landscape phone: the bag's header, strip and three filter rows used to fill the whole first screen */
+@media (orientation:landscape) and (max-height:480px){
+  #s-bag .bag-tabs{margin-bottom:6px;padding:3px}#s-bag .bag-tabs button{min-height:34px;font-size:14px}
+  #s-bag .bag-who{margin-bottom:6px;grid-template-columns:minmax(200px,250px) minmax(0,1fr)!important;gap:8px!important}
+  #s-bag .who-bar{padding:3px 8px 3px 5px;gap:7px}#s-bag .who-face.big{width:34px;height:34px}#s-bag .who-txt b{font-size:17px}#s-bag .who-txt small{font-size:10.5px}#s-bag .who-meta{font-size:10.5px;line-height:1.25}
+  #s-bag .cs-row{padding:2px 3px}#s-bag .cs-char{width:50px;min-height:48px;padding:2px 2px 1px}#s-bag .cs-face{width:30px;height:30px}#s-bag .cs-char small{font-size:9.5px;max-width:46px}
+  #s-bag #bagFilters{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;margin-bottom:6px}#s-bag #bagFilters::-webkit-scrollbar{display:none}
+  #s-bag #bagFilters .bag-chips{flex:none;overflow:visible;padding:0 10px 0 0;margin-right:4px;border-right:2px solid rgba(255,255,255,.14)}#s-bag #bagFilters .bag-chips:last-child{border-right:0}
+  #s-bag .bag-chips button{min-height:30px;padding:3px 10px;font-size:12px}
+  #s-bag .bag-note{display:none}
+  .touchui #s-bag .cs.over .cs-arrow{display:block;width:34px;height:44px}   /* a sure way to move the strip here: the test swipe did not scroll it in this one layout */
+}
