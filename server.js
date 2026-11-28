@@ -12,6 +12,7 @@ const Eco = require('./economy.js');
 
 const PORT = +process.env.PORT || 3040;
 const reviewWallet = process.env.LOCAL_REVIEW_WALLET === '1';
+const testSiteWallet = !!process.env.RENDER;   // TEMP (2026-11-28): the Render site is the owner's test site - every account gets test money. REMOVE BEFORE THE REAL LAUNCH.
 const ROOT = __dirname;
 const DATA_FILE = path.join(process.env.DATA_DIR || ROOT, 'data.json');   // DATA_DIR: a persistent disk on a hosting service
 const PUBLIC = new Set(['index.html', 'style.css', 'game.js', 'sim.js', 'venue_art.js', 'lib/three.min.js', 'manifest.webmanifest', 'icon.svg']);
@@ -319,12 +320,12 @@ const handlers = {
     data.players[id].name = c.name;
     send(c, { t: 'welcome', id, secret, dareN: (data.dare && data.dare.n) || 0, dareLog: dareLogWant(), online: onlineCount(), wins: data.players[id].wins || 0, played: data.players[id].played || 0 });
     if (!process.env.NO_TEST_GIFT) Eco.testGift(data.players[id], Date.now());   // temporary test money, see economy.js
-    if (reviewWallet) {
+    if (reviewWallet || testSiteWallet) {
       const wallet = Eco.ensure(data.players[id], Date.now());
-      if (!wallet.reviewFunded) {
+      if (!wallet.reviewFunded1M) {
         wallet.gold = Math.max(wallet.gold, 1000000);
         wallet.gems = Math.max(wallet.gems, 1000000);
-        wallet.reviewFunded = true;
+        wallet.reviewFunded = true; wallet.reviewFunded1M = true;
       }
     }
     send(c, Eco.view(data.players[id], Date.now(), c.char)); save();
