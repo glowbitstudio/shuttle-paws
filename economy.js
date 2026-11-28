@@ -8,12 +8,28 @@ const dayOf = (now) => Math.floor((now + TZ_MS) / DAY_MS);
 
 const FREE_CHARS = ['cat', 'bunny', 'bear', 'panda'];
 // ---- outfits: every character has its own loadout, e.outfits[char] = { slot: item id }. What a player OWNS stays account-wide,
-// so one item may be worn by several characters. e.char = the character in use; e.equip is kept as the very same object as that
+// but an item exists once (owned yes / no), so it is worn by ONE character at a time: putting it on another character takes it off
+// the first (equip asks for move === true). e.char = the character in use; e.equip is kept as the very same object as that
 // character's loadout, so a save still carries the field older builds read. A save from before outfits has only e.equip: that
-// one loadout becomes the loadout of all characters (see ensure), so nothing looks different on the first load.
+// loadout goes to the character in use. A save where several characters wear the same item is repaired in ensure (dedupeOutfits).
 const CHAR_IDS = Sim.CHARS.map((c) => c.id), isChar = (c) => typeof c === 'string' && CHAR_IDS.includes(c);
 const plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
 function outfitOf(e, char) { const c = isChar(char) ? char : e.char; if (!Object.prototype.hasOwnProperty.call(e.outfits, c) || !plain(e.outfits[c])) e.outfits[c] = {}; return e.outfits[c]; }
+const charName = (c) => (Sim.CHARS.find((x) => x.id === c) || { name: c }).name;
+// the character wearing item `id` (not counting `skip`), or null
+function wearerOf(e, id, skip) { for (const c of CHAR_IDS) { if (c === skip) continue; const f = e.outfits[c]; if (plain(f)) for (const s in f) if (f[s] === id) return c; } return null; }
+// take item `id` off every character except `keep`
+function stripItem(e, id, keep) { for (const c of CHAR_IDS) { if (c === keep) continue; const f = e.outfits[c]; if (plain(f)) for (const s of Object.keys(f)) if (f[s] === id) delete f[s]; } }
+// put an item on one character; whoever wore it loses it
+function putOn(e, char, g) { const who = isChar(char) ? char : e.char; stripItem(e, g.id, who); outfitOf(e, who)[g.slot] = g.id; }
+// one item, one character: the character in use keeps what it wears, then the owned characters in roster order, then the rest
+function dedupeOutfits(e) {
+  const owned = Array.isArray(e.owned) ? e.owned : [], seen = new Set(); let n = 0;
+  const order = [e.char].concat(CHAR_IDS.filter((c) => c !== e.char && owned.includes(c)), CHAR_IDS.filter((c) => c !== e.char && !owned.includes(c)));
+  for (const c of order) { const f = e.outfits[c]; if (!plain(f)) continue;
+    for (const s of Object.keys(f)) { const id = f[s]; if (typeof id !== 'string') continue; if (seen.has(id)) { delete f[s]; n++; } else seen.add(id); } }
+  return n;
+}
 // gold prices; characters that also have an achievement route in the client can be bought as a shortcut
 const PRICES = { fox: 600, frog: 600, penguin: 800, duck: 800, hamster: 1200, dog: 1200, sheep: 1500, koala: 1500, tiger: 2000, otter: 2000, unicorn: 3000, dragon: 4000 };
 // only these must be owned to be used online; the others can also be earned through client-side achievements (not verifiable here)
@@ -120,7 +136,8 @@ function ensure(p, now, char) {
   if (!e.sh) e.sh = {};
   if (!plain(e.equip)) e.equip = {};
   if (!isChar(e.char)) e.char = isChar(char) ? char : 'cat';
-  if (!plain(e.outfits)) { e.outfits = {}; if (Object.keys(e.equip).length) for (const c of CHAR_IDS) e.outfits[c] = Object.assign({}, e.equip); }   // old save: the global loadout goes to every character
+  if (!plain(e.outfits)) { e.outfits = {}; if (Object.keys(e.equip).length) e.outfits[e.char] = Object.assign({}, e.equip); }   // old save: the global loadout goes to the character in use
+  dedupeOutfits(e);                                                 // one item on one character (repairs saves from before that rule)
   e.equip = outfitOf(e, e.char);
   if (e.quests.day !== d) e.quests = { day: d, prog: {}, claimed: [] };
   if (e.local.day !== d) e.local = { day: d, gold: 0, xp: 0, last: e.local.last || 0 };
@@ -134,7 +151,7 @@ function view(p, now, char) {
   return {
     levelReceipts: e.levelReceipts || [],
     t: 'wallet', freeChests: Object.assign({}, e.free), levelRewards: [1, 2, 3, 4, 5, 6].map((k) => levelReward(levelOf(e.xp) + k)), xp: e.xp, level: levelOf(e.xp), levelAt: levelXp(levelOf(e.xp)), levelNext: levelXp(levelOf(e.xp) + 1), gold: e.gold, gems: e.gems, shards: e.shards, sh: Object.assign({}, e.sh), lv: Object.assign({}, e.lv), rules: { setGold: SET_GOLD, dup: DUP_SHARDS, craft: CRAFT_COST, craftShards: CRAFT_SHARDS, itemShardGems: Sim.ITEM_SHARD_PRICE, itemShardGold: Sim.ITEM_SHARD_GOLD, upSp: UP_SP, uniRate: UNI_RATE, setGems: SET_GEMS, packs: SHARD_PACKS }, chests: CHESTS, gemRules: { onlineWinsADay: GEM_ONLINE_WINS_A_DAY, online: GEM_ONLINE_WIN, champ: GEM_CHAMP, streak7: GEM_STREAK7, allQuests: GEM_ALL_QUESTS }, owned: e.owned.slice(), prices: PRICES, free: FREE_CHARS,
-    items: e.items.slice(), equip: Object.assign({}, outfitOf(e, char)), char: isChar(char) ? char : e.char,
+    items: e.items.slice(), equip: Object.assign({}, outfitOf(e, char)), char: isChar(char) ? char : e.char, oneWearer: true,
     outfits: Object.fromEntries(CHAR_IDS.map((c) => [c, Object.assign({}, plain(e.outfits[c]) ? e.outfits[c] : {})])),
     login: { can: canLogin, streak: canLogin ? next : e.login.streak, reward: canLogin ? LOGIN_REWARDS[next - 1] : 0, rewards: LOGIN_REWARDS },
     quests: QUESTS.map((q) => ({ id: q.id, name: q.name, goal: q.goal, reward: q.reward, gems: q.gems, prog: Math.min(q.goal, e.quests.prog[q.key] || 0), claimed: e.quests.claimed.includes(q.id) })),
@@ -242,11 +259,11 @@ function wishPick(p, id, now) {
 }
 // wear === true also puts the pieces on `char`; the game client never asks for that: it shows a dialog and sends equip requests
 function buySet(p, sid, now, pay, char, wear) {
-  const e = ensure(p, now), ps = Sim.GEAR.filter((g) => g.set === sid), gold = pay === 'gold', price = gold ? setGold(e, sid) : setPrice(e, sid), fit = outfitOf(e, char);
+  const e = ensure(p, now), ps = Sim.GEAR.filter((g) => g.set === sid), gold = pay === 'gold', price = gold ? setGold(e, sid) : setPrice(e, sid);
   if (!ps.length || !price) return { ok: false, why: gold && ps.length ? 'Bộ này chỉ mua bằng kim cương' : 'Không mua được bộ này' };
-  if (gold) { if (e.gold < price) return { ok: false, why: 'Chưa đủ vàng (thiếu ' + (price - e.gold) + ')' }; e.gold -= price; for (const g of ps) { if (!e.items.includes(g.id)) e.items.push(g.id); if (wear === true) fit[g.slot] = g.id; } return { ok: true, set: sid, spent: price, pay: 'gold', worn: wear === true, why: wear === true ? 'Đã mua cả bộ, đã mặc' : 'Đã mua cả bộ' }; }
+  if (gold) { if (e.gold < price) return { ok: false, why: 'Chưa đủ vàng (thiếu ' + (price - e.gold) + ')' }; e.gold -= price; for (const g of ps) { if (!e.items.includes(g.id)) e.items.push(g.id); if (wear === true) putOn(e, char, g); } return { ok: true, set: sid, spent: price, pay: 'gold', worn: wear === true, why: wear === true ? 'Đã mua cả bộ, đã mặc' : 'Đã mua cả bộ' }; }
   if (e.gems < price) return { ok: false, why: 'Chưa đủ kim cương (thiếu ' + (price - e.gems) + ')' };
-  e.gems -= price; for (const g of ps) { if (!e.items.includes(g.id)) e.items.push(g.id); if (wear === true) fit[g.slot] = g.id; }
+  e.gems -= price; for (const g of ps) { if (!e.items.includes(g.id)) e.items.push(g.id); if (wear === true) putOn(e, char, g); }
   return { ok: true, set: sid, spent: price, worn: wear === true, why: wear === true ? 'Đã mua cả bộ, đã mặc' : 'Đã mua cả bộ' };
 }
 function craftGear(p, id, now, char, wear) {
@@ -254,7 +271,7 @@ function craftGear(p, id, now, char, wear) {
   if (!g || e.items.includes(g.id)) return { ok: false, why: 'Không ghép được món này' };
   const need = CRAFT_SHARDS[g.rar], have = e.sh[g.id] || 0;
   if (have < need) return { ok: false, why: 'Cần thêm ' + (need - have) + ' mảnh ' + g.name + ' để ghép' };
-  e.sh[g.id] -= need; e.items.push(g.id); if (wear === true) outfitOf(e, char)[g.slot] = g.id;
+  e.sh[g.id] -= need; e.items.push(g.id); if (wear === true) putOn(e, char, g);
   return { ok: true, item: g.id, own: need, uni: 0, spent: need, worn: wear === true, why: (wear === true ? 'Đã ghép và mặc ' : 'Đã ghép ') + g.name };
 }
 function upgradeGear(p, id, now) {
@@ -358,20 +375,26 @@ function buyGear(p, id, now, char, wear) {
   if (!g || e.items.includes(g.id)) return { ok: false, why: 'Không mua được món này' };
   if (g.set) return { ok: false, why: 'Món của bộ đồ: mua cả bộ bằng kim cương, mở rương hoặc ghép mảnh' };
   if (e.gold < g.price) return { ok: false, why: 'Chưa đủ vàng (thiếu ' + (g.price - e.gold) + ')' };
-  e.gold -= g.price; e.items.push(g.id); if (wear === true) outfitOf(e, char)[g.slot] = g.id;      // not worn unless asked: the client asks the player first
+  e.gold -= g.price; e.items.push(g.id); if (wear === true) putOn(e, char, g);      // not worn unless asked: the client asks the player first
   return { ok: true, item: g.id, spent: g.price, worn: wear === true, why: 'Đã mua ' + g.name };
 }
-// wear an owned item, or take a slot off (id = null), on one character (char; left out = the character in use)
-function equip(p, slot, id, now, char) {
+// wear an owned item, or take a slot off (id = null), on one character (char; left out = the character in use).
+// An item worn by another character is refused ({ taken: that character }) unless move === true: then it comes off that character.
+function equip(p, slot, id, now, char, move) {
   const e = ensure(p, now);
   if (!Sim.GEAR_SLOTS.some((s) => s[0] === slot)) return { ok: false };
   if (char !== undefined && char !== null && !isChar(char)) return { ok: false };
-  const fit = outfitOf(e, char);
+  const fit = outfitOf(e, char), who = isChar(char) ? char : e.char;
   if (id === null || id === undefined || id === '') { delete fit[slot]; return { ok: true }; }
   const g = Sim.gearById(id);
   if (!g || g.slot !== slot || !e.items.includes(g.id)) return { ok: false };
-  fit[slot] = g.id; return { ok: true };
+  const other = wearerOf(e, g.id, who);
+  if (other && move !== true) return { ok: false, taken: other, item: g.id, char: who, why: g.name + ' đang được ' + charName(other) + ' mặc' };
+  if (other) stripItem(e, g.id, who);
+  fit[slot] = g.id; return other ? { ok: true, moved: other } : { ok: true };
 }
+// who wears an owned item right now (a character id), or null
+function wearer(p, id, now) { const e = ensure(p, now); return e.items.includes(id) ? wearerOf(e, id) : null; }
 // the valid part of a loadout: known slots holding an owned item of that slot
 function cleanOutfit(e, fit) { const out = {}; for (const [slot] of Sim.GEAR_SLOTS) { const id = Object.prototype.hasOwnProperty.call(fit, slot) ? fit[slot] : null, g = typeof id === 'string' ? Sim.gearById(id) : null; if (g && g.id === id && g.slot === slot && e.items.includes(g.id)) out[slot] = g.id; } return out; }
 // ids worn right now by one character (only owned, known items; char left out = the character in use)
@@ -380,14 +403,10 @@ function equipped(p, now, char) { const e = ensure(p, now); return Object.values
 function setChar(p, char, now) { const e = ensure(p, now); if (!isChar(char)) return false; e.char = char; e.equip = outfitOf(e, char); return true; }
 // one character's outfit, slot by slot ({} when it wears nothing)
 function outfit(p, char, now) { const e = ensure(p, now); return isChar(char) ? cleanOutfit(e, outfitOf(e, char)) : null; }
-// "wear this outfit on every character": the loadout of `char` replaces the loadout of all the others (empty slots too)
+// "wear this outfit on every character" is gone: an item is worn by one character at a time. Kept so an old client gets an answer.
 function copyOutfit(p, char, now) {
-  const e = ensure(p, now);
-  if (!isChar(char)) return { ok: false, why: 'Không có nhân vật này' };
-  const fit = cleanOutfit(e, outfitOf(e, char));
-  for (const c of CHAR_IDS) e.outfits[c] = Object.assign({}, fit);
-  e.equip = outfitOf(e, e.char);
-  return { ok: true, copied: char, n: CHAR_IDS.length - 1, why: 'Đã mặc bộ này cho mọi nhân vật' };
+  ensure(p, now);
+  return { ok: false, why: isChar(char) ? 'Mỗi món chỉ một nhân vật mặc được, nên không mặc chung một bộ cho mọi nhân vật được nữa' : 'Không có nhân vật này' };
 }
 
-module.exports = { buyDaily, dailyState, dailyView, dailyPrice, dailyBase, buildingSet, DAILY_SLOTS, DAILY_OFF_GOLD, DAILY_OFF_GEMS, DAILY_FOCUS, DAILY_W_SET, DAILY_W_CLOSE, DAILY_W_OWNED, CHAR_IDS, setChar, outfit, copyOutfit, wishPick, wishState, WISH_OFFERS, WISH_SHARDS, WISH_CHANCE, setGold, SET_GOLD, GEM_ONLINE_WINS_A_DAY, CHEST_PITY, QUESTS, CRAFT_SHARDS, GEM_ALL_QUESTS, LOCAL_DAILY_XP, BOT_ROOM_DIFF, buyItemShards, testGift, levelReward, levelOf, levelXp, XP_ONLINE, XP_LOCAL_WIN, XP_LOCAL_LOSS, buySet, craftGear, upgradeGear, buyShards, setPrice, DUP_SHARDS, CRAFT_COST, UP_SP, UNI_RATE, SET_GEMS, SHARD_PACKS, openChest, CHESTS, GEM_ONLINE_WIN, GEM_CHAMP, GEM_STREAK7, buyGear, equip, equipped, ensure, view, grantOnline, grantLocal, claimLogin, claimQuest, buyChar, canUse, dayOf, PRICES, FREE_CHARS, MUST_OWN, QUESTS, LOGIN_REWARDS, LOCAL_DAILY_CAP, START_GOLD, LOCAL_WIN, LOCAL_LOSS, ONLINE_WIN, ONLINE_LOSS };
+module.exports = { wearer, dedupeOutfits, buyDaily, dailyState, dailyView, dailyPrice, dailyBase, buildingSet, DAILY_SLOTS, DAILY_OFF_GOLD, DAILY_OFF_GEMS, DAILY_FOCUS, DAILY_W_SET, DAILY_W_CLOSE, DAILY_W_OWNED, CHAR_IDS, setChar, outfit, copyOutfit, wishPick, wishState, WISH_OFFERS, WISH_SHARDS, WISH_CHANCE, setGold, SET_GOLD, GEM_ONLINE_WINS_A_DAY, CHEST_PITY, QUESTS, CRAFT_SHARDS, GEM_ALL_QUESTS, LOCAL_DAILY_XP, BOT_ROOM_DIFF, buyItemShards, testGift, levelReward, levelOf, levelXp, XP_ONLINE, XP_LOCAL_WIN, XP_LOCAL_LOSS, buySet, craftGear, upgradeGear, buyShards, setPrice, DUP_SHARDS, CRAFT_COST, UP_SP, UNI_RATE, SET_GEMS, SHARD_PACKS, openChest, CHESTS, GEM_ONLINE_WIN, GEM_CHAMP, GEM_STREAK7, buyGear, equip, equipped, ensure, view, grantOnline, grantLocal, claimLogin, claimQuest, buyChar, canUse, dayOf, PRICES, FREE_CHARS, MUST_OWN, QUESTS, LOGIN_REWARDS, LOCAL_DAILY_CAP, START_GOLD, LOCAL_WIN, LOCAL_LOSS, ONLINE_WIN, ONLINE_LOSS };

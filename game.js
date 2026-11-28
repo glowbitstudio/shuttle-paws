@@ -2272,6 +2272,35 @@ const servePushes = [[1, 1], [1, 0], [.6, 0], [.3, 0], [0, 0]];
 const serveCell = .06, servePad = .03, serveGridMax = 46;
 const serveAways = [[.75, 0], [.75, .3], [.45, .45], [.95, -.25]], serveAwayTime = .05;   // [turn outward, lift] (rad) of the hand that let go
 const serveX = new THREE.Vector3(1, 0, 0);
+// servefix: body turn of the serve hold (rad toward the racket side). The diagonal receiver is to the server's left from the right
+// (even) court and to its right from the left (odd) court; the court whose receiver is on the free-hand side ("cross": right court
+// for a right-hander) gets the smaller turn, so the chest stands at about the same angle to the receiver on both courts.
+const serveYawSide = 1.10, serveYawCross = .47;
+function serveCross(m, a, mdl) { return (m.score[a.team] % 2 === 0) === (mdl.h < 0); }
+function serveTurn(m, a, md) { return md.serveAddress && md.serveSetup ? md.serveSetup.yaw || serveYawSide : serveCross(m, a, md.model) ? serveYawCross : serveYawSide; }
+// servefix: the simulation launches the serve from a fixed point beside the server (free-hand side); the forehand address holds the
+// racket on the other side of the body, and the drawn shuttle was blended from the racket onto the simulated path in 0.15 s (a
+// sideways swerve of up to 0.8 m). While the serve is held the drawn body stands so that the racket head is over that launch point
+// (inside its own service court); after the hit it eases back to the simulated position. Presentation only.
+const serveStandMax = .95, serveStandLine = .42;
+function serveStand(m, a, md, holding, dt) {
+  const mdl = md.model, st = md.serveShift || (md.serveShift = { x: 0, z: 0, hx: 0, hz: 0, t: -9 });
+  if (holding && md.serveAddress) {
+    mdl.root.updateMatrixWorld(true);
+    const at = mdl.wrist.localToWorld(sv1.set(0, -.71, 0)), sp = m.shuttle.p, sx = Math.sign(a.x) || 1, sz = S.sgn(a.team);
+    let tx = st.x + sp.x - at.x, tz = st.z + sp.z - at.z;
+    const far = Math.hypot(tx, tz); if (far > serveStandMax) { tx *= serveStandMax / far; tz *= serveStandMax / far; }
+    // feet stay on the server's side of the centre line, inside the side line and behind the short service line
+    tx = sx * clamp(sx * (a.x + tx), Math.min(serveStandLine, Math.abs(a.x)), Math.max(Math.abs(a.x), (m.doubles ? S.DBL_W : S.HALF_W) - .35)) - a.x;
+    tz = sz * Math.max(sz * (a.z + tz), Math.min(Math.abs(a.z), S.SHORT_LINE + .35)) - a.z;
+    const nx = damp(st.x, tx, 14, dt), nz = damp(st.z, tz, 14, dt);
+    mdl.root.position.x += nx - st.x; mdl.root.position.z += nz - st.z;
+    st.x = st.hx = nx; st.z = st.hz = nz; st.t = m.clock;
+  } else if (st.x || st.z) {
+    const u = m.clock < st.t ? 1 : clamp((m.clock - st.t - .1) / .5, 0, 1), k = 1 - u * u * (3 - 2 * u);
+    st.x = st.hx * k; st.z = st.hz * k;
+  }
+}
 const serveRackets = S.GEAR.filter(g => g.slot === 'racket').map(g => g.id), serveBands = S.GEAR.filter(g => g.slot === 'wrist').map(g => g.id);   // bit order of serveOwn
 // room (m) between the sampled points of a moving part and the triangles of: [worn item, worn item on the head, body, torso + shirt trim]
 const serveRoom = { ready: [.016, .026, -1, -1], move: [.010, .018, -1, -1], shirt: .008, shirtMove: .005 };
@@ -2410,8 +2439,10 @@ function serveWarm(mdl, one) {
   w.ms += performance.now() - t0;
   return w;
 }
-function serveSetup(mdl, a) {
-  const started = performance.now(), key = [a.char, a.hand, ...(a.gear || []).slice().sort()].join('|');
+function serveSetup(mdl, a, cross) {
+  if (cross === true) { const s = serveSetup(mdl, a, serveYawCross); return s.verified ? s : serveSetup(mdl, a, serveYawSide); }   // cross court: its own setup, else the old turn
+  const yaw = typeof cross === 'number' ? cross : serveYawSide;
+  const started = performance.now(), key = [a.char, a.hand, ...(a.gear || []).slice().sort()].join('|') + (yaw === serveYawSide ? '' : '|yaw' + yaw);
   if (SERVE_MEMO.has(key)) return SERVE_MEMO.get(key);
   const h = mdl.h, down = new THREE.Vector3(0,-1,0), up = mdl.arm.parent;
   const aim = (x,y,z) => new THREE.Quaternion().setFromUnitVectors(down, new THREE.Vector3(x,y,z).normalize());
@@ -2477,7 +2508,7 @@ function serveSetup(mdl, a) {
         const face=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,y,new THREE.Vector3().crossVectors(x,y)));
         const reach=.71*mdl.wrist.scale.y;
         const dx=localCork.x-wp.x-shaft.x*reach, dzC=localCork.z-wp.z-shaft.z*reach;
-        if (-h*dx*Math.sin(1.10)+dzC*Math.cos(1.10)<.055) continue;
+        if (-h*dx*Math.sin(yaw)+dzC*Math.cos(yaw)<.055) continue;
         const wrist=relative(arm.forward,face);
         mdl.wrist.quaternion.copy(wrist);
         let ok=true;
@@ -2505,7 +2536,7 @@ function serveSetup(mdl, a) {
       grip:{free:hand.shoulder.toArray(),freeEl:hand.elbow.toArray(),anchor:anchor.toArray(),palmAxis:true}};
   }
   nodes.forEach((n,i)=>n.quaternion.copy(saved[i])); mdl.root.updateMatrixWorld(true);
-  selected.ms=performance.now()-started; SERVE_MEMO.set(key,selected); return selected;
+  selected.yaw=yaw; selected.ms=performance.now()-started; SERVE_MEMO.set(key,selected); return selected;
 }
 
 
@@ -5561,7 +5592,7 @@ function wdDragInit() {
     const act = cancelled ? null : target(d, ev.clientX, ev.clientY), it = S.gearById(d.id);
     d.ghost.remove(); document.body.classList.remove('wd-dragging'); clearHot(); document.querySelectorAll('.wd-slot.drop').forEach((e) => e.classList.remove('drop'));
     wdDragEnd = performance.now();
-    if (act) { Sound.boop(); gearTry = null; gearSlot = it.slot; Net.send({ t: 'equip', char: profile.char, slot: it.slot, id: act === 'on' ? it.id : null }); showPreview(true); renderGear(); }
+    if (act) { Sound.boop(); gearTry = null; gearSlot = it.slot; if (act === 'on') wearItems([it]); else takeOff(it); showPreview(true); renderGear(); }
   };
   window.addEventListener('pointerup', (ev) => end(ev, false)); window.addEventListener('pointercancel', (ev) => end(ev, true));
   window.addEventListener('touchmove', (ev) => { if (wdDrag && wdDrag.on && ev.cancelable) ev.preventDefault(); }, { passive: false });
@@ -5683,14 +5714,16 @@ function renderGear() {
   $('wdSlots').innerHTML = S.GEAR_SLOTS.map(([k, n]) => { const it = set[k]; return `<button class="wd-slot${k === gearSlot ? ' on' : ''}${it ? ' r' + it.rar : ' empty'}" data-slot="${k}">${it ? gearIconImg(it.id) + levelBadge(it.id) : '<i>+</i>'}<span>${n}</span></button>`; }).join('');
   const own = S.GEAR.filter((it) => it.slot === gearSlot && items.includes(it.id));
   $('wdSlotName').textContent = slotName; $('wdCount').textContent = wallet ? `${own.length}/${S.GEAR.filter((it) => it.slot === gearSlot).length} món đã có` : '';
+  const wm = wearerMap(), lentTo = (id) => (wm[id] && wm[id] !== profile.char && !(cur && cur.id === id) ? wm[id] : null);   // worn by another character
   $('wdInv').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Trang bị cần có mạng.</p>'
-    : own.length ? own.map((it) => `<button class="wd-item r${it.rar}${cur && cur.id === it.id ? ' worn' : ''}${gearTry === it.id ? ' on' : ''}" data-item="${it.id}">${gearIconImg(it.id)}${levelBadge(it.id)}<span>${esc(it.name)}</span>${cur && cur.id === it.id ? '<em>Đang mặc</em>' : ''}</button>`).join('')
+    : own.length ? own.map((it) => `<button class="wd-item r${it.rar}${cur && cur.id === it.id ? ' worn' : ''}${lentTo(it.id) ? ' lent' : ''}${gearTry === it.id ? ' on' : ''}" data-item="${it.id}">${gearIconImg(it.id)}${levelBadge(it.id)}<span>${esc(it.name)}</span>${cur && cur.id === it.id ? '<em>Đang mặc</em>' : lentTo(it.id) ? `<em class="other">${whoFace(lentTo(it.id))}${esc(charById(lentTo(it.id)).name)} mặc</em>` : ''}</button>`).join('')
     : `<div class="wd-none"><p>Bạn chưa có món nào cho ô <b>${esc(slotName)}</b>.</p><button class="pill buy" id="wdToShop">Đến cửa hàng</button></div>`;
   const selected = gearTry && S.gearById(gearTry);
   const pick = selected && selected.slot === gearSlot ? S.gearAtLv(selected, (wallet?.lv || {})[selected.id] || 0) : cur;
   if (!pick) $('wdDetail').replaceChildren();
   else {
-    const isWorn = !!cur && cur.id === pick.id;
+    const isWorn = !!cur && cur.id === pick.id, lent = lentTo(pick.id);
+    const lentLine = lent ? `<div class="wd-cmp who-line">${whoFace(lent)}<small><b>${esc(charById(lent).name)}</b> đang mặc món này. Mỗi món chỉ một nhân vật mặc được: mặc cho <b>${esc(c.name)}</b> thì ${esc(charById(lent).name)} không còn mặc nữa.</small></div>` : '';
     let cmp = '';
     if (!isWorn && cur) {
       const diff = {}; for (const k of Object.keys(STAT_NAMES)) { const d = (pick.mods[k] || 0) - (cur.mods[k] || 0); if (Math.abs(d) > 1e-9) diff[k] = `<em class="${d>0?'up':'dn'}">${STAT_NAMES[k]} ${cur.mods[k] || 0} → ${pick.mods[k] || 0}</em>`; }
@@ -5698,8 +5731,8 @@ function renderGear() {
     } else if (!isWorn) cmp = '<div class="wd-cmp"><small>Ô này đang trống — mặc vào là được cộng nguyên chỉ số của món.</small></div>';
     $('wdDetail').innerHTML = `<div class="wd-card r${pick.rar}"><div class="wd-big">${gearIconImg(pick.id)}</div><div class="gi"><b>${esc(pick.name)}${pick.lv ? ' +' + pick.lv : ''}</b><span class="rar">${S.GEAR_RARITY[pick.rar]}</span>` +
       `<div class="mods">${gearModChips(pick.mods)}</div><small>${esc(pick.desc)}</small></div></div>${cmp}` +
-      `<button class="cta" id="wdAct" data-act="${isWorn ? 'off' : 'on'}">${isWorn ? 'Tháo ra' : 'Mặc vào'}</button>`;
-    $('wdAct').onclick = () => { Sound.boop(); Net.send({ t: 'equip', char: profile.char, slot: pick.slot, id: isWorn ? null : pick.id }); gearTry = null; };
+      lentLine + `<button class="cta ${isWorn ? 'off' : 'wear'}" id="wdAct" data-act="${isWorn ? 'off' : 'on'}">${isWorn ? 'Tháo ra' : 'Mặc cho ' + esc(c.name)}</button>`;
+    $('wdAct').onclick = () => { Sound.boop(); if (isWorn) takeOff(pick); else wearItems([pick]); gearTry = null; };
   }
   renderGearStats(c, shown);
   const trying = pick && !(cur && cur.id === pick.id);
@@ -5709,7 +5742,7 @@ function renderGear() {
   $('wdInv').querySelectorAll('.wd-item').forEach((b) => {
     const id = b.dataset.item;
     b.onclick = () => { if (performance.now() - wdDragEnd < 400) return; gearTry = id; Sound.boop(); showPreview(true); renderGear(); };
-    b.ondblclick = () => { Sound.boop(); gearTry = null; Net.send({ t: 'equip', char: profile.char, slot: gearSlot, id }); };
+    b.ondblclick = () => { Sound.boop(); gearTry = null; const it = S.gearById(id); if (it) wearItems([it]); };
   });
   if ($('wdToShop')) $('wdToShop').onclick = () => navigate('shop');
 }
@@ -5815,16 +5848,23 @@ let shopBuy = null;   // shop item card whose "Mua mảnh" box is open
 // ================================================================ "you got it" dialog: after crafting, buying an item or a whole set, or a whole item from a chest.
 // Nothing is worn by itself any more: the dialog asks, and "Mặc ngay" sends ordinary equip requests for the character in use.
 // what wearing these items would do to the character in use: what is replaced, which complete-set bonus is lost, power before / after
-function wearEffect(list) {
-  const before = myGear(), slots = new Set(list.map((g) => g.slot)), withLv = (g) => { const lv = (wallet.lv || {})[g.id]; return lv ? g.id + '+' + lv : g.id; };
+function wearEffect(list, char) {
+  const to = char || profile.char, before = myGear(to), slots = new Set(list.map((g) => g.slot)), withLv = (g) => { const lv = (wallet.lv || {})[g.id]; return lv ? g.id + '+' + lv : g.id; };
   const replaced = before.map((id) => S.gearById(id)).filter((g) => g && slots.has(g.slot) && !list.some((x) => x.id === g.id));
   const after = before.filter((id) => !slots.has(S.gearById(id).slot)).concat(list.map(withLv));
   const full = (worn) => S.setBonus(worn).filter((s) => s.n === s.size).map((s) => s.id), keep = full(after);
   const lost = full(before).filter((id) => !keep.includes(id)).map((id) => S.GEAR_SETS.find((s) => s.id === id)).filter(Boolean);
-  return { replaced, lost, already: list.every((g) => before.some((id) => S.gearById(id).id === g.id)), power: [S.powerOf(profile.char, before), S.powerOf(profile.char, after)] };
+  return { replaced, lost, already: list.every((g) => before.some((id) => S.gearById(id).id === g.id)), power: [S.powerOf(to, before), S.powerOf(to, after)] };
 }
-function wearNote(list) {
-  const fx = wearEffect(list), who = esc(charById(profile.char).name), names = (a) => (a.length > 2 ? '<b>' + a.length + ' món đang mặc</b>' : a.map((g) => '<b>' + esc(g.name) + '</b>').join(' và '));
+// items of the list that another character wears: wearing them asks first (askMove)
+function wearMoveNote(list, char) {
+  const to = char || profile.char, wm = wearerMap(), taken = list.filter((g) => wm[g.id] && wm[g.id] !== to); if (!taken.length) return '';
+  const from = [...new Set(taken.map((g) => wm[g.id]))].map((c) => '<b>' + esc(charById(c).name) + '</b>').join(', ');
+  return `<p class="got-note warn">${list.length === 1 ? 'Món này' : '<b>' + taken.length + ' món</b>'} đang được ${from} mặc. Mỗi món chỉ một nhân vật mặc được: bấm mặc sẽ hỏi bạn có chuyển sang <b>${esc(charById(to).name)}</b> không.</p>`;
+}
+function wearNote(list, char) { return wearMoveNote(list, char) + wearSwapNote(list, char); }
+function wearSwapNote(list, char) {
+  const fx = wearEffect(list, char), who = esc(charById(char || profile.char).name), names = (a) => (a.length > 2 ? '<b>' + a.length + ' món đang mặc</b>' : a.map((g) => '<b>' + esc(g.name) + '</b>').join(' và '));
   const power = `Sức mạnh của ${who}: ${fx.power[0].toLocaleString('vi-VN')} → <b>${fx.power[1].toLocaleString('vi-VN')}</b>`;
   if (fx.lost.length) return `<p class="got-note warn">Mặc ngay sẽ thay ${names(fx.replaced)} và <b>mất thưởng đủ bộ ${fx.lost.map((s) => esc(s.name)).join(', ')}</b> đang mặc.<br>${power}</p>`;
   if (fx.replaced.length) return `<p class="got-note">Mặc ngay sẽ thay ${names(fx.replaced)}.<br>${power}</p>`;
@@ -5840,12 +5880,23 @@ function gotPop(o) {
     ? `<div class="set-ics got-set">${list.map((g) => `<span class="ic has">${gearIconImg(g.id)}</span>`).join('')}</div><b>Bộ ${esc(o.set.name)}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${list.length} món</span>` +
       `<p class="got-set-line">${STAT_NAMES[o.set.stat]}: ${S.setTiers(o.set.id).map((t) => 'mặc ' + t[0] + ' món +' + t[1]).join(' · ')}</p>`
     : `<div class="cp-ic">${gearIconImg(it.id)}</div><b>${esc(it.name)}${lv(it) ? ' +' + lv(it) : ''}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${slotNames[it.slot]}</span><div class="mods">${gearModChips(S.gearAtLv(it, lv(it)).mods)}</div>`;
-  el.innerHTML = `<div class="cp-card got-card"><small>${esc(o.title)}</small>${head}${o.cost ? `<p class="got-cost">${o.cost}</p>` : ''}${wearNote(list)}` +
-    `<div class="cp-btn"><button class="cta" id="gotWear">${o.set ? 'Mặc cả bộ ngay' : 'Mặc ngay'}</button><button class="pill" id="gotLater">Để sau</button></div>` +
+  // which character gets it: the one in use unless the player picks another face in the dialog; the button names the character
+  let target = profile.char; const many = manyChars();
+  el.innerHTML = `<div class="cp-card got-card"><small>${esc(o.title)}</small>${head}${o.cost ? `<p class="got-cost">${o.cost}</p>` : ''}` +
+    `<div class="got-who"><div class="got-who-line"></div><div class="cs-host${many ? '' : ' hidden'}"></div></div><div class="got-notes"></div>` +
+    `<div class="cp-btn"><button class="cta wear" id="gotWear"></button><button class="pill" id="gotLater">Để sau</button></div>` +
     `<p class="got-foot">Để sau: món nằm trong Túi đồ, vào Trang bị hoặc Túi đồ để mặc bất cứ lúc nào.</p></div>`;
   const close = () => { el.className = 'chest-pop hidden'; el.replaceChildren(); };
+  const paint = () => {
+    const c = charById(target);
+    el.querySelector('.got-who-line').innerHTML = `<span class="who-face big me">${faceImg(target)}</span><span class="got-who-txt"><small>${many ? 'Mặc cho nhân vật nào? Bấm vào mặt để chọn.' : 'Mặc cho'}</small><b>${esc(c.name)}</b>${many && target === profile.char ? '<i>đang dùng</i>' : ''}</span>`;
+    el.querySelector('.got-notes').innerHTML = wearNote(list, target);
+    $('gotWear').textContent = (o.set ? 'Mặc cả bộ cho ' : 'Mặc ngay cho ') + c.name;
+    if (many) mountStrip(el.querySelector('.cs-host'), target, (id) => { target = id; paint(); });
+  };
+  paint();
   $('gotLater').onclick = () => { Sound.boop(); close(); };
-  $('gotWear').onclick = () => { Sound.boop(); if (!needNet()) return; for (const g of list) Net.send({ t: 'equip', char: profile.char, slot: g.slot, id: g.id }); close(); };
+  $('gotWear').onclick = () => { Sound.boop(); wearItems(list, target, close); };
 }
 const costText = (n, unit) => `−${fullN(n)} ${unit === 'gems' ? cashIcon('gems') + 'kim cương' : unit === 'shards' ? '<i class="shard sp"></i>mảnh' : cashIcon('gold') + 'vàng'}`;
 // the top-bar chips: exact balance when it fits, the short form (823K) when the bar is too narrow; a tap always tells the exact numbers
@@ -5874,25 +5925,134 @@ function shardState(it) {
 }
 const shardReadyCount = () => (wallet && wallet.items ? Object.keys(wallet.sh || {}).filter((id) => wallet.sh[id] > 0 && S.gearById(id) && shardState(S.gearById(id)).ready).length : 0);
 
-// ---- wardrobe: which character is being dressed. Every character has its own outfit; owned items are shared by the whole account.
-let copyArmed = 0, copyTimer = 0;
+// ---- wardrobe: which character is being dressed. Every character has its own outfit; owned items are shared by the whole account,
+// and one item is worn by ONE character at a time (the server enforces it; wallet.outfits tells who wears what).   [bagui 2026-11-28]
 function useChar(id) {
   if (id === profile.char || !isUnlocked(charById(id))) return false;
   profile.char = id; saveAll(); Net.profile(); return true;
 }
+// item id -> the character wearing it
+function wearerMap() {
+  const m = {}; if (!wallet || !wallet.outfits) return m;
+  for (const c of S.CHARS) { const f = wallet.outfits[c.id]; if (f) for (const s in f) if (!(f[s] in m)) m[f[s]] = c.id; }
+  return m;
+}
+const whoFace = (cid, cls) => `<span class="who-face${cls ? ' ' + cls : ''}" title="${esc(charById(cid).name)} đang mặc">${faceImg(cid)}</span>`;
+const takeOff = (g, char) => { if (needNet()) Net.send({ t: 'equip', char: char || profile.char, slot: g.slot, id: null }); };
+// put items on one character. Items another character wears are moved only after the player answers "Chuyển".
+function wearItems(list, char, done) {
+  if (!needNet()) return;
+  const to = char || profile.char, m = wearerMap(), taken = list.filter((g) => m[g.id] && m[g.id] !== to);
+  const send = () => { for (const g of list) { const msg = { t: 'equip', char: to, slot: g.slot, id: g.id }; if (m[g.id] && m[g.id] !== to) msg.move = true; Net.send(msg); } if (done) done(); };
+  if (taken.length) askMove(taken, to, send); else send();
+}
+// "Món này đang được A mặc. Chuyển sang B?"  (Chuyển / Hủy)
+function askMove(taken, to, yes) {
+  const m = wearerMap(), from = [...new Set(taken.map((g) => m[g.id]).filter((c) => c && c !== to))], B = charById(to), one = taken.length === 1;
+  if (!from.length) { yes(); return; }
+  let el = $('movePop'); if (!el) { el = document.createElement('div'); el.id = 'movePop'; document.body.appendChild(el); }
+  const names = from.map((c) => '<b>' + esc(charById(c).name) + '</b>').join(', '), lv = (g) => (wallet.lv || {})[g.id] || 0, lost = [];
+  const full = (worn) => S.setBonus(worn).filter((s) => s.n === s.size).map((s) => s.id);
+  for (const c of from) {   // a giver that loses a complete-set bonus is told so
+    const before = myGear(c), gone = new Set(taken.filter((g) => m[g.id] === c).map((g) => g.id)), keep = full(before.filter((id) => !gone.has(S.gearById(id).id)));
+    for (const sid of full(before)) if (!keep.includes(sid)) { const st = S.GEAR_SETS.find((s) => s.id === sid); if (st) lost.push(`<b>${esc(charById(c).name)}</b> sẽ mất thưởng đủ bộ <b>${esc(st.name)}</b>`); }
+  }
+  el.className = 'chest-pop move-pop';
+  el.innerHTML = `<div class="cp-card move-card" role="dialog" aria-modal="true" aria-labelledby="moveQ"><small>Chuyển đồ sang nhân vật khác</small>` +
+    `<div class="move-row"><span class="move-who"><span class="move-faces">${from.slice(0, 3).map((c) => `<span class="who-face big">${faceImg(c)}</span>`).join('')}</span><b>${from.map((c) => esc(charById(c).name)).join(', ')}</b></span>` +
+    `<span class="move-items">${taken.slice(0, 3).map((g) => `<span class="ic r${g.rar}">${gearIconImg(g.id)}</span>`).join('')}${taken.length > 3 ? `<em>+${taken.length - 3}</em>` : ''}</span><i class="move-arrow" aria-hidden="true">→</i>` +
+    `<span class="move-who"><span class="move-faces"><span class="who-face big me">${faceImg(to)}</span></span><b>${esc(B.name)}</b></span></div>` +
+    `<p class="move-q" id="moveQ">${one ? 'Món này' : taken.length + ' món này'} đang được ${names} mặc. Chuyển sang <b>${esc(B.name)}</b>?</p>` +
+    `<p class="move-sub">${one ? `<b>${esc(taken[0].name)}${lv(taken[0]) ? ' +' + lv(taken[0]) : ''}</b>. ` : ''}Mỗi món chỉ một nhân vật mặc được: chuyển xong thì ${from.map((c) => esc(charById(c).name)).join(', ')} không còn mặc ${one ? 'món này' : 'các món này'}.` +
+    `${lost.length ? '<span class="warn">' + lost.join('. ') + '.</span>' : ''}</p>` +
+    `<div class="cp-btn"><button class="cta" id="moveYes">Chuyển</button><button class="pill" id="moveNo">Hủy</button></div></div>`;
+  const close = () => { el.className = 'chest-pop hidden'; el.replaceChildren(); document.removeEventListener('keydown', key); };
+  const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); close(); } };
+  document.addEventListener('keydown', key);
+  el.onclick = (ev) => { if (ev.target === el) close(); };
+  $('moveNo').onclick = () => { Sound.boop(); close(); };
+  $('moveYes').onclick = () => { Sound.boop(); close(); yes(); };
+}
+
+// ---- the character strip (faces of the unlocked characters), used by the wardrobe, the bag and the "you got it" dialog.
+// Mouse wheel and mouse drag scroll it sideways, a finger swipes it, arrows and faded edges show when it overflows, and the
+// chosen face is brought to the middle. The strip element is kept between renders so its scroll position does not jump.
+function stripEdges(cs) {
+  const row = cs.querySelector('.cs-row'), max = row.scrollWidth - row.clientWidth;
+  cs.classList.toggle('over', max > 2); cs.classList.toggle('can-l', row.scrollLeft > 2); cs.classList.toggle('can-r', row.scrollLeft < max - 2);
+}
+function stripCentre(cs, smooth) {
+  const row = cs.querySelector('.cs-row'), on = row.querySelector('.cs-char.on'); if (!on || !row.clientWidth) return false;
+  const left = Math.max(0, Math.min(row.scrollWidth - row.clientWidth, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2));
+  if (smooth && row.scrollTo) row.scrollTo({ left, behavior: 'smooth' }); else row.scrollLeft = left;
+  stripEdges(cs); return true;
+}
+function stripWire(cs) {
+  const row = cs.querySelector('.cs-row'); let drag = null, dragged = 0;
+  row.addEventListener('scroll', () => stripEdges(cs), { passive: true });
+  row.addEventListener('wheel', (ev) => {                            // a vertical mouse wheel moves the strip sideways
+    const max = row.scrollWidth - row.clientWidth; if (max <= 2) return;
+    const d = Math.abs(ev.deltaX) > Math.abs(ev.deltaY) ? ev.deltaX : ev.deltaY, px = ev.deltaMode === 1 ? d * 32 : ev.deltaMode === 2 ? d * row.clientWidth : d;
+    if ((px < 0 && row.scrollLeft <= 0) || (px > 0 && row.scrollLeft >= max - 1)) return;   // at its end: the panel scrolls as usual
+    ev.preventDefault(); row.scrollLeft += px;
+  }, { passive: false });
+  row.addEventListener('pointerdown', (ev) => { if (ev.pointerType === 'mouse' && ev.button === 0) drag = { x: ev.clientX, left: row.scrollLeft, on: false, id: ev.pointerId }; });
+  row.addEventListener('pointermove', (ev) => {
+    if (!drag || ev.pointerId !== drag.id) return; const dx = ev.clientX - drag.x;
+    if (!drag.on) { if (Math.abs(dx) < 6) return; drag.on = true; cs.classList.add('dragging'); try { row.setPointerCapture(ev.pointerId); } catch (e) { /* pointer already gone */ } }
+    row.scrollLeft = drag.left - dx;
+  });
+  const end = (ev) => { if (!drag || ev.pointerId !== drag.id) return; if (drag.on) { dragged = performance.now(); cs.classList.remove('dragging'); } drag = null; };
+  row.addEventListener('pointerup', end); row.addEventListener('pointercancel', end);
+  row.addEventListener('click', (ev) => {
+    const b = ev.target.closest('.cs-char'); if (!b) return;
+    if (performance.now() - dragged < 300) return;                    // the end of a drag is not a choice
+    Sound.boop(); if (cs.csPick) cs.csPick(b.dataset.char);
+  });
+  cs.querySelectorAll('.cs-arrow').forEach((a) => { a.onclick = () => {
+    Sound.boop(); const step = Math.max(120, row.clientWidth * 0.7) * (a.classList.contains('l') ? -1 : 1);
+    if (row.scrollBy) row.scrollBy({ left: step, behavior: 'smooth' }); else row.scrollLeft += step;
+  }; });
+  if (window.ResizeObserver) new ResizeObserver(() => { if (!stripCentre(cs, false)) stripEdges(cs); }).observe(row);   // first layout, rotation, panel resize
+}
+function mountStrip(host, cur, onPick) {
+  const mine = S.CHARS.filter(isUnlocked), key = mine.map((c) => c.id).join(',');
+  let cs = host.firstElementChild;
+  if (!cs || !cs.classList.contains('cs') || cs.dataset.key !== key) {
+    host.innerHTML = `<div class="cs" data-key="${key}"><button type="button" class="cs-arrow l" aria-label="Xem các nhân vật phía trước">‹</button>` +
+      `<div class="cs-row" role="listbox" aria-label="Chọn nhân vật để mặc đồ">${mine.map((c) => `<button type="button" class="cs-char" role="option" data-char="${c.id}" title="${esc(c.name)}"><span class="cs-face">${faceImg(c.id)}</span><small>${esc(c.name)}</small></button>`).join('')}</div>` +
+      `<button type="button" class="cs-arrow r" aria-label="Xem các nhân vật phía sau">›</button></div>`;
+    cs = host.firstElementChild; cs.csCur = null; stripWire(cs);
+  }
+  cs.csPick = onPick;
+  cs.querySelectorAll('.cs-char').forEach((b) => { const on = b.dataset.char === cur; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+  if (cs.csCur !== cur) { const first = cs.csCur === null; if (stripCentre(cs, !first)) cs.csCur = cur; } else stripEdges(cs);
+}
+const manyChars = () => S.CHARS.filter(isUnlocked).length > 1;
+// "Đang mặc cho: <face> <name>" - the header that says which character the Mặc / Tháo buttons act on
+function whoBarHtml(c) {
+  const n = myGear(c.id).length;
+  return `<div class="who-bar"><span class="who-face big me">${faceImg(c.id)}</span><div class="who-txt"><small>Đang mặc cho</small><b>${esc(c.name)}</b></div>` +
+    `<span class="who-meta">Sức mạnh <b>${S.powerOf(c.id, myGear(c.id)).toLocaleString('vi-VN')}</b><br>${n ? 'đang mặc ' + n + ' món' : 'chưa mặc món nào'}</span></div>`;
+}
 function renderOutfitBar() {
   const el = $('wdChars'); if (!el) return;
-  const mine = S.CHARS.filter(isUnlocked), cur = charById(profile.char), armed = performance.now() - copyArmed < 4000;
-  el.innerHTML = `<div class="wd-chars-row" aria-label="Chọn nhân vật để mặc đồ">${mine.map((c) => `<button type="button" class="wd-char${c.id === cur.id ? ' on' : ''}" data-char="${c.id}" aria-pressed="${c.id === cur.id}" title="${esc(c.name)}"><span>${faceImg(c.id)}</span><small>${esc(c.name)}</small></button>`).join('')}</div>` +
-    `<div class="wd-chars-note"><small>Mỗi nhân vật mặc bộ đồ riêng. Đang chọn đồ cho <b>${esc(cur.name)}</b>.</small>${mine.length > 1 && wallet && wallet.outfits ? `<button type="button" class="pill sm${armed ? ' warn' : ''}" id="wdCopyAll">${armed ? 'Bấm lần nữa để xác nhận' : 'Mặc bộ này cho tất cả'}</button>` : ''}</div>`;
-  el.querySelectorAll('.wd-char').forEach((b) => { b.onclick = () => { Sound.boop(); if (!useChar(b.dataset.char)) return; copyArmed = 0; gearTry = null; showPreview(true); renderGear(); }; });
-  const row = el.querySelector('.wd-chars-row'), on = el.querySelector('.wd-char.on');
-  if (row && on) row.scrollLeft = Math.max(0, on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2);   // keep the chosen face in view (without scrolling the panel)
-  if ($('wdCopyAll')) $('wdCopyAll').onclick = () => {
-    Sound.boop(); clearTimeout(copyTimer);
-    if (performance.now() - copyArmed < 4000) { copyArmed = 0; if (needNet()) Net.send({ t: 'copyOutfit', char: profile.char }); renderOutfitBar(); return; }
-    copyArmed = performance.now(); renderOutfitBar(); copyTimer = setTimeout(() => { copyArmed = 0; if (screen === 'gear') renderOutfitBar(); }, 4100);
-  };
+  if (!el.querySelector('.who-top')) el.innerHTML = '<div class="who-top"></div><div class="cs-host"></div><p class="tiny who-hint"></p>';
+  const cur = charById(profile.char), many = manyChars(), host = el.querySelector('.cs-host');
+  el.querySelector('.who-top').innerHTML = whoBarHtml(cur);
+  el.querySelector('.who-hint').textContent = (many ? 'Bấm vào mặt để đổi nhân vật. ' : '') + 'Mỗi món chỉ một nhân vật mặc được.';
+  host.classList.toggle('hidden', !many);
+  if (many) mountStrip(host, cur.id, (id) => { if (!useChar(id)) return; gearTry = null; showPreview(true); renderGear(); });
+}
+// the same header on top of the bag's Trang bị tab
+function renderBagWho(show) {
+  let el = $('bagWho');
+  if (!el) { el = document.createElement('div'); el.id = 'bagWho'; el.className = 'bag-who'; el.innerHTML = '<div class="who-top"></div><div class="cs-host"></div>'; $('bagTabs').after(el); }
+  el.classList.toggle('hidden', !show); if (!show) return;
+  const cur = charById(profile.char), many = manyChars(), host = el.querySelector('.cs-host');
+  el.querySelector('.who-top').innerHTML = whoBarHtml(cur);
+  host.classList.toggle('hidden', !many); el.classList.toggle('solo', !many);
+  if (many) mountStrip(host, cur.id, (id) => { if (useChar(id)) renderBag(); });
 }
 
 // ================================================================ daily shop (Cửa hàng hôm nay): six shard offers a day, each can be bought once; the server rolls and sells them
@@ -5936,7 +6096,7 @@ function renderDaily(c, shown) {
 }
 
 // ================================================================ bag (Túi đồ): everything the account owns in one place - gear and item shards - with the action each entry allows
-let bagTab = 'gear', bagSlot = '', bagRar = -1, bagShardF = 'all', bagBuy = null;
+let bagTab = 'gear', bagSlot = '', bagRar = -1, bagShardF = 'all', bagBuy = null, bagWear = '', bagWm = {};   // bagWear: filter by wearer ('' | me | free | other); bagWm: item -> wearer
 function bagBuyBox(it, st) {
   const R = (wallet && wallet.rules) || {}, gems = (R.itemShardGems || S.ITEM_SHARD_PRICE)[it.rar], gold = (R.itemShardGold || S.ITEM_SHARD_GOLD || [])[it.rar] || 0, after = st.have + 10;
   const goal = after >= st.need ? (st.own ? ' · đủ để nâng lên +' + (st.lv + 1) : ' · đủ để ghép') : ' · còn thiếu ' + (st.need - after);
@@ -5947,20 +6107,20 @@ function bagBuyBox(it, st) {
 }
 function bagRow(it, st, gearTab) {
   const slotName = (S.GEAR_SLOTS.find((s) => s[0] === it.slot) || ['', ''])[1], worn = wornMap()[it.slot] === it.id, open = bagBuy === it.id && !st.maxed;
-  const others = st.own && wallet.outfits ? S.CHARS.filter((c) => c.id !== profile.char && isUnlocked(c) && (wallet.outfits[c.id] || {})[it.slot] === it.id).length : 0;
+  const other = gearTab && st.own && !worn && bagWm[it.id] && bagWm[it.id] !== profile.char ? bagWm[it.id] : null;   // another character wears it
   const goal = st.maxed ? `Đã tối đa${st.have ? ' · dư ' + st.have + ' mảnh' : ''}` : `<b>${st.have}/${st.need}</b> mảnh để ${st.own ? 'lên +' + (st.lv + 1) : 'ghép'}`;
   const state = st.maxed ? '' : st.ready ? '<em class="bag-ok">Đủ mảnh</em>' : `<em class="bag-miss">Thiếu ${st.miss}</em>`;
   const acts = [];
-  if (gearTab) acts.push(`<button class="pill" data-act="wear">${worn ? 'Tháo' : 'Mặc'}</button>`);
+  if (gearTab) acts.push(worn ? '<button class="pill off" data-act="wear">Tháo</button>' : '<button class="pill wear" data-act="wear">Mặc</button>');
   if (!st.maxed) {
     if (st.ready) acts.push(st.own ? `<button class="pill buy" data-act="up">Nâng lên +${st.lv + 1}</button>` : `<button class="pill buy shd" data-act="craft">Ghép món</button>`);
     acts.push(`<button class="pill${st.ready ? '' : ' buy gemb'}" data-act="shards" aria-expanded="${open}">${st.ready ? 'Mua thêm mảnh' : 'Mua mảnh'}</button>`);
   }
-  return `<div class="bag-row r${it.rar}${st.ready ? ' ready' : ''}${open ? ' open' : ''}" data-item="${it.id}">` +
-    `<span class="ic">${gearTab ? gearIconImg(it.id) + (st.lv ? `<strong class="wd-lv">+${st.lv}</strong>` : '') : itemShardIcon(it)}</span>` +
+  return `<div class="bag-row r${it.rar}${st.ready ? ' ready' : ''}${open ? ' open' : ''}${gearTab && worn ? ' mine' : other ? ' lent' : ''}" data-item="${it.id}">` +
+    `<span class="ic">${gearTab ? gearIconImg(it.id) + (st.lv ? `<strong class="wd-lv">+${st.lv}</strong>` : '') + (worn ? whoFace(profile.char, 'me') : other ? whoFace(other) : '') : itemShardIcon(it)}</span>` +
     `<div class="bag-main"><div class="bag-name"><b>${esc(it.name)}${st.own && st.lv ? ' +' + st.lv : ''}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${slotName}</span>` +
     (gearTab ? '' : `<span class="bag-has${st.own ? ' own' : ''}">${st.own ? 'Đã có món' : 'Chưa có món'}</span>`) +
-    (gearTab && worn ? `<em class="bag-worn">${esc(charById(profile.char).name)} đang mặc</em>` : '') + (gearTab && others ? `<span class="bag-has">+${others} nhân vật khác mặc</span>` : '') + `</div>` +
+    (!gearTab ? '' : worn ? `<em class="bag-worn">${esc(charById(profile.char).name)} đang mặc</em>` : other ? `<em class="bag-worn other">${esc(charById(other).name)} đang mặc</em>` : '<span class="bag-free">Chưa ai mặc</span>') + `</div>` +
     (gearTab ? `<div class="mods">${gearModChips(S.gearAtLv(it, st.lv).mods)}</div>` : '') +
     (st.maxed ? `<div class="bag-prog max"><em class="bag-max">Tối đa +${S.GEAR_MAX_LV}</em>${st.have ? `<small>dư ${st.have} mảnh</small>` : ''}</div></div>`
       : `<div class="bag-prog"><div class="q-bar"><i style="width:${Math.min(100, Math.round(st.have / st.need * 100))}%"></i></div><small>${goal}</small>${state}</div></div>`) +
@@ -5969,8 +6129,9 @@ function bagRow(it, st, gearTab) {
 function renderBag() {
   paintCash();
   const list = $('bagList'), tabs = $('bagTabs'), filters = $('bagFilters');
-  if (!wallet || !wallet.items) { tabs.replaceChildren(); filters.replaceChildren(); list.innerHTML = '<p class="tiny">Đang kết nối máy chủ… Túi đồ cần có mạng.</p>'; return; }
-  const slotIdx = Object.fromEntries(S.GEAR_SLOTS.map((s, i) => [s[0], i])), cur = wornMap();
+  if (!wallet || !wallet.items) { tabs.replaceChildren(); filters.replaceChildren(); if ($('bagWho')) $('bagWho').classList.add('hidden'); list.innerHTML = '<p class="tiny">Đang kết nối máy chủ… Túi đồ cần có mạng.</p>'; return; }
+  const slotIdx = Object.fromEntries(S.GEAR_SLOTS.map((s, i) => [s[0], i])), cur = wornMap(); bagWm = wearerMap();
+  const wearState = (it) => (cur[it.slot] === it.id ? 'me' : bagWm[it.id] && bagWm[it.id] !== profile.char ? 'other' : 'free'), wearRank = { me: 0, free: 1, other: 2 }, wearIdx = (it) => S.CHARS.findIndex((c) => c.id === bagWm[it.id]);
   const owned = wallet.items.map(S.gearById).filter(Boolean), stacks = Object.keys(wallet.sh || {}).filter((id) => wallet.sh[id] > 0).map(S.gearById).filter(Boolean);
   const states = new Map(); const stOf = (it) => { let s = states.get(it.id); if (!s) states.set(it.id, s = shardState(it)); return s; };
   const nReady = stacks.filter((it) => stOf(it).ready).length;
@@ -5979,15 +6140,19 @@ function renderBag() {
   tabs.querySelectorAll('button').forEach((b) => { b.onclick = () => { if (bagTab === b.dataset.tab) return; bagTab = b.dataset.tab; bagBuy = null; Sound.boop(); renderBag(); const sc = $('bagList').closest('.panel-body') || $('bagList').closest('.panel'); if (sc) sc.scrollTop = 0; }; });
   const chip = (group, value, label, n, on, cls) => `<button type="button" data-f="${group}" data-v="${value}" class="${cls || ''}${on ? ' on' : ''}">${label}<small>${n}</small></button>`;
   let rows = [], note = '', empty = '';
+  renderBagWho(bagTab === 'gear' && owned.length > 0);
   if (bagTab === 'gear') {
     if (bagSlot && !owned.some((it) => it.slot === bagSlot)) bagSlot = '';
     if (bagRar >= 0 && !owned.some((it) => it.rar === bagRar)) bagRar = -1;
     const bySlot = owned.filter((it) => bagRar < 0 || it.rar === bagRar), byRar = owned.filter((it) => !bagSlot || it.slot === bagSlot);
     filters.innerHTML = !owned.length ? '' : `<div class="bag-chips" aria-label="Lọc theo vị trí">${chip('slot', '', 'Mọi vị trí', bySlot.length, !bagSlot)}${S.GEAR_SLOTS.filter(([k]) => owned.some((it) => it.slot === k)).map(([k, n]) => chip('slot', k, n, bySlot.filter((it) => it.slot === k).length, bagSlot === k)).join('')}</div>` +
       `<div class="bag-chips" aria-label="Lọc theo độ hiếm">${chip('rar', -1, 'Mọi độ hiếm', byRar.length, bagRar < 0)}${S.GEAR_RARITY.map((n, k) => (owned.some((it) => it.rar === k) ? chip('rar', k, n, byRar.filter((it) => it.rar === k).length, bagRar === k, 'r' + k) : '')).join('')}</div>`;
-    rows = owned.filter((it) => (!bagSlot || it.slot === bagSlot) && (bagRar < 0 || it.rar === bagRar))
-      .sort((a, b) => (cur[b.slot] === b.id) - (cur[a.slot] === a.id) || b.rar - a.rar || stOf(b).lv - stOf(a).lv || slotIdx[a.slot] - slotIdx[b.slot] || a.name.localeCompare(b.name, 'vi'));
-    note = `Đồ là của cả tài khoản: một món có thể cho nhiều nhân vật cùng mặc. Nút Mặc / Tháo ở đây tính cho <b>${esc(charById(profile.char).name)}</b>, nhân vật đang dùng.`;
+    const base = owned.filter((it) => (!bagSlot || it.slot === bagSlot) && (bagRar < 0 || it.rar === bagRar)), nWear = { me: 0, free: 0, other: 0 }; for (const it of base) nWear[wearState(it)]++;
+    if (bagWear && !nWear[bagWear]) bagWear = '';
+    if (owned.length && owned.some((it) => wearState(it) !== 'free')) filters.innerHTML += `<div class="bag-chips" aria-label="Lọc theo người mặc">${chip('who', '', 'Tất cả', base.length, !bagWear)}${chip('who', 'me', esc(charById(profile.char).name) + ' đang mặc', nWear.me, bagWear === 'me')}${chip('who', 'free', 'Chưa ai mặc', nWear.free, bagWear === 'free')}${chip('who', 'other', 'Nhân vật khác mặc', nWear.other, bagWear === 'other')}</div>`;
+    rows = base.filter((it) => !bagWear || wearState(it) === bagWear)
+      .sort((a, b) => wearRank[wearState(a)] - wearRank[wearState(b)] || wearIdx(a) - wearIdx(b) || b.rar - a.rar || stOf(b).lv - stOf(a).lv || slotIdx[a.slot] - slotIdx[b.slot] || a.name.localeCompare(b.name, 'vi'));
+    note = 'Mỗi món chỉ <b>một nhân vật</b> mặc được. Mặt nhỏ trên món cho biết ai đang mặc.';
     empty = owned.length ? '<p>Không có món nào khớp bộ lọc.</p>' : '<p>Bạn chưa có món trang bị nào.</p><button class="pill buy" data-nav="shop">Đến cửa hàng</button>';
   } else {
     const groups = { all: stacks, ready: stacks.filter((it) => stOf(it).ready), craft: stacks.filter((it) => !stOf(it).own), up: stacks.filter((it) => stOf(it).own) };
@@ -5999,7 +6164,7 @@ function renderBag() {
     empty = '<p>Bạn chưa có mảnh nào. Mảnh ra từ rương; ở tab Trang bị bạn có thể mua thẳng mảnh cho món đã có.</p><button class="pill buy" data-nav="chests">Mở rương</button>';
   }
   if (bagBuy && !rows.some((it) => it.id === bagBuy)) bagBuy = null;
-  filters.querySelectorAll('button').forEach((b) => { b.onclick = () => { const v = b.dataset.v; if (b.dataset.f === 'slot') bagSlot = v; else if (b.dataset.f === 'rar') bagRar = +v; else bagShardF = v; bagBuy = null; Sound.boop(); renderBag(); }; });
+  filters.querySelectorAll('button').forEach((b) => { b.onclick = () => { const v = b.dataset.v; if (b.dataset.f === 'slot') bagSlot = v; else if (b.dataset.f === 'rar') bagRar = +v; else if (b.dataset.f === 'who') bagWear = v; else bagShardF = v; bagBuy = null; Sound.boop(); renderBag(); }; });
   list.innerHTML = rows.length ? `<p class="tiny bag-note">${note}</p><div class="bag-list">${rows.map((it) => bagRow(it, stOf(it), bagTab === 'gear')).join('')}</div>` : `<div class="wd-none bag-empty">${empty}</div>`;
   list.onclick = (ev) => {
     const b = ev.target.closest('button'); if (!b || b.disabled) return;
@@ -6011,7 +6176,7 @@ function renderBag() {
     if (b.dataset.buy) { row.querySelectorAll('[data-buy]').forEach((x) => { x.disabled = true; }); Net.send({ t: 'buyItemShards', id: it.id, pay: b.dataset.buy === 'gold' ? 'gold' : 'gems' }); }
     else if (b.dataset.act === 'craft') { b.disabled = true; Net.send({ t: 'craftGear', id: it.id, char: profile.char }); }
     else if (b.dataset.act === 'up') { b.disabled = true; Net.send({ t: 'upgradeGear', id: it.id }); }
-    else if (b.dataset.act === 'wear') Net.send({ t: 'equip', char: profile.char, slot: it.slot, id: wornMap()[it.slot] === it.id ? null : it.id });
+    else if (b.dataset.act === 'wear') { if (wornMap()[it.slot] === it.id) takeOff(it); else wearItems([it]); }
   };
   if (bagBuy) list.querySelector('.bag-row.open')?.scrollIntoView({ block: 'nearest' });
 }
@@ -6107,6 +6272,8 @@ function onWallet(msg) {
   else if (b) toast(b.why, '', 'lock');
   const bg = msg.boughtGear;
   if (bg && bg.ok) { Sound.ach(); gotPop({ title: 'Đã mua', cost: costText(bg.spent, 'gold'), items: [S.gearById(bg.item)] }); } else if (bg) toast(bg.why, '', 'lock');
+  { const no = msg.equipNo, g = no && no.taken ? S.gearById(no.item) : null;   // the item is on another character and this client did not know: ask now
+    if (g) askMove([g], no.char, () => Net.send({ t: 'equip', char: no.char, slot: g.slot, id: g.id, move: true })); }
   renderWallet();
 }
 function renderWallet() {
@@ -6592,7 +6759,7 @@ function animateAthlete(a, md, dt, t, m) {
     let diff = ang - facing; while (diff > Math.PI) diff -= Math.PI * 2; while (diff < -Math.PI) diff += Math.PI * 2;
     yaw = facing + clamp(diff, -0.9, 0.9) * (srv && (a === srv || a === rcv) ? 0.85 : 0.6);
   }
-  if (a === srv && s.held) yaw = facing - mdl.h*.95;
+  if (a === srv && s.held) yaw = matchClipsEnabled ? facing + mdl.h*serveTurn(m, a, md) : facing - mdl.h*.95;
   // predict where the shuttle will reach this player's racket (drives the visual swing so the racket meets it)
   md.pred = null;
   if (s.live && !s.netted && s.lastTeam !== a.team && (a.swingT < 0 || a.swingT > 0.2) && a.diveT < 0 && a.recoverT <= 0) {
@@ -6647,7 +6814,8 @@ function animateAthlete(a, md, dt, t, m) {
   let lungeT = 0, crouch = 0, rise = 0, lungeStep = null;
   if (cp) {
     const stance = cp === md.pred && cp.ax !== undefined;
-    const dx = cp.x - (stance ? cp.ax : a.x), dz = cp.z - (stance ? cp.az : a.z), dist = Math.hypot(dx, dz);
+    const sfx = !stance && md.serveShift ? md.serveShift.x : 0, sfz = !stance && md.serveShift ? md.serveShift.z : 0;   // servefix: serve stand
+    const dx = cp.x - (stance ? cp.ax : a.x + sfx), dz = cp.z - (stance ? cp.az : a.z + sfz), dist = Math.hypot(dx, dz);
     let hl = md.headLocal[cp.type];
     if (matchClipsEnabled && !debugPose) {
       // Known shot: lean / lunge / rise for the clip that will be shown. Unknown shot: the neutral swing's contact
@@ -6693,6 +6861,7 @@ function animateAthlete(a, md, dt, t, m) {
     const v = md.lungeVec || (md.lungeVec = { x: 0, z: 0 }), rate = cp ? 16 : 5;
     v.x = damp(v.x, lungeStep ? lungeStep.x * near : 0, rate, dt); v.z = damp(v.z, lungeStep ? lungeStep.z * near : 0, rate, dt);
     mdl.root.position.set(a.x + v.x, a.jumpY + md.rise, a.z + v.z);
+    if (md.serveShift) { mdl.root.position.x += md.serveShift.x; mdl.root.position.z += md.serveShift.z; }   // servefix: serve stand
   } else if (md.lungeDir) mdl.root.position.set(a.x + md.lungeDir.x * md.lunge, a.jumpY + md.rise, a.z + md.lungeDir.z * md.lunge);
   if (a.diveT >= 0 && (a.diveDx || a.diveDz)) {
     yaw = Math.atan2(a.diveDx, a.diveDz);
@@ -6705,7 +6874,7 @@ function animateAthlete(a, md, dt, t, m) {
   // Clip-facing is acquired during prediction, not snapped at the hit event.
   if (matchClipsEnabled) {
     const serviceFacing = m.state === 'serve' && m.serverIdx === a.i && m.shuttle.held;
-    const desired = serviceFacing ? facing + mdl.h*1.10 : md.clipFacing !== undefined ? md.clipFacing
+    const desired = serviceFacing ? facing + mdl.h*serveTurn(m, a, md) : md.clipFacing !== undefined ? md.clipFacing
       : cp ? facing + clamp(Math.atan2(Math.sin(md.yaw - facing), Math.cos(md.yaw - facing)), -1.2, 1.2) : md.yaw;
     const turn = Math.atan2(Math.sin(desired - previousFacing), Math.cos(desired - previousFacing));
     mdl.root.rotation.y = previousFacing + clamp(turn, -3.2 * dt, 3.2 * dt);
@@ -6914,7 +7083,7 @@ function animateAthlete(a, md, dt, t, m) {
         const localTip = mdl.wrist.localToWorld(new THREE.Vector3(0,-0.71,0));
         mdl.root.worldToLocal(localTip);
         [mdl.arm, mdl.armEl, mdl.wrist].forEach((n,i)=>n.quaternion.copy(rotations[i]));
-        const dx=target.x-(target.ax===undefined?a.x:target.ax), dz=target.z-(target.az===undefined?a.z:target.az);
+        const dx=target.x-(target.ax===undefined?a.x+(md.serveShift?md.serveShift.x:0):target.ax), dz=target.z-(target.az===undefined?a.z+(md.serveShift?md.serveShift.z:0):target.az);   // servefix: from where the body is drawn
         const desired=Math.atan2(dx,dz)-Math.atan2(localTip.x,localTip.z);
         const relative=Math.atan2(Math.sin(desired-facing),Math.cos(desired-facing));
         md.clipFacing=facing+clamp(relative,-1.2,1.2);
@@ -6983,7 +7152,7 @@ function animateAthlete(a, md, dt, t, m) {
       setArm(mdl,'arm',SPAnim.sample('misc_serveShortBH',.60).arm,0,0);
       setArm(mdl,'free',fpose,0,0);
       // A8: one verified setup per character x hand x outfit (serveSetup, memoised). No online pose search any more.
-      const setup = serveSetup(mdl, a, sh.p);
+      const setup = serveSetup(mdl, a, serveCross(m, a, mdl));
       md.serveSetup = setup; md.serviceGrip = setup ? setup.grip : undefined; md.serveGripAngle = setup ? setup.angle : 0;
       if (setup) {
         [mdl.arm, mdl.armEl, mdl.wrist].forEach((node,i) => node.quaternion.fromArray(setup.q[i]));
@@ -7115,6 +7284,7 @@ function animateAthlete(a, md, dt, t, m) {
     md.clipMeasurement.racketAtRender = hp.toArray();
     md.clipMeasurement = null;
   }
+  if (matchClipsEnabled && !debugPose) serveStand(m, a, md, holding, dt);
   if (matchClipsEnabled) {
     mdl.root.updateMatrixWorld(true);
     const tip=mdl.wrist.localToWorld(new THREE.Vector3(0,-0.71,0));
@@ -7231,7 +7401,8 @@ function animateShuttle(m) {
       const c = normal.dot(vdir.copy(upV).applyQuaternion(shuttleMesh.quaternion)), r = Math.sqrt(Math.max(0, 1 - c * c));
       const low = Math.min(-.035, -.02 * c - .035 * r, -.14 * c - .085 * r) * shuttleMesh.scale.y;   // lowest point of the shuttle along the normal
       const h = normal.dot(vdir.copy(vp).sub(at)), lat = Math.sqrt(Math.max(0, vdir.lengthSq() - h * h));
-      if (lat < 1.1 && h + low < .05) vp.addScaledVector(normal, .05 - h - low);   // over the head, the shaft or the hand: 5 cm clear of the racket's plane
+      const ku = clamp((m.clock - md.serveRelease.time - .055) / .07, 0, 1), keep = 1 - ku * ku * (3 - 2 * ku);   // servefix: exit fade - full for 55 ms, gone by 0.125 s (it used to end in one step at 0.15 s)
+      if (lat < 1.1 && h + low < .05) vp.addScaledVector(normal, (.05 - h - low) * keep);   // over the head, the shaft or the hand: 5 cm clear of the racket's plane
     }
   }
   if (!s.held && Math.abs(vp.z)<.37 && Math.abs(vp.x)<S.DBL_W+.24 && vp.y<S.NET_H+.36) {

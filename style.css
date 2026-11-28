@@ -1614,3 +1614,88 @@ body:not(.dev) .only-dev{display:none!important}
   #s-shop header .gold-chip .coin,#s-shop header .gold-chip .gem,#s-gear header .gold-chip .coin,#s-gear header .gold-chip .gem,#s-bag header .gold-chip .coin,#s-bag header .gold-chip .gem,#s-chars header .gold-chip .coin,#s-chars header .gold-chip .gem{width:11px!important;height:11px!important;margin-right:2px!important}
 }
 @media (max-width:380px){.bag-acts .pill{font-size:13px;padding:7px 8px}.bag-name b{font-size:14px}.wd-mode button{font-size:13px}.wd-mode .wd-link{padding:0 9px;font-size:12px}}
+/* ==== bagui 2026-11-28: one item = one wearer. Wearer's face on items, "Đang mặc cho" header, character strip,
+   Mặc (green) / Tháo (red outline) buttons, "Chuyển / Hủy" dialog, character picker in the "you got it" dialog ==== */
+.who-face{position:relative;display:inline-block;flex:none;width:24px;height:24px;border-radius:50%;overflow:hidden;background:#2b6a6d;border:2px solid var(--cream2);box-shadow:0 1px 3px rgba(0,0,0,.45);vertical-align:middle;line-height:0}
+.who-face img.pt{display:block;width:100%;height:100%;object-fit:contain;transform:scale(1.15) translateY(4%)}
+.who-face.me{border-color:#5fe08a}
+.who-face.big{width:46px;height:46px;border-width:3px}
+/* header: which character is being dressed */
+.who-top{margin:0 0 8px}
+.who-bar{display:flex;align-items:center;gap:10px;padding:6px 12px 6px 8px;border-radius:14px;background:linear-gradient(180deg,rgba(243,207,134,.28),rgba(243,207,134,.12));border:2px solid var(--cream2)}
+.who-txt{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.15}
+.who-txt small{font:800 12px/1.2 Nunito,sans-serif;color:#d6e8df}
+.who-txt b{font:800 21px/1.15 var(--display);color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who-meta{flex:none;text-align:right;font:700 11.5px/1.4 Nunito,sans-serif;color:#d6e8df;white-space:nowrap}.who-meta b{color:#ffe1a3;font-weight:900}
+.who-hint{margin:6px 0 10px!important;text-align:left;line-height:1.35}
+/* character strip */
+.cs{position:relative;display:flex;align-items:center;gap:4px;min-width:0}
+.cs-row{position:relative;flex:1;min-width:0;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:4px 3px;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.cs-row::-webkit-scrollbar{display:none}
+.cs.over .cs-row{cursor:grab}
+.cs.dragging .cs-row{cursor:grabbing}.cs.dragging .cs-char{pointer-events:none}
+.cs.over.can-l .cs-row{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 36px);mask-image:linear-gradient(90deg,transparent 0,#000 36px)}
+.cs.over.can-r .cs-row{-webkit-mask-image:linear-gradient(270deg,transparent 0,#000 36px);mask-image:linear-gradient(270deg,transparent 0,#000 36px)}
+.cs.over.can-l.can-r .cs-row{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 36px,#000 calc(100% - 36px),transparent 100%);mask-image:linear-gradient(90deg,transparent 0,#000 36px,#000 calc(100% - 36px),transparent 100%)}
+.cs-char{flex:none;width:60px;min-height:64px;border:2px solid transparent;border-radius:12px;background:rgba(255,255,255,.08);padding:4px 2px 3px;color:#fff;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;-webkit-user-select:none;user-select:none}
+.cs-face{display:block;width:40px;height:40px;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.12)}
+.cs-char img{pointer-events:none;-webkit-user-drag:none}
+.cs-char small{font:800 10.5px/1.2 Nunito,sans-serif;max-width:54px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cs-char.on{border-color:var(--cream2);background:rgba(243,207,134,.3);box-shadow:0 0 0 2px rgba(243,207,134,.22)}
+.cs-char.on small{color:#ffe7aa}
+.cs-arrow{display:none;flex:none;width:30px;height:48px;border:0;border-radius:10px;background:rgba(255,255,255,.16);color:#fff;font:800 24px/1 var(--display);cursor:pointer;padding:0 0 3px}
+.cs.over .cs-arrow{display:block}
+.cs:not(.can-l) .cs-arrow.l,.cs:not(.can-r) .cs-arrow.r{opacity:.25;pointer-events:none}
+.touchui .cs.over .cs-arrow{display:none}                           /* a finger swipes the strip; the faded edge says there is more */
+/* bag: header + strip, face on the item, states */
+.bag-who{margin:0 0 10px}
+@media (min-width:760px){.bag-who:not(.solo){display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:12px;align-items:center}.bag-who .who-top{margin:0}}
+.bag-row>.ic>.who-face{position:absolute;right:-8px;bottom:-8px;width:28px;height:28px;z-index:2}
+.bag-row.mine{border-color:rgba(95,224,138,.5)}
+.bag-worn.other{background:var(--cream2);color:#3b2a12}
+.bag-free{font-size:11px;font-weight:800;color:#a9c2ba;white-space:nowrap}
+/* Mặc = green and filled, Tháo = red outline */
+.pill.wear{background:linear-gradient(180deg,#63dd91,#1f9d59)!important;color:#fff!important;text-shadow:0 1px 0 rgba(0,70,30,.55);box-shadow:0 3px 0 #15703d,inset 0 1px 0 rgba(255,255,255,.45)!important}
+.pill.off{background:rgba(255,120,95,.08)!important;color:#ffb7a6!important;box-shadow:inset 0 0 0 2px #ff8f76!important}
+.cta.wear{background:linear-gradient(180deg,#63dd91,#1f9d59)!important;text-shadow:0 2px 0 rgba(0,70,30,.5)!important;box-shadow:0 6px 0 #15703d,0 12px 22px rgba(0,0,0,.3)!important}
+.cta.wear:active{box-shadow:0 1px 0 #15703d,0 4px 10px rgba(0,0,0,.25)!important}
+.cta.off{background:rgba(255,120,95,.1)!important;color:#ffb7a6!important;text-shadow:none!important;box-shadow:inset 0 0 0 3px #ff8f76!important}
+.cta.off::after{display:none}
+/* wardrobe tiles: an item another character wears */
+.wd-item em.other{display:inline-flex;align-items:center;gap:3px;background:var(--cream2);color:#3b2a12;padding:1px 7px 1px 2px;max-width:calc(100% + 6px);white-space:nowrap}
+.wd-item em.other .who-face{width:18px;height:18px;border-width:1px;box-shadow:none}
+.who-line{display:flex;align-items:center;gap:8px}.who-line .who-face{width:32px;height:32px}.who-line small{flex:1;min-width:0;line-height:1.35}
+/* "you got it" dialog: which character */
+.got-who{margin:10px 0 0;padding:8px 8px 6px;border-radius:14px;background:rgba(0,0,0,.22);border:2px solid var(--cream2);text-align:left}
+.got-who-line{display:flex;align-items:center;gap:9px}
+.got-who-txt{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0;line-height:1.2}
+.got-card .got-who-txt small{flex:1 0 100%;font:800 12px/1.25 Nunito,sans-serif;color:#d6e8df}
+.got-card .got-who-txt b{display:inline;font:800 20px/1.15 var(--display);color:#fff}
+.got-who-txt i{font:800 11px Nunito,sans-serif;font-style:normal;color:#053d1c;background:#5fe08a;border-radius:999px;padding:1px 8px}
+.got-who .cs-host{margin-top:6px}
+.got-card .cp-btn{flex-wrap:wrap}.got-card .cp-btn .cta{flex:1 1 180px;font-size:17px}
+/* "Chuyển / Hủy" dialog */
+.move-pop{z-index:70}
+.move-card{--rar:var(--cream2);width:min(390px,92vw)!important;box-shadow:0 16px 40px rgba(0,0,0,.55)!important}
+.move-row{display:flex;align-items:center;justify-content:center;gap:10px;margin:12px 0 12px}
+.move-who{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:66px;max-width:110px}
+.move-faces{display:flex}.move-faces .who-face+.who-face{margin-left:-14px}
+.move-card .move-who b{display:block;font:800 14px/1.15 var(--display);overflow-wrap:anywhere}
+.move-items{display:flex;align-items:center;gap:4px}
+.move-items .ic{display:block;width:48px;height:48px;border-radius:11px;background:var(--rar-bg);border:2px solid var(--rar);padding:2px}
+.move-items .ic img{display:block;width:100%;height:100%}
+.move-items em{font:800 13px Nunito,sans-serif;font-style:normal;color:#ffe1a3}
+.move-arrow{font:800 30px/1 var(--display);font-style:normal;color:var(--cream2)}
+.move-q{margin:0;font:800 16.5px/1.35 Nunito,sans-serif;color:#fff}
+.move-card .move-q b,.move-card .move-sub b{display:inline;font:inherit;font-weight:900;color:#ffe1a3}
+.move-sub{margin:7px 0 0;font:700 12.5px/1.4 Nunito,sans-serif;color:#d6e8df}
+.move-sub .warn{display:block;margin-top:5px;padding:5px 9px;border-radius:10px;background:rgba(255,122,89,.2);border:1px solid #ff9a76;color:#ffe9e0}
+.move-card .cp-btn{margin-top:14px}.move-card .cp-btn .cta{min-height:46px}.move-card .cp-btn .pill{flex:none;min-height:46px;padding:8px 22px;font-size:15px}
+@media (max-width:560px){.who-txt b{font-size:19px}.who-meta{font-size:11px}.bag-row>.ic>.who-face{width:26px;height:26px;right:-7px;bottom:-7px}}
+@media (orientation:landscape) and (max-height:480px){
+  .got-card .cp-ic{width:50px!important;height:50px!important;margin:2px auto!important}.got-card .got-set-line{display:none}.got-card .got-notes .got-note{margin-top:4px;padding:4px 10px}
+  .got-who{margin-top:4px;padding:3px 8px;display:flex;align-items:center;gap:10px}.got-who-line{flex:none;max-width:46%}.got-who .cs-host{flex:1;min-width:0;margin:0}
+  .got-who .who-face.big{width:36px;height:36px}.got-card .got-who-txt b{font-size:17px}.got-who .cs-char{min-height:52px;width:52px}.got-who .cs-face{width:32px;height:32px}
+  .move-row{margin:6px 0}.move-card{padding:10px 16px 12px!important}.move-card .cp-btn{margin-top:8px}.move-sub{margin-top:4px}
+  .who-top{margin-bottom:6px}.who-bar{padding:4px 10px 4px 6px}.who-face.big{width:38px;height:38px}
+}

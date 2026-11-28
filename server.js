@@ -388,7 +388,7 @@ const handlers = {
   buyShards(c, msg) { const p = data.players[c.id], note = Eco.buyShards(p, clean(msg.id, 4), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
   openChest(c, msg) { const p = data.players[c.id], chest = Eco.openChest(p, clean(msg.id, 4), msg.pay === 'gems' ? 'gems' : msg.pay === 'free' ? 'free' : 'gold', Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { chest })); },
   buyGear(c, msg) { const p = data.players[c.id], boughtGear = Eco.buyGear(p, clean(msg.id, 20), Date.now(), gearChar(c, msg), msg.wear === true); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { boughtGear })); },
-  equip(c, msg) { const p = data.players[c.id]; Eco.equip(p, clean(msg.slot, 10), msg.id ? clean(msg.id, 20) : null, Date.now(), gearChar(c, msg)); save(); send(c, Eco.view(p, Date.now(), c.char)); const r = c.room && rooms.get(c.room); if (r && !r.match) broadcastRoom(r); },
+  equip(c, msg) { const p = data.players[c.id], res = Eco.equip(p, clean(msg.slot, 10), msg.id ? clean(msg.id, 20) : null, Date.now(), gearChar(c, msg), msg.move === true); save(); send(c, res && res.taken ? Object.assign(Eco.view(p, Date.now(), c.char), { equipNo: res }) : Eco.view(p, Date.now(), c.char)); const r = c.room && rooms.get(c.room); if (r && !r.match) broadcastRoom(r); },
   copyOutfit(c, msg) { const p = data.players[c.id], note = Eco.copyOutfit(p, gearChar(c, msg), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { note })); },
   buyChar(c, msg) { const p = data.players[c.id], bought = Eco.buyChar(p, clean(msg.id, 20), Date.now()); save(); send(c, Object.assign(Eco.view(p, Date.now(), c.char), { bought })); },
   profile(c, msg) {
