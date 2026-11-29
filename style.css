@@ -1718,3 +1718,22 @@ body:not(.dev) .only-dev{display:none!important}
   #s-bag .bag-note{display:none}
   .touchui #s-bag .cs.over .cs-arrow{display:block;width:34px;height:44px}   /* a sure way to move the strip here: the test swipe did not scroll it in this one layout */
 }
+/* ==== bagui help (2026-11-29): currency line, help links, help sheet, power link, rewards on the bot difficulty buttons ==== */
+.shop-currency{margin:0 0 6px;color:#fff;line-height:1.35;font-size:12.5px}.shop-currency b{color:#ffe1a3}
+.shop-currency .coin,.shop-currency .gem{width:13px;height:13px;margin-right:3px;vertical-align:-2px}
+#s-shop.daily .shop-currency{display:none}
+.help-link{display:inline-block;margin:2px 3px;padding:2px 9px;border:1.5px solid rgba(255,225,163,.8);border-radius:999px;color:#ffe1a3;font:800 12px/1.3 Nunito,sans-serif;cursor:pointer;white-space:nowrap}
+.power-help{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.help-pop{z-index:75}
+.help-card{--rar:var(--cream2);width:min(400px,92vw)!important;max-height:calc(100vh - 24px);overflow-y:auto;text-align:left!important;box-shadow:0 16px 40px rgba(0,0,0,.55)!important}
+.help-card>b{text-align:center;font-size:20px!important;margin-bottom:6px}
+.help-card .help-body p{margin:8px 0;font:700 13.5px/1.45 Nunito,sans-serif;color:#eaf3ef}
+.help-card .help-body b{display:inline;font:inherit;font-weight:900;color:#ffe1a3}
+.help-card .cp-btn{justify-content:center}.help-card .cp-btn .pill{min-height:44px;padding:8px 28px;font-size:15px}
+#botDiff button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.1}
+#botDiff button small{font:800 10.5px/1.1 Nunito,sans-serif;opacity:.85;white-space:nowrap}
+@media (orientation:landscape) and (max-height:480px){#s-bag .bag-note:has(.help-link){display:block;font-size:0;margin:0 0 4px!important}.help-card{padding:10px 16px 12px!important;width:min(560px,92vw)!important}.help-card .help-body p{margin:5px 0;font-size:12.5px}}
+@media (max-width:520px){#botDiff{display:flex;flex-wrap:nowrap;width:100%}#botDiff button{flex:1 1 auto;padding:6px 3px!important;font-size:13px;white-space:nowrap}#botDiff button small{font-size:9.5px}}
+/* ==== bagui stamina (2026-11-29): the stamina bar's states have their own class names (was .mid / .low; '#score .mid' = the middle column) ==== */
+#score .sta.sta-mid u{background:linear-gradient(90deg,#ffc94d,#ffe08a)}
+#score .sta.sta-low u{background:linear-gradient(90deg,#ff5e5e,#ff8d6b);animation:stapulse .6s infinite alternate}

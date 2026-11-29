@@ -5443,7 +5443,7 @@ function updateStamina() {
     const el = $(id); if (!el || !a) continue;
     const v = a.sta === undefined ? 1 : a.sta;
     el.firstChild.style.width = Math.round(v * 100) + '%';
-    el.classList.toggle('mid', v < 0.6 && v >= 0.3); el.classList.toggle('low', v < 0.3);
+    el.classList.toggle('sta-mid', v < 0.6 && v >= 0.3); el.classList.toggle('sta-low', v < 0.3);   // not 'mid' / 'low': '#score .mid' is the board's middle column (hidden on a phone in landscape)
   }
 }
 function updateScore(bump) {
@@ -5624,7 +5624,7 @@ function upgradePanel(item, wallet) {
   const powerRow = (label, value) => `<div><dt>${label}</dt><dd>${value.toLocaleString('vi-VN')}</dd></div>`;
   const totals = `<div class="upgrade-power"><h3 class="power-title">Sức mạnh tổng</h3><dl>${powerRow('Bộ đang mặc',power)}${wearing ? '' : powerRow('Nếu mặc món này ở +' + level,equippedPower(level))}${maxed ? '' : powerRow(wearing ? 'Sau khi nâng lên +' + (level+1) : 'Nếu mặc sau khi nâng lên +' + (level+1),equippedPower(level+1))}</dl></div>`;
   const price = S.ITEM_SHARD_PRICE[item.rar], goldPrice = (S.ITEM_SHARD_GOLD || [])[item.rar] || 0;
-  const sources = `<div class="up-sources"><b>Cách kiếm mảnh</b><p>Chỉ mảnh của chính ${esc(item.name)} mới nâng được món này. Mở rương để tìm, hoặc mua thẳng 10 mảnh.</p>${maxed ? '' : `<div class="up-buy"><b>Mua 10 mảnh ${esc(item.name)}</b>${cashLine()}<div class="pay-opts">${goldPrice ? payCell(`<button class="pill buy" id="buyItemShardsGold" ${wallet.gold >= goldPrice ? '' : 'disabled'}><i class="coin" role="img" aria-label="vàng"></i>${fmtN(goldPrice)}</button>`, 'gold', goldPrice) : ''}${payCell(`<button class="pill buy gemb" id="buyItemShards" ${wallet.gems >= price ? '' : 'disabled'}><i class="gem" role="img" aria-label="kim cương"></i>${fmtN(price)}</button>`, 'gems', price)}</div></div>`}</div>`;
+  const sources = `<div class="up-sources"><b>Cách kiếm mảnh</b> <span class="help-link" data-help="shards" role="button" tabindex="0">Mảnh dùng để làm gì?</span><p>Chỉ mảnh của chính ${esc(item.name)} mới nâng được món này. Mở rương để tìm, hoặc mua thẳng 10 mảnh.</p>${maxed ? '' : `<div class="up-buy"><b>Mua 10 mảnh ${esc(item.name)}</b>${cashLine()}<div class="pay-opts">${goldPrice ? payCell(`<button class="pill buy" id="buyItemShardsGold" ${wallet.gold >= goldPrice ? '' : 'disabled'}><i class="coin" role="img" aria-label="vàng"></i>${fmtN(goldPrice)}</button>`, 'gold', goldPrice) : ''}${payCell(`<button class="pill buy gemb" id="buyItemShards" ${wallet.gems >= price ? '' : 'disabled'}><i class="gem" role="img" aria-label="kim cương"></i>${fmtN(price)}</button>`, 'gems', price)}</div></div>`}</div>`;
   if (maxed) return `<section class="wd-up"><div class="up-level"><b>+${level}</b><span>Đã đạt tối đa</span></div>${totals}${sources}</section>`;
   const have = (wallet.sh || {})[item.id] || 0;
   const need = S.upgradeCost(level, item.rar, have).need, missing = Math.max(0, need - have);
@@ -5751,7 +5751,7 @@ function renderGear() {
   renderGearStats(c, shown);
   const trying = pick && !(cur && cur.id === pick.id);
   $('stageName').innerHTML = `${esc(c.name)}<small>Sức mạnh ${S.powerOf(c.id, shown)}${trying ? ' · đang thử ' + esc(pick.name) : ''}</small>`;
-  $('wdPower').textContent = 'Sức mạnh ' + S.powerOf(c.id, shown);
+  $('wdPower').innerHTML = powerLink(S.powerOf(c.id, shown));
   $('wdSlots').querySelectorAll('button').forEach((b) => { b.onclick = () => { if (performance.now() - wdDragEnd < 400) return; gearSlot = b.dataset.slot; gearTry = null; Sound.boop(); showPreview(true); renderGear(); }; });
   $('wdInv').querySelectorAll('.wd-item').forEach((b) => {
     const id = b.dataset.item;
@@ -5765,6 +5765,7 @@ function renderShop() {
   const c = charById(profile.char), shown = previewGear(), set = S.gearSet(myGear());
   const gold = wallet ? wallet.gold : 0, items = (wallet && wallet.items) || [], shopWm = wearerMap();
   $('s-shop').classList.toggle('daily', gearSlot === 'daily'); paintCash();
+  { const cur = $('shopCurrency'); if (cur) cur.innerHTML = `${cashIcon('gold')}<b>Vàng</b>: đồ Thường, Hiếm · ${cashIcon('gems')}<b>Kim cương</b>: mảnh, rương, bộ Sử thi, Huyền thoại`; }
   { const hint = document.querySelector('#s-shop p.shop-hint');   // the line under the title says what THIS tab is for
     if (hint) hint.innerHTML = gearSlot === 'chests' ? 'Rương cho <b>mảnh</b> của một món ngẫu nhiên, đôi khi cho hẳn một món. Rương có hai giá: trả bằng vàng <b>hoặc</b> kim cương, chọn một.'
       : gearSlot === 'sets' ? 'Mua cả bộ một lần; món đã có được trừ vào giá. Bộ có hai giá: trả bằng vàng <b>hoặc</b> kim cương, chọn một. Bấm một bộ để mặc thử.'
@@ -5814,7 +5815,7 @@ function renderShop() {
         (ch.gems ? payCell(`<button class="pill buy gemb" data-pay="gems" ${gems >= ch.gems ? '' : 'disabled'}><i class="gem"></i>${fmtN(ch.gems)}</button>`, 'gems', ch.gems) : '') + '</div></div>';
     }).join('') + ((wallet && wallet.rules && wallet.rules.packs) || []).map((k) => `<div class="gear-item chest-row pack-row r0" data-pack="${k.id}"><span class="shard big"></span><div class="gi"><b>${k.shards} mảnh vạn năng</b><small>Thay cho mảnh riêng của bất kỳ món nào khi nâng cấp, và để ghép món của bộ đồ.</small></div><div class="chest-pay">` +
       (k.gems ? `<button class="pill buy gemb" ${gems >= k.gems ? '' : 'disabled'}><i class="gem"></i>${k.gems}</button>` : `<button class="pill buy" ${gold >= k.gold ? '' : 'disabled'}><i class="coin"></i>${k.gold}</button>`) + '</div></div>').join('') +
-      `<p class="tiny shop-hint">Mỗi món có mảnh riêng. Chưa có món: gom đủ ${crR[0]} / ${crR[1]} / ${crR[2]} / ${crR[3] || 60} mảnh của nó (Thường / Hiếm / Sử thi / Huyền thoại) thì ghép được ở tab của món. Đã có món: mảnh dùng để nâng cấp chính món đó. Ra trùng món thì nhận số mảnh bằng số cần để ghép món đó. Nếu đã nâng tối đa mọi món cùng độ hiếm, bạn nhận vàng.</p>` +
+      `<p class="tiny shop-hint"><span class="help-link" data-help="shards" role="button" tabindex="0">Mảnh dùng để làm gì?</span> Mỗi món có mảnh riêng. Chưa có món: gom đủ ${crR[0]} / ${crR[1]} / ${crR[2]} / ${crR[3] || 60} mảnh của nó (Thường / Hiếm / Sử thi / Huyền thoại) thì ghép được ở tab của món. Đã có món: mảnh dùng để nâng cấp chính món đó. Ra trùng món thì nhận số mảnh bằng số cần để ghép món đó. Nếu đã nâng tối đa mọi món cùng độ hiếm, bạn nhận vàng.</p>` +
       `<p class="tiny shop-hint">Bạn đang có ${have}/${tot} món. Kim cương: ${gemSources.join(', ')}.</p>`;
     $('stageName').innerHTML = `${esc(c.name)}<small>Sức mạnh ${S.powerOf(c.id, shown)}</small>`;
     document.querySelectorAll('#gearList [data-wish]').forEach((b) => { b.onclick = () => { if (b.disabled) return; Sound.boop(); Net.send({ t: 'wishPick', id: b.dataset.wish }); }; }); $('gearList').querySelectorAll('.chest-row button').forEach((b) => { b.onclick = () => { Sound.boop(); const row = b.closest('.chest-row'); if (row.dataset.pack) Net.send({ t: 'buyShards', id: row.dataset.pack }); else Net.send({ t: 'openChest', id: row.dataset.chest, pay: b.dataset.pay }); }; });
@@ -5889,6 +5890,33 @@ function wearSwapNote(list, char) {
   if (fx.replaced.length) return `<p class="got-note">Mặc ngay sẽ thay ${names(fx.replaced)}.<br>${power}</p>`;
   return `<p class="got-note">${power}</p>`;
 }
+// ---- small help sheets (data-help="shards" | "power" on any element opens one). Numbers come from the wallet rules / sim.js.
+function showHelp(kind) {
+  let el = $('uiHelpPop'); if (!el) { el = document.createElement('div'); el.id = 'uiHelpPop'; document.body.appendChild(el); }
+  const R = (wallet && wallet.rules) || {}, craft = R.craftShards || S.CRAFT_SHARDS, up = S.UPGRADE_COST, rar = S.GEAR_RARITY;
+  const power = kind === 'power';
+  const body = power
+    ? `<p><b>Sức mạnh</b> = tổng 6 chỉ số của nhân vật (Tốc độ, Bật nhảy, Lực đập, Tầm với, Khéo léo, Thể lực) × 100.</p>` +
+      `<p>Trong đó đã tính đồ đang mặc, cấp nâng của đồ và thưởng bộ. Nhân vật chưa mặc gì: ${S.powerOf(profile.char, [])}.</p>` +
+      `<p>Ghép trận nhanh online chọn đối thủ có Sức mạnh gần bạn nhất trong số người đang chờ.</p>`
+    : `<p><b>1. Ghép món chưa có.</b> Gom đủ mảnh của đúng món đó: ${rar.map((n, i) => n + ' ' + craft[i]).join(' · ')}.</p>` +
+      `<p><b>2. Nâng cấp món đã có.</b> Cũng dùng mảnh của chính món đó: lên +1 cần ${up[0]} mảnh, tăng dần tới ${up[up.length - 1]} mảnh cho +${S.GEAR_MAX_LV}.</p>` +
+      `<p><b>3. Rương ra món đã có.</b> Món đó đổi thành mảnh của nó, bằng số mảnh để ghép.</p>` +
+      `<p>Mảnh có từ rương, Cửa hàng hôm nay, hoặc nút “Mua mảnh” trên từng món.</p>`;
+  el.className = 'chest-pop help-pop';
+  el.innerHTML = `<div class="cp-card help-card" role="dialog" aria-modal="true"><b>${power ? 'Sức mạnh là gì?' : 'Mảnh dùng để làm gì?'}</b><div class="help-body">${body}</div><div class="cp-btn"><button class="pill" id="helpClose">Đã hiểu</button></div></div>`;
+  const close = () => { el.className = 'chest-pop hidden'; el.replaceChildren(); document.removeEventListener('keydown', key, true); };
+  const key = (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); } };
+  document.addEventListener('keydown', key, true);
+  el.onclick = (ev) => { if (ev.target === el) close(); };
+  $('helpClose').onclick = () => { Sound.boop(); close(); };
+}
+document.addEventListener('click', (ev) => {       // capture: a help link inside a button (home chip) does not press that button
+  const h = ev.target.closest && ev.target.closest('[data-help]'); if (!h) return;
+  ev.preventDefault(); ev.stopPropagation(); Sound.boop(); showHelp(h.dataset.help);
+}, true);
+document.addEventListener('keydown', (ev) => { const h = (ev.key === 'Enter' || ev.key === ' ') && ev.target.closest && ev.target.closest('[data-help]'); if (h) { ev.preventDefault(); ev.stopPropagation(); showHelp(h.dataset.help); } }, true);
+const powerLink = (n) => `<span class="power-help" data-help="power" role="button" tabindex="0">Sức mạnh ${n}</span>`;
 // o: { title, cost (html), items: [gear], set (optional set record) }
 function gotPop(o) {
   const list = o.items.filter(Boolean); if (!list.length || !wallet) return;
@@ -6052,7 +6080,7 @@ const manyChars = () => S.CHARS.filter(isUnlocked).length > 1;
 function whoBarHtml(c) {
   const n = myGear(c.id).length;
   return `<div class="who-bar"><span class="who-face big me">${faceImg(c.id)}</span><div class="who-txt"><small>Đang mặc cho</small><b>${esc(c.name)}</b></div>` +
-    `<span class="who-meta">Sức mạnh <b>${S.powerOf(c.id, myGear(c.id)).toLocaleString('vi-VN')}</b><br>${n ? 'đang mặc ' + n + ' món' : 'chưa mặc món nào'}</span></div>`;
+    `<span class="who-meta"><span class="power-help" data-help="power" role="button" tabindex="0">Sức mạnh <b>${S.powerOf(c.id, myGear(c.id)).toLocaleString('vi-VN')}</b></span><br>${n ? 'đang mặc ' + n + ' món' : 'chưa mặc món nào'}</span></div>`;
 }
 function renderOutfitBar() {
   const el = $('wdChars'); if (!el) return;
@@ -6179,8 +6207,8 @@ function renderBag() {
     filters.innerHTML = !stacks.length ? '' : `<div class="bag-chips" aria-label="Lọc mảnh">${chip('sh', 'all', 'Tất cả', stacks.length, bagShardF === 'all')}${chip('sh', 'ready', 'Đủ mảnh', groups.ready.length, bagShardF === 'ready')}${chip('sh', 'craft', 'Chưa có món', groups.craft.length, bagShardF === 'craft')}${chip('sh', 'up', 'Đã có món', groups.up.length, bagShardF === 'up')}</div>`;
     const rank = (it) => { const s = stOf(it); return s.maxed ? 3 : s.ready ? 0 : 1; };
     rows = groups[bagShardF].slice().sort((a, b) => rank(a) - rank(b) || (rank(a) === 1 ? stOf(b).have / stOf(b).need - stOf(a).have / stOf(a).need : 0) || b.rar - a.rar || a.name.localeCompare(b.name, 'vi'));
-    note = 'Mảnh của món nào chỉ dùng cho chính món đó: chưa có món thì gom đủ để <b>ghép</b>, có rồi thì để <b>nâng cấp</b>. Món đủ mảnh xếp lên đầu.';
-    empty = '<p>Bạn chưa có mảnh nào. Mảnh ra từ rương; ở tab Trang bị bạn có thể mua thẳng mảnh cho món đã có.</p><button class="pill buy" data-nav="chests">Mở rương</button>';
+    note = 'Mảnh của món nào chỉ dùng cho chính món đó: chưa có món thì gom đủ để <b>ghép</b>, có rồi thì để <b>nâng cấp</b>. Món đủ mảnh xếp lên đầu. <span class="help-link" data-help="shards" role="button" tabindex="0">Mảnh dùng để làm gì?</span>';
+    empty = '<p>Bạn chưa có mảnh nào. Mảnh ra từ rương; ở tab Trang bị bạn có thể mua thẳng mảnh cho món đã có.</p><p><span class="help-link" data-help="shards" role="button" tabindex="0">Mảnh dùng để làm gì?</span></p><button class="pill buy" data-nav="chests">Mở rương</button>';
   }
   if (bagBuy && !rows.some((it) => it.id === bagBuy)) bagBuy = null;
   filters.querySelectorAll('button').forEach((b) => { b.onclick = () => { const v = b.dataset.v; if (b.dataset.f === 'slot') bagSlot = v; else if (b.dataset.f === 'rar') bagRar = +v; else if (b.dataset.f === 'who') bagWear = v; else bagShardF = v; bagBuy = null; Sound.boop(); renderBag(); }; });
@@ -6305,7 +6333,7 @@ function renderWallet() {
   if (screen === 'chars') renderChars();
   if (screen === 'gear') { renderGear(); showPreview(true); }
   if (screen === 'shop') { renderShop(); showPreview(true); }
-  if (screen === 'home') { const c = charById(profile.char); $('homeChar').textContent = c.name + ' · Cấp ' + ((wallet && wallet.level) || 1) + ' · Sức mạnh ' + S.powerOf(c.id, myGear());
+  if (screen === 'home') { const c = charById(profile.char); $('homeChar').innerHTML = esc(c.name) + ' · Cấp ' + ((wallet && wallet.level) || 1) + ' · ' + powerLink(S.powerOf(c.id, myGear()));
     const sig = c.id + ':' + myGear().join(','); if (preview && !session && preview.gearSig !== sig) showPreview(true); }
 }
 function renderRewards() {
@@ -7494,7 +7522,8 @@ function updatePowerBar() {
   if (!show || (settings.ctrl === 'simple' && !settings.shotName)) { bar.classList.add('hidden'); return; }   // the shot name can be switched off in the settings
   const a = session.m.athletes[session.me];
   tmpV.set(a.x, 2.2 + a.jumpY, a.z).project(camera);
-  bar.style.left = ((tmpV.x + 1) / 2 * viewW) + 'px'; bar.style.top = ((1 - tmpV.y) / 2 * viewH) + 'px';
+  const barX = (tmpV.x + 1) / 2 * viewW, barY = (1 - tmpV.y) / 2 * viewH;
+  bar.style.left = barX + 'px'; bar.style.top = barY + 'px';
   bar.classList.remove('hidden');
   bar.classList.toggle('full', hold.on && v >= 1);
   bar.classList.toggle('simple', settings.ctrl === 'simple'); bar.dataset.lv = v < 0.35 ? 'lo' : v < 0.72 ? 'mid' : 'hi';
@@ -7503,6 +7532,10 @@ function updatePowerBar() {
   $('pbLabel').textContent = settings.ctrl === 'simple' && !hold.on
     ? (v < 0.35 ? 'Bỏ nhỏ' : v < 0.72 ? 'Phông cầu' : (sh.y > 2.0 ? 'ĐẬP!' : 'Tạt nhanh'))
     : v < 0.35 ? 'Nhẹ · bỏ nhỏ' : v < 0.72 ? 'Vừa · phông cầu' : (sh.y > 2.0 ? 'Mạnh · ĐẬP!' : 'Mạnh · tạt nhanh');
+  // keep the whole bar on the screen (it is centred on the player: near a sideline on a phone it ran past the edge)
+  const bw = bar.offsetWidth, bh = bar.offsetHeight, sc = $('score'), minY = bh + (sc ? sc.getBoundingClientRect().bottom : 0) + 6;
+  if (bw && bw + 12 <= viewW) bar.style.left = Math.min(viewW - bw / 2 - 6, Math.max(bw / 2 + 6, barX)) + 'px';
+  if (bh) bar.style.top = Math.min(viewH - 6, Math.max(minY, barY)) + 'px';
 }
 function updateAids(t) {
   const m = session.m, me = session.me, s = m.shuttle;
@@ -8174,7 +8207,7 @@ function seg(id, getter, setter) {
 
 function renderHome() {
   const c = charById(profile.char);
-  $('homeFace').innerHTML = faceImg(c.id); $('homeName').textContent = profile.name; $('homeChar').textContent = c.name + ' · Cấp ' + ((wallet && wallet.level) || 1) + ' · Sức mạnh ' + S.powerOf(c.id, myGear());
+  $('homeFace').innerHTML = faceImg(c.id); $('homeName').textContent = profile.name; $('homeChar').innerHTML = esc(c.name) + ' · Cấp ' + ((wallet && wallet.level) || 1) + ' · ' + powerLink(S.powerOf(c.id, myGear()));
   renderWallet();
   $('homeStats').textContent = `${P.matches} trận · ${P.wins} thắng · ${Object.keys(achieved).length}/${ACH.length} thành tích`;
   $('homeTour').textContent = tour.cups ? `${tour.cups} cúp · đang ở ${TOUR[tour.round].name}` : tour.round ? `Đang ở ${TOUR[tour.round].name} · cố lên!` : '5 vòng đấu loại trực tiếp';
@@ -8302,6 +8335,8 @@ $('charsDone').onclick = () => {
 };
 function renderBot() {
   fillChip($('botChar'));
+  { const win = (($('botRewardSource') || {}).textContent || '').match(/\d+/g) || [];   // the reward sentence in index.html is the one client copy of these numbers
+    $('botDiff').querySelectorAll('button').forEach((b, i) => { if (!b.dataset.label) b.dataset.label = b.textContent; b.innerHTML = `<span>${esc(b.dataset.label)}</span>${win[i] ? `<small>+${win[i]} vàng</small>` : ''}`; }); }
   seg('botAssist', () => settings.assist, (v) => { settings.assist = +v; saveAll(); Net.profile(); });
   const save = () => store.set('sp.botOpts', botOpts);
   seg('botMode', () => botOpts.mode, (v) => { botOpts.mode = v; save(); });
@@ -8636,7 +8671,7 @@ function renderRoom() {
     if (!s) return `<div class="slot open" data-slot="${i}">＋ ${seated ? 'Chuyển sang đây' : 'Vào chơi ở đây'} <small style="margin-left:auto">(bot nếu trống)</small></div>`;
     const c = charById(s.char);
     const mine = s.id === profile.id;
-    return `<div class="slot ${mine ? 'mine' : 'other'}" ${mine ? 'data-me="1"' : `data-slot="${i}"`}><span class="f">${faceImg(c.id)}</span>${esc(s.name)}${mine ? ' (bạn)<span class="chg">đổi</span>' : ''}${s.power ? `<span class="pw">${s.power}</span>` : ''}${s.id === r.host ? '<span class="host">Chủ phòng</span>' : ''}</div>`;
+    return `<div class="slot ${mine ? 'mine' : 'other'}" ${mine ? 'data-me="1"' : `data-slot="${i}"`}><span class="f">${faceImg(c.id)}</span>${esc(s.name)}${mine ? ' (bạn)<span class="chg">đổi</span>' : ''}${s.power ? `<span class="pw power-help" data-help="power" role="button" tabindex="0" title="Sức mạnh">${s.power}</span>` : ''}${s.id === r.host ? '<span class="host">Chủ phòng</span>' : ''}</div>`;
   };
   let a = '', b = '';
   for (let i = 0; i < per; i++) a += slotHtml(i);
