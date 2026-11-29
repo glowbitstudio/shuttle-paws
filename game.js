@@ -2298,7 +2298,7 @@ const serveX = new THREE.Vector3(1, 0, 0);
 // for a right-hander) gets the smaller turn, so the chest stands at about the same angle to the receiver on both courts.
 const serveYawSide = 1.10, serveYawCross = .47;
 function serveCross(m, a, mdl) { return (m.score[a.team] % 2 === 0) === (mdl.h < 0); }
-function serveTurn(m, a, md) { return md.serveAddress && md.serveSetup ? md.serveSetup.yaw || serveYawSide : serveCross(m, a, md.model) ? serveYawCross : serveYawSide; }
+function serveTurn(m, a, md) { return S.serveTurn ? S.serveTurn(m, a) : serveCross(m, a, md.model) ? serveYawCross : serveYawSide; }   // serve4. the sim's decision, always (drawn turn = launched turn)
 const serveRackets = S.GEAR.filter(g => g.slot === 'racket').map(g => g.id), serveBands = S.GEAR.filter(g => g.slot === 'wrist').map(g => g.id);   // bit order of serveOwn
 // room (m) between the sampled points of a moving part and the triangles of: [worn item, worn item on the head, body, torso + shirt trim]
 const serveRoom = { ready: [.016, .026, -1, -1], move: [.010, .018, -1, -1], shirt: .008, shirtMove: .005 };
@@ -2437,8 +2437,374 @@ function serveWarm(mdl, one) {
   w.ms += performance.now() - t0;
   return w;
 }
+// serve3: drop + swing. The serve key starts a drop (sim.js SERVE_DROP): the hand lets go, the shuttle falls, the racket swings up to the
+// CONTACT pose and through it. serveSwingSolve finds three poses of the racket arm, all as joint turns away from the serve address
+// (shoulder about the three court axes, elbow bend, wrist): contact = the string bed 4.5 cm behind the cork on the simulated launch
+// point S.serveAt(m); pre = the same bed serveBack m further back along its own normal (so the racket arrives flat, not edge first);
+// follow = the bed serveFollow m onward. serveSwingPlan picks, among a few ways of sharing the turn between shoulder and wrist, the first
+// whose racket and forearm stay clear of body, head, legs and the other forearm in all of these poses (memoised per setup, end and court).
+const serveSwQ = new THREE.Quaternion(), serveSwQ2 = new THREE.Quaternion(), serveSwY = new THREE.Vector3(0, 1, 0), serveSwZ = new THREE.Vector3(0, 0, 1);
+const serveDip = .12, serveBack = .10, serveFollow = [.20, .30], serveSwN = 7;   // dip back before the swing (share of it); run-up behind the contact (m); follow-through (m) short / high
+const serveSwWeights = [[1, 1, 1, .5, .3, .3, .3], [.25, .25, .25, .2, 1, 1, 1], [1, 1, 1, .05, .05, .05, .05], [.06, .06, .06, .05, 1, 1, 1]];   // how freely each joint is used: arm swing first, wrist flick last
+const serveSwPart = [.0065, .008, .0065, .0065];   // room asked of the swing poses (m; the A8 judge tolerates 2 mm) - serve4. half the point spacing of the clouds
+function serveSwingApply(mdl, sw, t) {   // t: 7 joint turns from the address
+  const q = mdl.arm.quaternion.copy(sw.q0[0]);
+  for (let i = 0; i < 3; i++) if (t[i]) q.premultiply(serveSwQ.setFromAxisAngle(sw.ax[i], t[i]));
+  mdl.armEl.quaternion.copy(sw.q0[1]); if (t[3]) mdl.armEl.quaternion.multiply(serveSwQ.setFromAxisAngle(serveX, t[3]));
+  const w = mdl.wrist.quaternion.copy(sw.q0[2]);
+  if (t[4]) w.multiply(serveSwQ.setFromAxisAngle(serveX, t[4])); if (t[5]) w.multiply(serveSwQ.setFromAxisAngle(serveSwY, t[5])); if (t[6]) w.multiply(serveSwQ.setFromAxisAngle(serveSwZ, t[6]));
+}
+function serveSwingMix(sw, a, b, k) { const o = sw.tmp; for (let i = 0; i < serveSwN; i++) o[i] = a[i] + (b[i] - a[i]) * k; return o; }
+// joint turns at swing phase s (-dip .. 1): address -> pre (s = .25) -> contact (s = 1)
+function serveSwingAt(sw, s) { return s <= 0 ? serveSwingMix(sw, sw.zero, sw.t, s) : s < .25 ? serveSwingMix(sw, sw.zero, sw.tp, s / .25) : serveSwingMix(sw, sw.tp, sw.t, (s - .25) / .75); }
+function serveSwingLow(mdl) {   // lowest point of the racket as built (every racket has its own head)
+  mdl.arm.updateMatrixWorld(true); const w = SERVE_WARM.get(mdl), c = w && w.cr, e = mdl.wrist.matrixWorld.elements; let mn = 9;
+  if (c) for (let i = 0; i < c.length; i += 3) { const y = e[1] * c[i] + e[5] * c[i + 1] + e[9] * c[i + 2] + e[13]; if (y < mn) mn = y; }
+  else for (const p of serveRim) mn = Math.min(mn, mdl.wrist.localToWorld(guardV.set(p[0], p[1], p[2])).y);
+  return mn;
+}
+let serveSwFloor = 0;   // lowest allowed racket point of the plan being made: 2 cm over the court lines, or the address itself where that already hangs lower
+function serveSwingClear(mdl, w, obstacles) {   // racket and its forearm clear of body / head / legs and of the court, racket clear of the other forearm
+  if (serveSwingLow(mdl) < serveSwFloor) return false;
+  if (w.crq && w.caq) for (const g of obstacles) if (!serveCloudClear(g, w.crq, mdl.wrist.matrixWorld, serveSwPart) || !serveCloudClear(g, w.caq, mdl.armEl.matrixWorld, serveSwPart)) return false;   // thinned clouds first: a quick no
+  for (const g of obstacles) if (!serveCloudClear(g, w.cr, mdl.wrist.matrixWorld, serveSwPart) || !serveCloudClear(g, w.ca, mdl.armEl.matrixWorld, serveSwPart)) return false;
+  if (w.racketGrid) { w.racketGrid.inv.copy(mdl.wrist.matrixWorld).invert(); if (!serveCloudClear(w.racketGrid, w.cfq, mdl.freeEl.matrixWorld, [.012])) return false; }
+  return true;
+}
+function serveFreeAway(mdl, md, base, k) {   // the hand that held the shuttle, k of its way out of the racket's path
+  const way = serveAways[(md.serveSetup && md.serveSetup.mv && md.serveSetup.mv[2]) || 0];
+  mdl.free.quaternion.copy(base).premultiply(sq1.setFromAxisAngle(serveX, -way[1] * k)).premultiply(sq1.setFromAxisAngle(upV, -mdl.h * way[0] * k));
+}
+function serveSwingRead(mdl, sw) {   // where the cork meets the bed in the contact pose (world), and the bed's direction there
+  const bed = mdl.wrist.children.find(o => o.isMesh && o.geometry?.type === 'CircleGeometry');
+  serveSwingApply(mdl, sw, sw.t); mdl.root.updateMatrixWorld(true);
+  sw.n.set(0, 0, sw.face).applyQuaternion(bed.getWorldQuaternion(serveSwQ2)); bed.getWorldPosition(sw.at).addScaledVector(sw.n, .045);
+  sw.toQ.setFromUnitVectors(upV, sw.n.clone().negate());
+  sw.atL = mdl.root.worldToLocal(sw.at.clone());   // in the body's frame: the drawn drop ends on the racket even if the body is nudged meanwhile
+  return sw;
+}
+// phase of the swing before the hit (u = 0..1 of the drop): a small dip back, then accelerating into the contact (1).
+// late: the racket waits at the address for the first 45 % of the drop (cramped setups: the falling shuttle must get clear of the frame first)
+function serveSwingPhase(u, late, dip) { if (late) { const v = Math.max(0, (u - .45) / .55); return v * v; } if (u < .4) { const v = u / .4; return -dip * v * v * (3 - 2 * v); } const v = (u - .4) / .6; return -dip + (1 + dip) * v * v; }
+// the drawn shuttle at u of the drop: a ballistic fall (real gravity) from where the paw held it to where the racket meets it, turning cork-first
+// toward the bed (fast: the turn is done in the first 40 %); it never goes behind the racket's plane before the hit (the racket is a frame early at some frame rates)
+const serveDrA = new THREE.Vector3(), serveDrB = new THREE.Vector3(), serveDrC = new THREE.Vector3(), serveDrN = new THREE.Vector3(), serveDrQ = new THREE.Quaternion();
+function serveDropPose(mdl, sw, from, fromQ, u, d, P, Q) {
+  const tt = u * d, end = sw.atL ? mdl.root.localToWorld(serveDrA.copy(sw.atL)) : serveDrA.copy(sw.at), v0 = (end.y - from.y + 4.9 * d * d) / d;
+  P.set(lerp(from.x, end.x, u), from.y + v0 * tt - 4.9 * tt * tt, lerp(from.z, end.z, u));
+  const k = sw.fast ? Math.min(1, u * 2.6) : u; Q.copy(fromQ).slerp(sw.toQ, sw.fast ? k * k * (3 - 2 * k) : k * k);
+  const bedM = mdl.wrist.children.find(o => o.isMesh && o.geometry?.type === 'CircleGeometry');
+  if (bedM) {
+    const at = bedM.getWorldPosition(serveDrB), nn = serveDrN.set(0, 0, sw.face).applyQuaternion(bedM.getWorldQuaternion(serveDrQ));
+    const c = nn.dot(serveDrC.set(0, 1, 0).applyQuaternion(Q)), r = Math.sqrt(Math.max(0, 1 - c * c)), low = Math.min(-.035, -.02 * c - .035 * r, -.14 * c - .085 * r) * shuttleMesh.scale.y;
+    const h = nn.dot(serveDrC.copy(P).sub(at)), lat = Math.sqrt(Math.max(0, serveDrC.lengthSq() - h * h));
+    if (lat < .34 && h + low < .034 && h + low > -.12) { const e = clamp((.34 - lat) / .12, 0, 1); P.addScaledVector(nn, Math.min(.09, .034 - h - low) * e * e * (3 - 2 * e)); }   // eased in as the shuttle comes over the racket
+  }
+}
+// follow-through after the hit (age s): from the contact pose toward the follow pose, decaying
+function serveFollowPose(mdl, sw, age, high) {
+  const k = (high ? serveFollow[1] : serveFollow[0]) / sw.reach * (1 - Math.exp(-13 * Math.max(0, age)));
+  serveSwingApply(mdl, sw, serveSwingMix(sw, sw.t, sw.tf, k));
+}
+// serve4. (1) THE SERVE STANCE: the address search (serveSetup) and the swing planning run with the body put in one fixed stance - standing, upright,
+// feet in the hold stance, at the origin, turned for the serve - not in whatever pose the frame's animation left (a hop, a lean, a breath). That was
+// why a setup verified with the body 9 cm up kept the racket 9 cm under the court for the rest of the session (the guard then lifted the whole body
+// in every hold), why the cross-court setup sometimes failed for one hand only, and why left- and right-handers were not mirror images.
+// (2) SLICED PLANNING: search and planning are generators run a few ms per frame (servePrepSlice) from the start of the match, for both turns of
+// every athlete; only a serve key that comes before they are done finishes them at once. (3) The plan is stored per setup (character, hand, outfit,
+// turn) in the body's own frame, so it serves both ends and all later matches of the session.
+const serveNow = () => (window.__realNow ? window.__realNow() : performance.now());   // test probes run the page on a virtual clock; the budget must see the real one
+const servePrepMs = 2, SERVE_JOBS = new WeakMap(), serveStats = { slices: 0, worst: 0, sync: 0, syncWorst: 0 };   // planning budget per frame (ms)
+let serveDeadline = Infinity, servePrepAt = -1e9;
+const serveTick = () => serveDeadline !== Infinity && serveNow() > serveDeadline;
+function serveKey(a, yaw) { return [a.char, a.hand, ...(a.gear || []).slice().sort()].join('|') + (yaw === serveYawSide ? '' : '|yaw' + yaw); }
+function serveWork(mdl) { return [mdl.arm, mdl.armEl, mdl.wrist, mdl.free, mdl.freeEl, mdl.rig.chest, mdl.head]; }
+function serveStanceEnter(mdl, turn, work, stand) {   // stand: at the height the body really stands at in the hold (planning); else root on y = 0 as the address search always had it
+  const r = mdl.rig, N = mdl.serveStanceN || (mdl.serveStanceN = [mdl.root, mdl.body, r.hips, r.chest, mdl.head, mdl.arm, mdl.armEl, mdl.wrist, mdl.free, mdl.freeEl, mdl.freeWr, ...r.legs.flatMap(l => [l.thigh, l.knee, l.ankle])]);
+  const keep = mdl.serveStanceK || (mdl.serveStanceK = N.map(() => [new THREE.Vector3(), new THREE.Euler(), new THREE.Vector3()]));   // Euler, not quaternion: the game reads and writes single angles (root.rotation.y, body.rotation.x) and a yaw beyond 90 degrees comes back from a quaternion as (pi, pi - yaw, pi)
+  N.forEach((n, i) => { keep[i][0].copy(n.position); keep[i][1].copy(n.rotation); keep[i][2].copy(n.scale); });
+  const s0 = mdl.body.userData.s0 === undefined ? mdl.body.scale.x : mdl.body.userData.s0;
+  mdl.root.position.set(0, 0, 0); mdl.root.rotation.set(0, Math.PI + mdl.h * turn, 0);
+  mdl.body.position.y = 0; mdl.body.rotation.set(0, 0, 0); mdl.body.scale.set(s0, s0, s0);
+  r.hips.position.y = r.hipY; r.hips.rotation.set(0, 0, 0); r.chest.quaternion.identity(); mdl.head.rotation.set(.02, -mdl.h * .34, 0);
+  mdl.freeWr.rotation.set(FREE.hold.w, 0, 0);
+  for (const leg of r.legs) SPAnim.legIK(mdl, leg, legTgt.set(leg.hx * 1.35, r.ankleY, .03), 0, 0);
+  if (stand) { if (mdl.serveStandY === undefined) { serveHoldGround(mdl, { jumpY: 0 }); mdl.serveStandY = mdl.root.position.y; } mdl.root.position.y = mdl.serveStandY; }   // soles on the floor, nothing drawn under the court surface: once per model
+  if (work) serveWork(mdl).forEach((n, i) => n.quaternion.copy(work[i]));
+  mdl.root.updateMatrixWorld(true);
+  const w = SERVE_WARM.get(mdl); if (w) for (const g of [w.gu, w.gh, w.lower]) if (g) g.inv.copy(g.frame.matrixWorld).invert();
+}
+function serveStanceLeave(mdl, work) {
+  if (work) serveWork(mdl).forEach((n, i) => work[i].copy(n.quaternion));
+  const N = mdl.serveStanceN, keep = mdl.serveStanceK;
+  N.forEach((n, i) => { n.position.copy(keep[i][0]); n.rotation.copy(keep[i][1]); n.scale.copy(keep[i][2]); });
+  mdl.root.updateMatrixWorld(true);
+}
+// the grids the search needs besides serveWarm's (legs and feet in the stance, the racket), built with the match character, not in the first hold
+function serveWarmStance(mdl) {
+  const w = serveWarm(mdl); if (w.lower && w.racketGrid) return w;
+  serveStanceEnter(mdl, serveYawSide, null);
+  try { if (!w.lower) w.lower = serveGrid(mdl.root, [mdl.root], 2, new Map([[mdl.arm.parent, -1]])); if (!w.racketGrid) w.racketGrid = serveGrid(mdl.wrist, [mdl.wrist], 0, new Map()); }
+  finally { serveStanceLeave(mdl, null); }
+  return w;
+}
+function serveJob(mdl, a, yaw) {
+  let J = SERVE_JOBS.get(mdl); if (!J) SERVE_JOBS.set(mdl, J = {});
+  if (!J[yaw]) { const job = J[yaw] = { yaw, gen: null, work: null, stand: false, ms: 0, worst: 0, n: 0, done: false }; job.gen = serveJobG(mdl, a, yaw, job); }
+  return J[yaw];
+}
+function* serveJobG(mdl, a, yaw, job) {
+  const key = serveKey(a, yaw); let s = SERVE_MEMO.get(key);
+  if (!s) {
+    serveWarmStance(mdl); if (serveTick()) yield;
+    s = yield* serveSetupG(mdl, a, yaw);
+    [mdl.arm, mdl.armEl, mdl.wrist].forEach((n, i) => n.quaternion.fromArray(s.q[i])); s.low = serveSwingLow(mdl);   // lowest racket point of the address, standing
+    SERVE_MEMO.set(key, s); yield;
+  }
+  if (!s.plan && S.SERVE_DROP > 0 && S.serveAtOf) {
+    job.stand = true; job.work = null; yield;   // the swing is planned at the standing height: the next slice enters the stance that way
+    const p = yield* serveSwingPlanG(mdl, s); if (!s.plan) s.plan = p;
+  }
+}
+function serveJobRun(mdl, job, ms) {   // one slice of a job, in the serve stance; true when the job is finished
+  if (job.done) return true;
+  const t0 = serveNow(); let r = null;
+  serveStanceEnter(mdl, job.yaw, job.work, job.stand); serveDeadline = ms === Infinity ? Infinity : t0 + ms;
+  try { r = job.gen.next(); }
+  finally { serveDeadline = Infinity; if (!job.work) job.work = serveWork(mdl).map(() => new THREE.Quaternion()); serveStanceLeave(mdl, job.work); if (!r) job.done = true; }
+  const dt = serveNow() - t0; job.ms += dt; job.n++; if (dt > job.worst) job.worst = dt;
+  if (ms === Infinity) { serveStats.sync++; if (dt > serveStats.syncWorst) serveStats.syncWorst = dt; } else { serveStats.slices++; if (dt > serveStats.worst) serveStats.worst = dt; }
+  if (r.done) job.done = true;
+  return job.done;
+}
+// a slice of the pending serve planning, once per frame for all athletes together (the athlete that serves now goes first)
+function servePrepSlice(md, a, m) {
+  const mdl = md.model; if (!matchClipsEnabled || debugPose || !mdl.rig || a.team === undefined || !a.char || md.serveToss) return;
+  let J = SERVE_JOBS.get(mdl); if (J && J.all) return;
+  if (serveNow() - servePrepAt < 5) return;
+  if (session && m.state === 'serve' && m.serverIdx !== a.i) { const sv = session.models[m.serverIdx], K = sv && SERVE_JOBS.get(sv.model); if (sv && sv.model.rig && !(K && K.all)) return; }
+  const c = serveCross(m, a, mdl);
+  for (const yaw of c ? [serveYawCross, serveYawSide] : [serveYawSide, serveYawCross]) { const job = serveJob(mdl, a, yaw); if (job.done) continue; serveJobRun(mdl, job, servePrepMs); servePrepAt = serveNow(); return; }
+  SERVE_JOBS.get(mdl).all = true;
+}
 function serveSetup(mdl, a, cross) {
-  if (cross === true) { const s = serveSetup(mdl, a, serveYawCross); return s.verified ? s : serveSetup(mdl, a, serveYawSide); }   // cross court: its own setup, else the old turn
+  if (typeof cross !== 'number') {   // the turn is the court's (the sim's decision). A setup that does not verify for it borrows the arm pose of the other turn - verified against the body - and KEEPS the turn
+    const yaw = cross ? serveYawCross : serveYawSide, s = serveSetup(mdl, a, yaw); if (s.verified) return s;
+    const o = serveSetup(mdl, a, cross ? serveYawSide : serveYawCross); if (!o.verified) return s;
+    return s.alt || (s.alt = Object.assign({}, o, { yaw, borrowed: true, plan: null }));
+  }
+  const key = serveKey(a, cross); if (SERVE_MEMO.has(key)) return SERVE_MEMO.get(key);
+  const job = serveJob(mdl, a, cross); for (let i = 0; i < 1e6 && !SERVE_MEMO.has(key) && !job.done; i++) serveJobRun(mdl, job, Infinity);
+  return SERVE_MEMO.get(key);
+}
+// the swing plan of a setup, now: finishes pending planning at once (only when the serve key comes before the slices are through)
+function servePlanOf(mdl, a, setup) {
+  if (setup.plan || !(S.SERVE_DROP > 0) || !S.serveAtOf) return setup.plan || null;
+  if (!setup.borrowed) { const job = serveJob(mdl, a, setup.yaw); for (let i = 0; i < 1e6 && !setup.plan && !job.done; i++) serveJobRun(mdl, job, Infinity); }
+  if (!setup.plan) { const t0 = serveNow(); serveStanceEnter(mdl, setup.yaw, null, true); try { const g = serveSwingPlanG(mdl, setup); let r; do r = g.next(); while (!r.done); setup.plan = r.value; } finally { serveStanceLeave(mdl, null); }
+    serveStats.sync++; serveStats.syncWorst = Math.max(serveStats.syncWorst, serveNow() - t0); }
+  return setup.plan;
+}
+// ---- the swing: address -> BACKSWING (the bed pulled back from the contact, away from the net) -> pre (the bed just behind the contact, flat) ->
+// contact -> follow-through. All poses are 7 joint turns from the address about axes fixed to the BODY (shoulder x 3, elbow, wrist x 3).
+const serveFwd = .55 * .18, serveBackL = [.30, .22, .15], serveBackDir = [[.98, .2], [.8, .6], [.5, .87], [.17, .98]], serveBackW = [1, 1, 1, .6, .25, .25, .25];   // forward swing time (s); backswing lengths tried (m); joint sharing of the backswing
+function* serveSwingSolveG(mdl, hs, k, address, weights, back) {
+  const bed = mdl.wrist.children.find(o => o.isMesh && o.geometry?.type === 'CircleGeometry'), o = S.serveAtOf(hs, 1, k);
+  if (!bed) return null;
+  mdl.root.updateMatrixWorld(true);
+  const inv = mdl.arm.parent.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(mdl.root.getWorldQuaternion(new THREE.Quaternion())), N = serveSwN;
+  const lim = [1.4, 1.4, 1.4, .9, .7, 1.3, .7], W = (weights || serveSwWeights[0]).slice();   // joint limits (rad)
+  const sw = { q0: address.slice(0, 3).map(q => q.clone()), ax: [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)].map(v => v.applyQuaternion(inv)), zero: [0, 0, 0, 0, 0, 0, 0], tmp: [0, 0, 0, 0, 0, 0, 0], sg: 1 };
+  const dir = new THREE.Vector3(0, .57, -.82), target = new THREE.Vector3(o[0], o[1] + .05, o[2]), at = new THREE.Vector3(), nrm = new THREE.Vector3();
+  let face = 1;
+  const chain = []; for (let p = bed; p && p !== mdl.arm.parent; p = p.parent) chain.unshift(p);   // only the joints between shoulder and bed are recomputed per try
+  const err = (t, res) => { serveSwingApply(mdl, sw, t); for (const n of chain) { n.updateMatrix(); n.matrixWorld.multiplyMatrices(n.parent.matrixWorld, n.matrix); }
+    const e = bed.matrixWorld.elements; at.set(e[12], e[13], e[14]); nrm.set(e[8], e[9], e[10]).normalize().multiplyScalar(face);
+    at.addScaledVector(nrm, .045); res[0] = at.x - target.x; res[1] = at.y - target.y; res[2] = at.z - target.z;
+    return Math.hypot(res[0], res[1], res[2]); };
+  const solve = function* (t) {
+    let r = [0, 0, 0], e = err(t, r);
+    for (let it = 0; it < 30 && e > .0008; it++) {
+      if (serveTick()) yield;
+      const J = [[], [], []], r1 = [0, 0, 0], h = .02;
+      for (let j = 0; j < N; j++) { const tt = t.slice(); tt[j] += h; err(tt, r1); for (let i = 0; i < 3; i++) J[i][j] = (r1[i] - r[i]) / h; }
+      // damped least squares: (J W Jt + l I) y = -r, d = W Jt y  (the smallest weighted joint turn that closes the gap)
+      const A = [[0, 0, 0], [0, 0, 0], [0, 0, 0]], b = [-r[0], -r[1], -r[2]];
+      for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) for (let q = 0; q < N; q++) A[i][j] += J[i][q] * W[q] * J[j][q]; A[i][i] += 1e-4; }
+      const det = A[0][0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) - A[0][1] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) + A[0][2] * (A[1][0] * A[2][1] - A[1][1] * A[2][0]);
+      if (Math.abs(det) < 1e-16) break;
+      const y = [(b[0] * (A[1][1] * A[2][2] - A[1][2] * A[2][1]) - A[0][1] * (b[1] * A[2][2] - A[1][2] * b[2]) + A[0][2] * (b[1] * A[2][1] - A[1][1] * b[2])) / det,
+        (A[0][0] * (b[1] * A[2][2] - A[1][2] * b[2]) - b[0] * (A[1][0] * A[2][2] - A[1][2] * A[2][0]) + A[0][2] * (A[1][0] * b[2] - b[1] * A[2][0])) / det,
+        (A[0][0] * (A[1][1] * b[2] - b[1] * A[2][1]) - A[0][1] * (A[1][0] * b[2] - b[1] * A[2][0]) + b[0] * (A[1][0] * A[2][1] - A[1][1] * A[2][0])) / det];
+      const d = []; for (let q = 0; q < N; q++) d[q] = W[q] * (J[0][q] * y[0] + J[1][q] * y[1] + J[2][q] * y[2]);
+      let step = Math.min(1, .3 / Math.max(1e-6, Math.max(...d.map(Math.abs)))), moved = false;
+      for (let n = 0; n < 5; n++, step *= .5) { const tt = t.map((v, q) => clamp(v + d[q] * step, -lim[q], lim[q])), e1 = err(tt, r1);
+        if (e1 < e - 1e-6) { t = tt; e = e1; r = r1.slice(); moved = true; break; } }
+      if (!moved) break;
+    }
+    return { t, miss: err(t, r) };
+  };
+  { const r = [0, 0, 0]; err(sw.zero, r); if (nrm.dot(dir) < 0) face = -1; }   // the side of the bed that looks toward the net at the address is the one that hits
+  let c = yield* solve(sw.zero.slice());
+  for (let pass = 0; pass < 2; pass++) {   // turn the racket about its own shaft (the bed centre stays) until the bed looks along the flight as far as it can, then close the gap again
+    err(c.t, [0, 0, 0]);
+    const shaft = new THREE.Vector3(0, 1, 0).applyQuaternion(mdl.wrist.getWorldQuaternion(serveSwQ2)), want = dir.clone().addScaledVector(shaft, -dir.dot(shaft));
+    if (want.lengthSq() < .04) break; want.normalize();
+    const turn = Math.atan2(shaft.dot(new THREE.Vector3().crossVectors(nrm, want)), nrm.dot(want)), t = c.t.slice();
+    t[5] = clamp(t[5] + turn, -lim[5], lim[5]); W[5] = 0; c = yield* solve(t);
+  }
+  sw.t = c.t; sw.err = c.miss; sw.at = at.clone(); sw.n = nrm.clone(); sw.face = face;
+  sw.toQ = new THREE.Quaternion().setFromUnitVectors(upV, nrm.clone().negate());
+  target.copy(sw.at).addScaledVector(sw.n, -(back || serveBack)); sw.tp = (yield* solve(c.t.slice())).t;
+  const reach = Math.max(serveFollow[0], serveFollow[1]); target.copy(sw.at).addScaledVector(dir.clone().add(sw.n).normalize(), reach);   // onward: between where the bed looks and the net
+  const f = yield* solve(c.t.slice()); sw.tf = f.t; sw.ferr = f.miss; sw.reach = reach;
+  sw.go = function* (P, t0, Wb) { const keep = W.slice(); for (let i = 0; i < N; i++) W[i] = Wb[i]; target.copy(P); const r = yield* solve(t0); for (let i = 0; i < N; i++) W[i] = keep[i]; return r; };   // the bed to another point (backswing)
+  serveSwingApply(mdl, sw, sw.zero); mdl.arm.updateMatrixWorld(true);
+  return sw;
+}
+// The plan of one setup's swing, made in the serve stance. Preference: the whole swing with its follow-through in the first joint-sharing way that
+// is clear of body, head, legs, the other forearm and the court; else a shorter swing (the racket stops short of the launch point - the shuttle is
+// then drawn to where the racket is and joins the simulated flight over the first 0.15 s); else no swing (still: the hit at the address).
+// Then the longest backswing that is clear, and the drop timing that keeps the falling shuttle off the moving racket.
+function* serveSwingPlanG(mdl, setup) {
+  const t00 = serveNow(), w = SERVE_WARM.get(mdl), hs = mdl.h < 0 ? 1 : -1, k = setup.yaw === serveYawCross ? 1 : 0, fake = { serveSetup: setup };
+  const address = setup.q.map(q => new THREE.Quaternion().fromArray(q));
+  [mdl.arm, mdl.armEl, mdl.wrist].forEach((j, i) => j.quaternion.copy(address[i]));
+  if (setup.grip && setup.grip.free) mdl.free.quaternion.fromArray(setup.grip.free); if (setup.grip && setup.grip.freeEl) mdl.freeEl.quaternion.fromArray(setup.grip.freeEl);
+  mdl.rig.chest.quaternion.identity(); mdl.head.rotation.set(.02, -mdl.h * .34, 0); mdl.root.updateMatrixWorld(true);
+  const obstacles = w && w.cr && w.ca && w.cfq ? [w.gu, w.gh, w.lower].filter(Boolean) : [], f0 = mdl.free.quaternion.clone();
+  for (const g of obstacles) g.inv.copy(g.frame.matrixWorld).invert();
+  const floor = Math.min(courtLineY + .03, serveSwingLow(mdl));   // never lower than the address already is
+  const clearAt = function* (sw, list) { for (const [p, q, u, away] of list) { if (serveTick()) yield; serveFreeAway(mdl, fake, f0, away); mdl.free.updateMatrixWorld(true); serveSwingApply(mdl, sw, serveSwingMix(sw, p, q, u)); serveSwFloor = floor; if (!serveSwingClear(mdl, w, obstacles)) return false; } return true; };
+  const solved = [], scale = (sw, l) => l === 1 ? sw : Object.assign({}, sw, { t: sw.t.map(v => v * l), tp: sw.tp.map(v => v * l), tf: sw.tf.map((v, i) => sw.t[i] * l + v - sw.t[i]), tmp: sw.tmp.slice(), at: sw.at.clone(), n: sw.n.clone(), toQ: sw.toQ.clone(), part: l });
+  let best = null;
+  search: for (const l of [1, .9, .8, .7, .55, .4]) for (const back of [serveBack, serveBack * .4]) for (let i = 0; i < serveSwWeights.length; i++) {   // a shorter run-up where the long one dips too low or too near the body
+    const id = i + (back === serveBack ? 0 : 10); if (!solved[id]) solved[id] = (yield* serveSwingSolveG(mdl, hs, k, address, serveSwWeights[i], back)) || 1;
+    const full = solved[id]; if (full === 1) return null;
+    if (full.err > .02) continue;
+    const sw = scale(full, l); sw.way = i;
+    if (!obstacles.length) { best = sw; break search; }
+    if (!(yield* clearAt(sw, [[sw.zero, sw.tp, .3, .2], [sw.zero, sw.tp, .65, .3], [sw.tp, sw.tp, 1, .4], [sw.tp, sw.t, .5, .45], [sw.t, sw.t, 1, .5]]))) continue;
+    if (yield* clearAt(sw, [[sw.t, sw.tf, .15, .65], [sw.t, sw.tf, .35, .8], [sw.t, sw.tf, .55, .9], [sw.t, sw.tf, .7, 1], [sw.t, sw.tf, 1, 1]])) { best = sw; break search; }
+    if (!best) { best = sw; best.tf = sw.t.slice(); best.stop = true; }   // clear up to the contact, not beyond it: no follow-through
+  }
+  const still = () => { const b = Object.assign({}, solved.find(x => x && x !== 1)); b.t = b.zero.slice(); b.tp = b.zero.slice(); b.tf = b.zero.slice(); b.tb = null; b.at = b.at.clone(); b.n = b.n.clone(); b.toQ = b.toQ.clone(); b.tmp = b.tmp.slice(); b.still = true; b.part = 0; return b; };
+  if (!best) best = still();
+  mdl.free.quaternion.copy(f0); mdl.free.updateMatrixWorld(true);
+  // the backswing: the bed pulled back from the contact, away from the net and a little to the racket side; the longest one that is clear
+  best.tb = null; best.back = 0;
+  if (!best.still && obstacles.length) {
+    serveSwingRead(mdl, best); const from = best.at.clone();
+    back: for (const L of serveBackL) for (const [bz, bx] of serveBackDir) {   // straight back first, then more and more out to the racket side (the cross-court stance has the body behind the contact)
+      const r = yield* best.go(new THREE.Vector3(from.x + hs * bx * L, from.y + .02, from.z + bz * L), best.tp.slice(), serveBackW);
+      if (r.miss > .05) continue;
+      if (yield* clearAt(best, [[best.zero, r.t, .5, .2], [r.t, r.t, 1, .3], [r.t, best.tp, .35, .4], [r.t, best.tp, .7, .42]])) { best.tb = r.t; best.back = L; best.backDir = bx; break back; }
+    }
+    mdl.free.quaternion.copy(f0); mdl.free.updateMatrixWorld(true);
+  }
+  serveSwingApply(mdl, best, serveSwingMix(best, best.zero, best.t, -serveDip)); best.dip = best.still || best.tb || serveSwingLow(mdl) < floor ? 0 : serveDip;   // without a backswing: the small dip back, where the racket does not already hang near the court
+  serveSwingRead(mdl, best);
+  // the drop itself: the falling, turning shuttle against the moving racket, frame by frame; first timing that keeps them apart
+  const grip = setup.grip, sm = shuttleMesh;
+  if (obstacles.length && w.racketGrid && grip && grip.anchor && mdl.freePaw) {
+    mdl.free.quaternion.copy(f0); mdl.free.updateMatrixWorld(true);
+    const cloud = w.sc || (w.sc = serveCloud(sm, [sm], null, .010 / sm.scale.y)), from = mdl.freePaw.localToWorld(new THREE.Vector3().fromArray(grip.anchor));
+    const fromQ = new THREE.Quaternion().setFromUnitVectors(upV, new THREE.Vector3(0, 1, 0).applyQuaternion(mdl.freePaw.getWorldQuaternion(new THREE.Quaternion())).normalize()), P = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
+    const d = S.SERVE_DROP || .18;
+    const tryDrop = function* (sw) { let least = 99, pick = [false, false];
+      for (const [late, fast] of [[false, false], [false, true], [true, true], [true, false]]) {
+        sw.late = late; sw.fast = fast; let hits = 0;
+        for (let q = 1; q <= 23 && hits < least; q++) { if (serveTick()) yield; const u = q / 24;
+          serveSwingApply(mdl, sw, serveSwingPose(sw, u * d, d)); mdl.arm.updateMatrixWorld(true);
+          serveDropPose(mdl, sw, from, fromQ, u, d, P, Q); M.compose(P, Q, sm.scale);
+          w.racketGrid.inv.copy(mdl.wrist.matrixWorld).invert(); if (!serveCloudClear(w.racketGrid, cloud, M, [.005])) hits++; }
+        if (hits < least) { least = hits; pick = [late, fast]; } if (!hits) break;
+      }
+      sw.late = pick[0]; sw.fast = pick[1]; return sw.touch = least; };
+    if ((yield* tryDrop(best)) && !best.still) { const b = still(); b.dip = 0; serveSwingRead(mdl, b); if ((yield* tryDrop(b)) < best.touch) best = b; }   // the racket would brush the falling shuttle: rather no swing
+    if (best.touch) { if (!best.still) { best = still(); best.dip = 0; serveSwingRead(mdl, best); } best.noDrop = true; }   // even so: no drawn drop either (the shuttle leaves the paw at the hit)
+  }
+  delete best.go; best.ms = serveNow() - t00;
+  return best;
+}
+// joint turns of the swing `el` seconds into a drop of `d` seconds. The forward swing always takes the last serveFwd seconds (accelerating through
+// pre into the contact); the backswing eases out and in over the time before it (longer when the drop is longer: online, predicted from the key).
+// late (cramped setups: the falling shuttle must get clear of the frame first): the racket waits at the address, no backswing.
+function serveSwingPose(sw, el, d) {
+  const left = d - el;
+  if (sw.late || !sw.tb) { const u = clamp(1 - left / .18, 0, 1); return serveSwingAt(sw, serveSwingPhase(u, sw.late, sw.dip || 0)); }
+  if (left > serveFwd) { const v = clamp(el / Math.max(.02, d - serveFwd), 0, 1); return serveSwingMix(sw, sw.zero, sw.tb, v * v * (3 - 2 * v)); }
+  const v = clamp(1 - left / serveFwd, 0, 1), s = v * v;
+  return s < .6 ? serveSwingMix(sw, sw.tb, sw.tp, s / .6) : serveSwingMix(sw, sw.tp, sw.t, (s - .6) / .4);
+}
+function serveTossPose(mdl, md, m, a) {
+  const T = md.serveToss, addr = () => [mdl.arm, mdl.armEl, mdl.wrist].forEach((j, i) => j.quaternion.copy(md.serveAddress[i]));
+  addr();
+  if (T.t0 === undefined) { T.t0 = T.time; T.end = T.time + T.d; }
+  if (T.pred && m.clock > T.end - (S.SERVE_DROP || .18) + .3) {   // predicted from my own key, but the server never dropped it: the paw takes the shuttle back
+    md.serveCatch = { from: shuttleMesh.position.clone(), time: m.clock }; md.serveToss = null; return;
+  }
+  if (T.swing === undefined) {
+    const p = md.serveSetup ? servePlanOf(mdl, a, md.serveSetup) : null; addr();
+    T.swing = p ? serveSwingRead(mdl, Object.assign({}, p, { at: p.at.clone(), n: p.n.clone(), toQ: p.toQ.clone(), tmp: p.tmp.slice() })) : null; addr();   // where the contact is in the world, for THIS serve
+  }
+  if (!T.swing) return;
+  const d = Math.max(.02, T.end - T.t0), el = clamp(m.clock - T.t0, 0, d), u = el / d;
+  serveSwingApply(mdl, T.swing, serveSwingPose(T.swing, el, d));
+  // the hand that held the shuttle lets go and starts out of the racket's way (the release after the hit finishes the turn)
+  serveFreeAway(mdl, md, mdl.free.quaternion.clone(), .5 * u * u * (3 - 2 * u));
+}
+// the server's toss event (or my own key, predicted) -> md.serveToss. A drop predicted from my own key is kept: only its end moves to the server's
+// hit time, and the falling shuttle goes on from where it is drawn now (no second toss).
+function serveTossBegin(md, m, time, d, high, pred) {
+  const T = md.serveToss;
+  if (T && T.pred && !pred) {
+    T.end = time + d; T.pred = false;
+    if (T.from && T.swing && T.swing.atL) { const now = clamp(m.clock, T.time, T.end - .01), raw = serveDropRaw(md.model, T, now, new THREE.Vector3()); T.from = raw; T.fromQ = shuttleMesh.quaternion.clone(); T.time = now; T.d = T.end - now; }
+    else { T.time = T.t0 === undefined ? T.time : T.t0; T.d = T.end - T.time; }
+    return;
+  }
+  if (T && pred) return;
+  md.serveToss = { time, d, t0: time, end: time + d, high, pred: !!pred };
+}
+function serveDropRaw(mdl, T, clock, out) {   // the ballistic point of the drawn drop at `clock` (without the keep-off-the-racket nudge)
+  const d = T.d, u = clamp((clock - T.time) / d, 0, 1), tt = u * d, end = mdl.root.localToWorld(serveDrA.copy(T.swing.atL)), v0 = (end.y - T.from.y + 4.9 * d * d) / d;
+  return out.set(lerp(T.from.x, end.x, u), T.from.y + v0 * tt - 4.9 * tt * tt, lerp(T.from.z, end.z, u));
+}
+// ---- the hold stands on its FEET. The body is never raised for the racket (walking leans the body, the address racket dipped under the court and
+// the guard lifted the whole body 2-4 cm); the racket arm is raised at the shoulder by the smallest turn that clears the court instead.
+function serveHoldGround(mdl, a) {
+  mdl.root.updateMatrixWorld(true);
+  let sole = Infinity;
+  for (const foot of mdl.feet) { const e = foot.matrixWorld.elements, p = foot.userData.solePoints; for (let j = 0; j < p.length; j += 3) sole = Math.min(sole, e[1]*p[j] + e[5]*p[j+1] + e[9]*p[j+2] + e[13]); }
+  if (sole < .022 || (a.jumpY === 0 && sole < .3)) { mdl.root.position.y += .022 - sole; mdl.root.updateMatrixWorld(true); }   // the lower sole ON the floor (down too: a walk bob the legs cannot follow)
+  let lowest = courtLineY;
+  const visit = (o) => {
+    if (!o.visible || o === mdl.wrist) return;
+    if (o.isMesh && o.geometry.attributes.position) {
+      const g = o.geometry, p = g.attributes.position; if (!g.boundingBox) g.computeBoundingBox();
+      const {min, max} = g.boundingBox, e = o.matrixWorld.elements;
+      if (e[13] + e[1]*(e[1]<0 ? max.x : min.x) + e[5]*(e[5]<0 ? max.y : min.y) + e[9]*(e[9]<0 ? max.z : min.z) < lowest) for (let i = 0; i < p.count; i++) lowest = Math.min(lowest, e[1]*p.getX(i) + e[5]*p.getY(i) + e[9]*p.getZ(i) + e[13]);
+    }
+    for (const c of o.children) visit(c);
+  };
+  visit(mdl.body);
+  if (lowest < courtLineY) { mdl.root.position.y += courtLineY - lowest; mdl.root.updateMatrixWorld(true); }
+}
+const serveUpA = new THREE.Vector3(), serveUpB = new THREE.Vector3(), serveUpQ = new THREE.Quaternion(), serveUpQ0 = new THREE.Quaternion(), serveUpQ1 = new THREE.Quaternion();
+function serveRacketUp(mdl, md) {
+  const floor = courtLineY + .010;   // surface points of the racket 1 cm over the court line (its outline hull is ~8 mm thick)
+  let y = serveSwingLow(mdl); if (y >= floor) return 0;
+  mdl.arm.getWorldPosition(serveUpA); mdl.wrist.localToWorld(serveUpB.set(0, -.71, 0)).sub(serveUpA); serveUpB.y = 0;
+  if (serveUpB.lengthSq() < 1e-6) return 0;
+  serveUpA.set(serveUpB.z, 0, -serveUpB.x).normalize().applyQuaternion(mdl.arm.parent.getWorldQuaternion(serveUpQ).invert());   // horizontal axis across the arm, in the shoulder's frame
+  serveUpQ0.copy(mdl.arm.quaternion);
+  const set = (th) => { mdl.arm.quaternion.copy(serveUpQ0).premultiply(serveUpQ1.setFromAxisAngle(serveUpA, th)); return serveSwingLow(mdl); };
+  const sgn = set(.05) > y ? 1 : -1; let lo = 0, hi = .9;
+  if (set(sgn * hi) >= floor) for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (set(sgn * mid) >= floor) hi = mid; else lo = mid; }
+  set(sgn * hi); return sgn * hi;
+}
+function* serveSetupG(mdl, a, cross) {   // serve4. run by serveJobRun in the serve stance, a few ms per frame
   const yaw = typeof cross === 'number' ? cross : serveYawSide;
   const started = performance.now(), key = [a.char, a.hand, ...(a.gear || []).slice().sort()].join('|') + (yaw === serveYawSide ? '' : '|yaw' + yaw);
   if (SERVE_MEMO.has(key)) return SERVE_MEMO.get(key);
@@ -2466,6 +2832,7 @@ function serveSetup(mdl, a, cross) {
     for (const [x,y,z] of poseOptions) {
       const shoulder = aim(x*(free ? -h : h),y,z);
       for (const forward of (free ? [fingers,aim(-.22*h,-.2,1),aim(.22*h,-.12,1),aim(-.48*h,-.52,.72),aim(.15*h,-.58,.8)] : [fore,aim(.48*h,-.13,.91),aim(.04*h,-.40,.93),aim(.72*h,-.36,.61),aim(.1*h,-.70,.72)])) {
+        if (serveTick()) yield null;
         const elbow = relative(shoulder,forward);
         el.quaternion.copy(elbow);
         let ok = true;
@@ -2486,8 +2853,10 @@ function serveSetup(mdl, a, cross) {
 
 
   let selected;
-  const shuttleCloud = serveCloud(shuttleMesh,[shuttleMesh],null,.010/shuttleMesh.scale.y);
+  const shuttleCloud = w.sc || (w.sc = serveCloud(shuttleMesh,[shuttleMesh],null,.010/shuttleMesh.scale.y));   // serve4. once per character
+  if (serveTick()) yield;
   for (const hand of armPoses(true)) {
+    if (!hand) { yield; continue; }
     mdl.free.quaternion.copy(hand.shoulder); mdl.freeEl.quaternion.copy(hand.elbow); mdl.free.updateMatrixWorld(true);
     mdl.freePaw.localToWorld(cork.copy(anchor));
     const pawQ=mdl.freePaw.getWorldQuaternion(new THREE.Quaternion());
@@ -2496,8 +2865,10 @@ function serveSetup(mdl, a, cross) {
     if (!serveCloudClear(w.gu,shuttleCloud,shuttleMatrix,part) || !serveCloudClear(w.gh,shuttleCloud,shuttleMatrix,part)) continue;
     const localCork=up.worldToLocal(cork.clone());
     for (const arm of armPoses(false)) {
+      if (!arm) { yield; continue; }
       mdl.armEl.quaternion.copy(arm.elbow);
       for (const slope of [.50,.58,.64,.38,.28,.72,.18,.83,.05]) {
+        if (serveTick()) yield;
         mdl.arm.quaternion.copy(arm.shoulder); mdl.arm.updateMatrixWorld(true);
         const wp=up.worldToLocal(mdl.wrist.getWorldPosition(new THREE.Vector3()));
         const dz=.43;
@@ -5196,7 +5567,7 @@ function beginSession(kind, m, me, extra) {
   const mates = new Set(m.athletes.filter((a) => a.team === session.myTeam).map((a) => a.i));
   session.models = m.athletes.map((a) => {
     const model = buildCharacter(charById(a.char), mates.has(a.i) ? 0xff7a59 : 0x6b8cff, PLAYER_SCALE, a.hand, a.gear);
-    serveWarm(model);   // A8: serve clouds and grids, once per match character
+    serveWarmStance(model);   // A8: serve clouds and grids, once per match character (serve4. + legs and racket, in the serve stance)
     const shadow = blob(0.95);
     let tag = null;
     if (kind !== 'local' || m.doubles) {
@@ -6377,10 +6748,13 @@ function handleEvent(e) {
         if (matchClipsEnabled) md.strokeEvent = { ...e, receivedClock: m.clock, athleteX: m.athletes[e.i].x, athleteZ: m.athletes[e.i].z };
         session.serveVisual=null;
         if (md.matchClip==='serveHold' && md.serveAddress && (e.shot==='serveShort' || e.shot==='serveHigh')) {
+          const tossed = md.serveToss && md.serveToss.swing && !md.serveToss.swing.still ? md.serveToss : null;   // serve3: drop - the hit happens in the contact pose of the swing
+          if (tossed) { serveSwingApply(md.model, tossed.swing, tossed.swing.t); md.model.arm.updateMatrixWorld(true); }
           const at=md.model.wrist.localToWorld(new THREE.Vector3(0,-.71,0));
           session.serveVisual={offset:at.clone().sub(new THREE.Vector3(e.x,e.y+.05,e.z)),time:m.clock};
           md.serveRelease={time:m.clock,high:e.shot==='serveHigh',joints:[md.model.arm,md.model.armEl,md.model.wrist].map(n=>n.quaternion.clone()),
-            free:[md.model.free.quaternion.clone(),md.model.freeEl.quaternion.clone()],mv:md.serveSetup?md.serveSetup.mv:[0,0,0],chest:md.model.rig.chest.quaternion.clone(),head:md.model.head.quaternion.clone(),headY:md.model.head.rotation.y};   // A8
+            free:[md.model.free.quaternion.clone(),md.model.freeEl.quaternion.clone()],mv:md.serveSetup?md.serveSetup.mv:[0,0,0],chest:md.model.rig.chest.quaternion.clone(),head:md.model.head.quaternion.clone(),headY:md.model.head.rotation.y, swing: tossed ? tossed.swing : null};   // A8
+          md.serveToss = null;
           md.checkAt={x:at.x,y:at.y,z:at.z};
         } else md.serveRelease=null;
         if (matchClipsEnabled && session.kind !== 'local') md.evSwingStart = e.c !== undefined && session.simNow !== undefined ? clamp(session.simNow - e.c, 0, 0.1) : 0;
@@ -6395,6 +6769,11 @@ function handleEvent(e) {
       trailPts.length = 0;
       break;
     }
+    case 'toss': {   // serve3: drop - the server let go of the shuttle; the hit follows e.d seconds later
+      const md = session.models[e.i];
+      if (md && matchClipsEnabled) serveTossBegin(md, m, e.c !== undefined ? e.c : m.clock, e.d || .18, !e.short, false);   // serve4. keeps a drop predicted from my own key
+      break;
+    }
     case 'swing': if (e.i === me) Sound.whoosh(); break;
     case 'jump': if (e.i === me) Sound.jump(); break;
     case 'net': Sound.net(); break;
@@ -6405,7 +6784,7 @@ function handleEvent(e) {
     case 'ends': if ((S.VENUES[m.opts.venue] || S.VENUES[0]).wind !== 'none') setTimeout(() => toast('Đổi sân', 'Gió giờ thổi theo chiều ngược lại', 'swap'), 1400); break;
     case 'land': Sound.land(); break;
     case 'emote': Sound.pop(); break;
-    case 'serve': m.rally = 0; break;
+    case 'serve': m.rally = 0; for (const md of session.models) if (md) md.serveToss = null; break;
     case 'point': {
       session.windupInput = null;
       if (session.officials) session.officials.onPoint(e);
@@ -6924,7 +7303,8 @@ function animateAthlete(a, md, dt, t, m) {
     const desired = serviceFacing ? facing + mdl.h*serveTurn(m, a, md) : md.clipFacing !== undefined ? md.clipFacing
       : cp ? facing + clamp(Math.atan2(Math.sin(md.yaw - facing), Math.cos(md.yaw - facing)), -1.2, 1.2) : md.yaw;
     const turn = Math.atan2(Math.sin(desired - previousFacing), Math.cos(desired - previousFacing));
-    mdl.root.rotation.y = serviceFacing && m.stateT < .1 ? desired : previousFacing + clamp(turn, -3.2 * dt, 3.2 * dt);   // servefix: placed for the serve = already turned
+    const planted = md.serveRelease && md.serveRelease.swing && m.clock - md.serveRelease.time < .2 && m.clock >= md.serveRelease.time;   // serve3: drop - feet planted through the follow-through
+    mdl.root.rotation.y = planted ? previousFacing : serviceFacing && m.stateT < .1 ? desired : previousFacing + clamp(turn, -3.2 * dt, 3.2 * dt);   // servefix: placed for the serve = already turned
     if (serviceFacing && m.stateT < .1) md.yaw = desired;
     md.clipFacing = undefined;
   } else mdl.root.rotation.y = md.yaw;
@@ -6939,9 +7319,11 @@ function animateAthlete(a, md, dt, t, m) {
   md.pvx = a.vx; md.pvz = a.vz;
   const accF = clamp((ax * sinY + az * cosY) / 30, -1, 1), accS = clamp((ax * cosY - az * sinY) / 30, -1, 1);
   md.accF = damp(md.accF || 0, accF, 10, dt); md.accS = damp(md.accS || 0, accS, 10, dt);
+  // serve4. holding the shuttle (and through the follow-through) the server stands in the stance the address was verified for: no idle sway, no breathing bob, no tired hunch, half the walking lean
+  const srvHold = matchClipsEnabled && !debugPose && a.team !== undefined && ((m.state === 'serve' && m.serverIdx === a.i && m.shuttle.held) || !!(md.serveRelease && md.serveRelease.swing && m.clock - md.serveRelease.time < .2));
   let by = Math.abs(Math.sin(md.phase)) * 0.055 * run;                       // two bounces per stride
   if (movingToReceive) by *= .45;
-  if (speed < 0.3) by += Math.sin(t * 2.6 + a.i * 1.7) * 0.012;                // idle: on the toes, breathing
+  if (speed < 0.3 && !srvHold) by += Math.sin(t * 2.6 + a.i * 1.7) * 0.012;                // idle: on the toes, breathing
   if (a.splitT > 0) by += Math.sin((0.28 - a.splitT) / 0.28 * Math.PI) * 0.1;
   // landing squash / take-off stretch
   if (md.wasAir && a.jumpY === 0) md.landT = 0.2;
@@ -6951,18 +7333,19 @@ function animateAthlete(a, md, dt, t, m) {
   if (mdl.body.userData.s0 === undefined) mdl.body.userData.s0 = mdl.body.scale.x;   // the model's own size
   const s0 = mdl.body.userData.s0;
   mdl.body.scale.set(s0 * (1 + squash * 0.5), s0 * (1 - squash), s0 * (1 + squash * 0.5));
-  let tiltX = (fwd * 0.12 * run) + md.accF * 0.18;                              // lean into the run / brake
-  let tiltZ = -(side * 0.1 * run) - md.accS * 0.16 + (speed < 0.3 ? Math.sin(t * 1.3 + a.i) * 0.03 : 0);
+  if (srvHold && (md.serveToss || md.serveRelease)) md.accF = md.accS = 0;   // serve4. the drop stops the server: no lean from that stop
+  let tiltX = ((fwd * 0.12 * run) + md.accF * 0.18) * (srvHold ? .5 : 1);                              // lean into the run / brake
+  let tiltZ = (-(side * 0.1 * run) - md.accS * 0.16) * (srvHold ? .5 : 1) + (speed < 0.3 && !srvHold ? Math.sin(t * 1.3 + a.i) * 0.03 : 0);
   if (a.diveT >= 0 || a.recoverT > 0) {
     const k = a.diveT >= 0 ? Math.min(1, a.diveT / 0.12) : Math.min(1, a.recoverT / 0.2);
     tiltX = 1.25 * k; by = (0.13 + (mdl.diveLift || 0)) * k;   // lifted so belly/face rest on the floor when lying forward
   }
   if (m.state === 'point' || m.state === 'gameBreak' || m.state === 'overPending' || m.state === 'over') {
     if (a.diveT >= 0 || a.recoverT > 0) { /* divefix df02: still down from a dive - the lying pose finishes first */ }
-    else if (a.mood > 0) by += Math.abs(Math.sin(t * 9)) * 0.25; else tiltX = 0.25;
+    else if (a.mood > 0) by += Math.abs(Math.sin(t * 9)) * 0.25 * clamp(m.stateT / .2, 0, 1); else tiltX = 0.25;   // serve4. the cheer hop eases in (it started at any height: up to 0.25 m in one frame)
   }
   const fat = S.fatigue(a);
-  if (fat > 0 && a.diveT < 0 && a.recoverT <= 0) { tiltX += 0.16 * fat; by += Math.sin(t * 7) * 0.02 * fat; }   // hunched, panting
+  if (fat > 0 && !srvHold && a.diveT < 0 && a.recoverT <= 0) { tiltX += 0.16 * fat; by += Math.sin(t * 7) * 0.02 * fat; }   // hunched, panting
   // low reach / lunge lean - but not on top of the dive pose: lying flat is already as low as the body goes (a crouch
   // left over from the reach used to push the chest and shoulders 0.3 m under the floor during dives)
   const lying = matchClipsEnabled && (a.diveT >= 0 || a.recoverT > 0) ? (a.diveT >= 0 ? Math.min(1, a.diveT / 0.12) : Math.min(1, a.recoverT / 0.2)) : 0;
@@ -7209,7 +7592,9 @@ function animateAthlete(a, md, dt, t, m) {
     // Prepare once, then carry the address with the player. Refitting a held
     // shuttle every frame makes the wrist oscillate between IK solutions.
     const joints=[mdl.arm,mdl.armEl,mdl.wrist,mdl.rig.chest];
-    if (!md.serveAddress) {
+    const turnNow = serveTurn(m, a, md);
+    if (!md.serveAddress || md.serveAddressTurn !== turnNow) {   // serve4. also when the court changes without a rally in between
+      md.serveAddressTurn = turnNow;
       setArm(mdl,'arm',SPAnim.sample('misc_serveShortBH',.60).arm,0,0);
       setArm(mdl,'free',fpose,0,0);
       // A8: one verified setup per character x hand x outfit (serveSetup, memoised). No online pose search any more.
@@ -7288,14 +7673,19 @@ function animateAthlete(a, md, dt, t, m) {
   if (md.serveRelease && md.stroke) {
     const release=md.serveRelease, age=m.clock-release.time, joints=[mdl.arm,mdl.armEl,mdl.wrist];
     const push=Math.sin(Math.PI*.5*clamp(age/.12,0,1));
-    const fade=clamp((age-.12)/.23,0,1), ease=fade*fade*(3-2*fade), mv=release.mv||[1,1];
+    const fade=release.swing ? clamp((age-.13)/.42,0,1) : clamp((age-.12)/.23,0,1), ease=release.swing ? fade*fade*fade*(fade*(fade*6-15)+10) : fade*fade*(3-2*fade), mv=release.mv||[1,1];   // serve4. swing: a slow smooth blend
     const target=joints.map(n=>n.quaternion.clone());
     joints.forEach((n,i)=>n.quaternion.copy(release.joints[i]));
     const swingAxis = new THREE.Vector3(0,mdl.h,-.32*mdl.h).normalize();
+    if (release.swing) {   // serve3: drop - follow-through along the arc of the swing (decaying), then the hand-over below
+      serveFollowPose(mdl, release.swing, age, release.high);
+    } else {
     mdl.arm.quaternion.premultiply(sq1.setFromAxisAngle(swingAxis,(release.high ? .28 : .15)*push));
     mdl.armEl.rotation.x -= (release.high ? .28 : .10) * mv[1] * push;
+    }
     // servefix: release tail - after the push the arm turns from where it was drawn toward the clip pose (rate limited), not along a slerp recomputed every frame
-    if (fade > 0 && release.cur && dt > 0) joints.forEach((n,i)=>n.quaternion.copy(release.cur[i]).rotateTowards(target[i], dt*(3+24*ease)));
+    if (release.swing) joints.forEach((n,i)=>n.quaternion.slerp(target[i],ease));   // serve4. from the follow-through pose to the clip pose, both moving: no rate limiter (it let the racket go 0.48 m in a frame)
+    else if (fade > 0 && release.cur && dt > 0) joints.forEach((n,i)=>n.quaternion.copy(release.cur[i]).rotateTowards(target[i], dt*(3+24*ease)));
     else joints.forEach((n,i)=>n.quaternion.slerp(target[i],ease));
     release.cur = joints.map(n=>n.quaternion.clone());
     if (release.free) {   // A8: the hand that let go swings out of the racket's way, then joins the stroke clip
@@ -7317,7 +7707,7 @@ function animateAthlete(a, md, dt, t, m) {
   if (waitingForHit && md.closePrep.grip) {
     [mdl.arm, mdl.armEl, mdl.wrist].forEach((joint,i)=>joint.quaternion.copy(md.closePrep.grip[i]));
   }
-  const serviceArm = md.serveRelease && md.stroke && m.clock-md.serveRelease.time < .35
+  const serviceArm = md.serveRelease && md.stroke && m.clock-md.serveRelease.time < (md.serveRelease.swing ? .56 : .35)
     ? [mdl.arm,mdl.armEl,mdl.wrist].map(j => j.quaternion.clone()) : null;
   const groundY = mdl.root.position.y;   // servefix: root height before the guards (they lift the body for a racket pose the hold does not keep)
   floorGuard(mdl);
@@ -7338,7 +7728,7 @@ function animateAthlete(a, md, dt, t, m) {
     mdl.rig.chest.quaternion.slerp(md.serveRelease.chest,keep);
     mdl.head.quaternion.slerp(md.serveRelease.head,keep);
     if (age > 0) serveFloor(mdl);   // servefix: the protected arm skips the floor guard - after the hit frame the racket is bent off the court again
-    mdl.root.position.y = groundY; serveGround(mdl);   // and the body stands on the floor for THIS pose (as in the hold), not for the guarded one
+    mdl.root.position.y = groundY; if (md.serveRelease.swing) serveHoldGround(mdl, a); else serveGround(mdl);   // and the body stands on the floor for THIS pose (as in the hold), not for the guarded one (serve4. on its feet, as the hold)
     md.serveTail = { q: [mdl.arm,mdl.armEl,mdl.wrist].map(j => j.quaternion.clone()), time: m.clock };
   } else if (md.serveTail) {   // servefix: release tail - the protected arm eases into the guarded pose instead of switching to it
     const u = clamp((m.clock - md.serveTail.time) / .22, 0, 1), k = u * u * (3 - 2 * u);
@@ -7351,7 +7741,10 @@ function animateAthlete(a, md, dt, t, m) {
     mdl.rig.chest.quaternion.identity(); mdl.head.rotation.set(.02,-mdl.h*.34,0);
   }
   if (holding && md.serveAddress && md.serviceGrip?.freeEl) mdl.freeEl.quaternion.fromArray(md.serviceGrip.freeEl);
-  if (holding && md.serveAddress && md.serviceGrip?.palmAxis && a.team !== undefined) { mdl.root.position.y = groundY; serveGround(mdl); }   // servefix: the address is back on the arm - stand on the floor for THIS pose
+  if (holding && md.serveAddress && md.serviceGrip?.palmAxis && a.team !== undefined) { mdl.root.position.y = groundY; serveHoldGround(mdl, a); }   // servefix: the address is back on the arm - stand on the floor for THIS pose (serve4. on the feet, never lifted for the racket)
+  if (holding && md.serveAddress && md.serveToss) serveTossPose(mdl, md, m, a);   // serve3: drop - the racket swings to meet the falling shuttle
+  if (holding && md.serveAddress && a.team !== undefined) serveRacketUp(mdl, md);   // serve4. a lean of the body must not put the racket under the court: the arm gives way, not the body
+  servePrepSlice(md, a, m);   // serve4. address search and swing planning, a few ms per frame, long before the key
   if (matchClipsEnabled && md.checkAt && md.clipMeasurement) {
     mdl.root.updateMatrixWorld(true);
     const hp = mdl.wrist.localToWorld(new THREE.Vector3(0,-0.71,0));
@@ -7442,6 +7835,12 @@ function animateShuttle(m) {
         }
       }
     }
+  if (md && md.serveCatch) { const u = clamp((m.clock - md.serveCatch.time) / .15, 0, 1); if (u >= 1 || md.serveToss) md.serveCatch = null; else shuttleMesh.position.lerpVectors(md.serveCatch.from, shuttleMesh.position, u * u * (3 - 2 * u)); }   // serve4. a predicted drop the server did not confirm: back into the paw
+  if (md && md.serveToss && md.serveToss.swing && !md.serveToss.swing.noDrop) {   // serve3: drop - ballistic fall from the paw to where the racket meets it
+    const T = md.serveToss, P = shuttleMesh.position;
+    if (!T.from) { T.from = P.clone(); T.fromQ = shuttleMesh.quaternion.clone(); }
+    serveDropPose(md.model, T.swing, T.from, T.fromQ, clamp((m.clock - T.time) / T.d, 0, 1), T.d, P, shuttleMesh.quaternion);
+  }
   }
   else if (s.live) { vdir.set(s.v.x, s.v.y, s.v.z); if (vdir.lengthSq() > 0.01) shuttleMesh.quaternion.setFromUnitVectors(upV, vdir.normalize()); }
   else shuttleMesh.quaternion.setFromUnitVectors(upV, vdir.set(0.3, -0.2, 0.9).normalize());
@@ -7477,7 +7876,11 @@ function animateShuttle(m) {
       const low = Math.min(-.035, -.02 * c - .035 * r, -.14 * c - .085 * r) * shuttleMesh.scale.y;   // lowest point of the shuttle along the normal
       const h = normal.dot(vdir.copy(vp).sub(at)), lat = Math.sqrt(Math.max(0, vdir.lengthSq() - h * h));
       const ku = clamp((m.clock - md.serveRelease.time - .055) / .07, 0, 1), keep = 1 - ku * ku * (3 - 2 * ku);   // servefix: exit fade - full for 55 ms, gone by 0.125 s (it used to end in one step at 0.15 s)
-      if (lat < 1.1 && h + low < .05) vp.addScaledVector(normal, (.05 - h - low) * keep);   // over the head, the shaft or the hand: 5 cm clear of the racket's plane
+      if (lat < 1.1 && h + low < .05) {   // over the head, the shaft or the hand: 5 cm clear of the racket's plane
+        const need = (.05 - h - low) * keep, sp = Math.hypot(s.v.x, s.v.y, s.v.z), along = sp > 1 ? (s.v.x * normal.x + s.v.y * normal.y + s.v.z * normal.z) / sp : 0;
+        if (along > .3) vp.addScaledVector(vdir.set(s.v.x, s.v.y, s.v.z), Math.min(.3, need / along) / sp);   // serve4. ahead along its own flight (it stays on the simulated path)
+        else vp.addScaledVector(normal, need);
+      }
     }
   }
   if (!s.held && Math.abs(vp.z)<.37 && Math.abs(vp.x)<S.DBL_W+.24 && vp.y<S.NET_H+.36) {
@@ -7974,6 +8377,9 @@ function frameOnline(rdt, now) {
     const mv = paused ? { x: 0, y: 0 } : readMove();
     let changed = false;
     if (!paused) {
+      if (edges.hit && matchClipsEnabled && S.SERVE_DROP > 0 && m.state === 'serve' && m.serverIdx === session.me && m.shuttle.held && m.clock !== undefined) {   // serve4. my own serve key: the drop is drawn at once and ends when the server's hit will be shown
+        const md = session.models[session.me]; if (md && md.serveAddress && !md.serveToss) serveTossBegin(md, m, m.clock, S.SERVE_DROP + INTERP + clamp(Net.rtt || 0, 0, .35), true, true);
+      }
       if (edges.hit) { netIn.h++; netIn.p = edges.power; changed = true; }
       if (edges.jump) { netIn.j++; changed = true; }
       if (edges.dive) { netIn.d++; changed = true; }
@@ -8023,7 +8429,8 @@ function frameOnline(rdt, now) {
       // my own athlete answers the stick at once (predicted locally), then settles onto the server's position
       const P = session.mePred || (session.mePred = { x: a.x, z: a.z, vx: a.vx, vz: a.vz, t: 0, h: [] });
       const mvp = paused || session.over ? { x: 0, y: 0 } : readMove();
-      S.predictSelf(P, a, mvp.x, mvp.y, Math.min(0.3, Net.rtt + 0.02), rdt, (m.state === 'rally' || m.state === 'serve') && a.diveT < 0 && a.recoverT <= 0, m.state === 'serve' ? 14 : 6);
+      S.predictSelf(P, a, mvp.x, mvp.y, Math.min(0.3, Net.rtt + 0.02), rdt, (m.state === 'rally' || m.state === 'serve') && a.diveT < 0 && a.recoverT <= 0 && !(session.models[i] && (session.models[i].serveToss || (session.models[i].serveRelease && m.clock - session.models[i].serveRelease.time < (S.SERVE_PLANT || 0)))), m.state === 'serve' ? 14 : 6,
+        m.state === 'serve' && S.serviceBox ? S.serviceBox(m, a) : null);   // serve3: same service-court edge as the server, no walking past it and being pulled back
       a.x = P.x; a.z = P.z; a.vx = P.vx; a.vz = P.vz;
       if (session.meSync > 0.001) {   // around a hit: onto the interpolated timeline the shuttle and the hit event are on
         const va = sa.a[i], vb = sb.a[i], w = session.meSync;

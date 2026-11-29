@@ -548,7 +548,8 @@ function newWind(m) {
 }
 
 function startServe(m) {
-  m.state = 'serve'; m.stateT = 0; m.rally = 0; m.serveShot = false;
+  m.state = 'serve'; m.stateT = 0; m.rally = 0; m.serveShot = false; m.toss = null;
+  for (const o of m.athletes) { o.ignoreHit = false; o.plantT = 0; }   // serve4: a press swallowed after an auto-hit must not eat the serve key
   m.hist.length = 0;
   const T = m.serverTeam, R = 1 - T;
   const right = m.score[T] % 2 === 0;
@@ -560,7 +561,7 @@ function startServe(m) {
     a.perksUsed = {};
     const isRight = a.i === m.right[a.team];
     const myRight = d ? isRight : right;
-    if (a.i === m.serverIdx) { a.x = courtX(T, right) * 1.0; a.z = sgn(T) * (d ? 2.5 : 3.2); }
+    if (a.i === m.serverIdx) { a.x = courtX(T, right) * 1.0; a.z = sgn(T) * (d ? 2.5 : 2.5); }
     else if (a.i === m.receiverIdx) { a.x = courtX(R, right) * 1.0; a.z = sgn(R) * (d ? 2.6 : 3.0); }
     else { a.x = courtX(a.team, !right) * 1.35; a.z = sgn(a.team) * 4.4; }
     a.home = { x: d ? courtX(a.team, myRight) * 1.3 : 0, z: sgn(a.team) * (d ? 3.4 : 3.7) }; if (a.learn) a.home.z = sgn(a.team) * clamp(Math.abs(a.home.z) - a.learn.front * 0.8, 2.5, 4.5);   // the challenger's learned base position
@@ -576,13 +577,26 @@ function startServe(m) {
 // serve stance (keep equal to game.js serveYawSide / serveYawCross): the server stands turned toward its racket side, less on the
 // court whose diagonal receiver is on the free-hand side (right court for a right-hander). SERVE_AT = where that drawn address
 // meets the shuttle, in the body frame [forward, toward the free hand, height] (m), measured on all characters (servefix/tools/geo.cjs).
-const SERVE_TURN = [1.10, 0.47], SERVE_AT = [[0.55, 0.17, 0.28], [0.43, 0.10, 0.29]];
-function holdShuttle(m) {
-  // the serve is launched from the drawn serve address (the client draws the held shuttle in the free paw)
-  const a = m.athletes[m.serverIdx], sg = sgn(a.team), hs = a.hand === 'L' ? -1 : 1;
-  const k = (m.score[a.team] % 2 === 0) === (hs > 0) ? 1 : 0, t = SERVE_TURN[k], b = SERVE_AT[k], c = Math.cos(t), n = Math.sin(t);
+// serve3: SERVE_AT is where the serve swing meets the dropped shuttle (under the hand that let go). SERVE_DROP = seconds between the
+// serve key and the hit (the hand lets go, the shuttle drops, the racket swings through it); 0 = hit at once.
+const SERVE_TURN = [1.10, 0.47], SERVE_AT = [[0.50, 0.30, 0.40], [0.46, 0.23, 0.38]], SERVE_DROP = 0.18;
+// where the serve is hit, relative to the server: [x, y, z] on court (same for the sim and for the swing the client draws)
+// serve4: ONE decision for the body turn of a serve (the sim launches for it, the client draws it): 1 = cross court (the smaller turn)
+const SERVE_PLANT = 0.12;   // the server stands still from the drop until this long after the hit (s)
+function serveTurnK(m, a) { return (m.score[a.team] % 2 === 0) === (a.hand !== 'L') ? 1 : 0; }
+function serveTurn(m, a) { return SERVE_TURN[serveTurnK(m, a)]; }
+function serveAtOf(hs, sg, k) {   // hs: +1 right-hander, -1 left-hander; sg: sgn(team); k: serveTurnK
+  const t = SERVE_TURN[k], b = SERVE_AT[k], c = Math.cos(t), n = Math.sin(t);
   const f = b[0] * c + b[1] * n, side = b[1] * c - b[0] * n;   // forward (to the net) and toward the free-hand side, on court
-  m.shuttle.p.x = a.x - sg * hs * side; m.shuttle.p.y = b[2]; m.shuttle.p.z = a.z - sg * f;
+  return [-sg * hs * side, b[2], -sg * f];
+}
+function serveAt(m) {
+  const a = m.athletes[m.serverIdx];
+  return serveAtOf(a.hand === 'L' ? -1 : 1, sgn(a.team), serveTurnK(m, a));
+}
+function holdShuttle(m) {
+  const a = m.athletes[m.serverIdx], o = serveAt(m);
+  m.shuttle.p.x = a.x + o[0]; m.shuttle.p.y = o[1]; m.shuttle.p.z = a.z + o[2];
 }
 
 const ASSIST_REACH = [1, 1.08, 1.2];
@@ -976,6 +990,7 @@ function serveTarget(m, a, short, aimX) {
 
 // ------------------------------------------------------------------ athlete tick
 function moveAthlete(m, a, mx, mz, speed, dt) {
+  if (a.plantT > 0) { a.plantT -= dt; if (m.state === 'point' || a.diveT >= 0) a.plantT = 0; else { mx = mz = 0; a.vx = a.vz = 0; } }   // serve4: the server's feet stay where they are through the serve
   if (a.recoverT > 0) { a.recoverT -= dt; mx = mz = 0; }
   if (a.diveT >= 0) {
     a.diveT += dt;
@@ -1008,12 +1023,18 @@ function moveAthlete(m, a, mx, mz, speed, dt) {
 }
 
 // server and receiver must stay inside their diagonal service courts until the serve
-function keepInServiceBox(m, a) {
-  if (a.i !== m.serverIdx && a.i !== m.receiverIdx) return;
-  const right = m.score[m.serverTeam] % 2 === 0;           // server's score even: right courts, odd: left courts
-  const sx = courtX(a.team, right), sz = sgn(a.team);
+// serve3: the limits keep the FEET inside the lines of the service court (feet reach 0.33 m from the centre point, lines are 0.055 m wide)
+const BOX_IN = 0.36, BOX_BACK = 0.30;
+function serviceBox(m, a) {
+  if (a.i !== m.serverIdx && a.i !== m.receiverIdx) return null;
+  const T = m.athletes[m.serverIdx].team, right = m.score[T] % 2 === 0;   // server's score even: right courts, odd: left courts
   const W = m.doubles ? DBL_W : HALF_W, back = m.doubles ? HALF_L - LONG_SERVE : HALF_L;
-  const ax = clamp(a.x * sx, 0.18, W - 0.15), az = clamp(a.z * sz, SHORT_LINE + 0.2, back - 0.15);
+  return { sx: courtX(a.team, right), sz: sgn(a.team), x0: BOX_IN, x1: W - BOX_IN, z0: SHORT_LINE + BOX_IN, z1: back - BOX_BACK };
+}
+function keepInServiceBox(m, a) {
+  const B = serviceBox(m, a); if (!B) return;
+  const sx = B.sx, sz = B.sz;
+  const ax = clamp(a.x * sx, B.x0, B.x1), az = clamp(a.z * sz, B.z0, B.z1);
   if (ax !== a.x * sx) a.vx = 0;
   if (az !== a.z * sz) a.vz = 0;
   a.x = ax * sx; a.z = az * sz;
@@ -1056,7 +1077,7 @@ function tickHuman(m, a, dt) {
   const il = Math.hypot(ix, iy);
   if (il > 1) { ix /= il; iy /= il; }
   const wx = ix * sg, wz = iy * sg;
-  const canMove = m.state === 'rally' || m.state === 'serve';   // before the serve both server and receiver can step around their box
+  const canMove = m.state === 'rally' || (m.state === 'serve' && !(m.toss && m.toss.i === a.i));   // before the serve both server and receiver can step around their box (the server not once the shuttle is dropped)
   if (inp.emote) { a.emote = inp.emote; a.emoteT = 2.4; emit(m, { type: 'emote', i: a.i, e: inp.emote }); inp.emote = 0; }
   if (inp.jump && a.jumpY === 0 && a.diveT < 0 && a.recoverT <= 0 && m.state === 'rally') { a.vy = a.st.jumpVy * tired.jump(a); a.jumpY = 0.001; useStamina(m, a, 0.01); emit(m, { type: 'jump', i: a.i }); }
   if (inp.dive && a.diveT < 0 && a.recoverT <= 0 && a.jumpY === 0 && canMove && m.state === 'rally') {
@@ -1204,6 +1225,16 @@ function tickHuman(m, a, dt) {
 }
 
 function serve(m, a, short, aimX) {
+  if (m.toss) return;   // already dropping
+  if (SERVE_DROP > 0) {   // serve3: let go, drop, swing - the hit comes SERVE_DROP later (step); the server stands still meanwhile
+    m.toss = { i: a.i, t: SERVE_DROP, short: !!short, aimX: aimX || 0 }; a.vx = a.vz = 0; a.plantT = SERVE_DROP + SERVE_PLANT;   // serve4: planted through the drop and the follow-through
+    emit(m, { type: 'toss', i: a.i, short: !!short, d: SERVE_DROP, c: Math.round(m.clock * 1000) / 1000 });
+    return;
+  }
+  serveHit(m, a, short, aimX);
+}
+function serveHit(m, a, short, aimX) {
+  m.toss = null;
   a.swingT = 0; a.swingHigh = false;
   m.state = 'rally'; m.stateT = 0;
   const q = a.ctrl === 'bot' ? clamp(DIFF[a.diff].skill + 0.25, 0, 1) : 0.96;
@@ -1360,6 +1391,7 @@ function step(m, dt) {
   if (m.state === 'over') return;
   if (m.hitStop > 0) { m.hitStop -= dt; return; }
   m.clock += dt; m.stateT += dt;
+  if (m.toss) { if (m.state !== 'serve') m.toss = null; else if ((m.toss.t -= dt) <= 1e-9) serveHit(m, m.athletes[m.toss.i], m.toss.short, m.toss.aimX); }
   for (const a of m.athletes) {
     if (a.ctrl === 'bot') tickBot(m, a, dt); else tickHuman(m, a, dt);
   }
@@ -1389,7 +1421,7 @@ function snapshot(m) {
 // P = { x, z, vx, vz, t, h: [] } is the locally predicted state; `a` holds the newest server state; lagT = how far the server's
 // picture of me trails my inputs (round trip + a tick). The prediction uses the same movement rule as moveAthlete and is pulled
 // toward the server by the error between where I predicted I was lagT ago and where the server says I am now.
-function predictSelf(P, a, ix, iy, lagT, dt, free, pull) {
+function predictSelf(P, a, ix, iy, lagT, dt, free, pull, box) {
   P.t += dt;
   if (!free) {
     const k = 1 - Math.exp(-20 * dt); P.x += (a.x - P.x) * k; P.z += (a.z - P.z) * k; P.vx = a.vx; P.vz = a.vz; P.h.length = 0; return P;
@@ -1405,6 +1437,10 @@ function predictSelf(P, a, ix, iy, lagT, dt, free, pull) {
   const k = 1 - Math.exp(-(pull || 6) * dt), cx = ex * k, cz = ez * k;
   P.x -= cx; P.z -= cz; for (const q of P.h) { q.x -= cx; q.z -= cz; }
   P.x = clamp(P.x, -3.8, 3.8); P.z = clamp(Math.abs(P.z) * (Math.sign(P.z) === sg ? 1 : -1), 0.45, 8.2) * sg;
+  if (box) {   // serve3: the same service-court edge as the server applies (keepInServiceBox) - stop at it, do not walk past and get pulled back
+    const bx = clamp(P.x * box.sx, box.x0, box.x1), bz = clamp(P.z * box.sz, box.z0, box.z1);
+    if (bx !== P.x * box.sx) { P.x = bx * box.sx; P.vx = 0; } if (bz !== P.z * box.sz) { P.z = bz * box.sz; P.vz = 0; }
+  }
   return P;
 }
 function applyAthleteSnap(a, v) {
@@ -1413,7 +1449,7 @@ function applyAthleteSnap(a, v) {
 }
 
 return {
-  DT, G, DRAG, NET_H, HALF_L, HALF_W, DBL_W, SHORT_LINE, LONG_SERVE, SERVE_CLOCK,
+  DT, G, DRAG, NET_H, HALF_L, HALF_W, DBL_W, SHORT_LINE, LONG_SERVE, SERVE_CLOCK, SERVE_DROP, SERVE_PLANT, SERVE_TURN, serveAt, serveAtOf, serveTurn, serveTurnK, serviceBox,
   CHARS, DIFF, VENUES, SHOTS, charStats, fatigue,
   botLearn, botLesson, dareAim, dareSide, dareCtx, dareNear, dareCompact, botChooseShot, dareKey, dareZone, DARE_SHOTS,
   GEAR, GEAR_SLOTS, GEAR_SETS, SET_PERKS, perkOf, setBonus, setTiers, setSize, GEAR_MAX_LV, UPGRADE_COST, UPGRADE_RATE, ITEM_SHARD_PRICE, ITEM_SHARD_GOLD, CRAFT_SHARDS, upgradeCost, gearBase, gearLv, gearAtLv, GEAR_RARITY, gearById, gearSet, gearMods, effStats, powerOf,
