@@ -6181,7 +6181,7 @@ function renderShop() {
       const whole = (ch.itemOdds || []).reduce((a, b) => a + b, 0), dry = (wallet.pity || {})[ch.id] || 0, sure = ch.pity ? ch.pity - dry : 0;
       const fr = (wallet.free || {})[ch.id] || 0;
       return `<div class="gear-item chest-row r${i}" data-chest="${ch.id}"><span class="chest t${i}"><i></i>${fr ? `<u class="free-n">${fr}</u>` : ''}</span><div class="gi"><b>${esc(ch.name)}</b><div class="mods">${od}</div><small>Chủ yếu ra mảnh của một món ngẫu nhiên${whole ? `; ${whole}% ra hẳn một món` : ''}.${sure ? (sure <= 1 ? ' <b>Rương tiếp theo chắc chắn ra món.</b>' : ` Còn ${sure} rương nữa là chắc chắn ra món.`) : ''}</small></div><div class="chest-pay">` +
-        (fr ? `<button class="pill buy freeb" data-pay="free">Mở miễn phí · còn ${fr}</button>` : '') +
+        (fr ? `<span class="pay-cell free-cell"><button class="pill buy freeb" data-pay="free" title="Mở rương miễn phí (còn ${fr})">Miễn phí</button><small class="pay-after">còn ${fr} rương</small></span>` : '') +
         (ch.gold ? payCell(`<button class="pill buy" data-pay="gold" ${gold >= ch.gold ? '' : 'disabled'}><i class="coin"></i>${fmtN(ch.gold)}</button>`, 'gold', ch.gold) : '') + (ch.gold && ch.gems ? '<i class="pay-or">hoặc</i>' : '') +
         (ch.gems ? payCell(`<button class="pill buy gemb" data-pay="gems" ${gems >= ch.gems ? '' : 'disabled'}><i class="gem"></i>${fmtN(ch.gems)}</button>`, 'gems', ch.gems) : '') + '</div></div>';
     }).join('') + ((wallet && wallet.rules && wallet.rules.packs) || []).map((k) => `<div class="gear-item chest-row pack-row r0" data-pack="${k.id}"><span class="shard big"></span><div class="gi"><b>${k.shards} mảnh vạn năng</b><small>Thay cho mảnh riêng của bất kỳ món nào khi nâng cấp, và để ghép món của bộ đồ.</small></div><div class="chest-pay">` +
@@ -6715,7 +6715,7 @@ function renderRewards() {
   const quests = wallet.quests.map((q) => {
     const ok = q.prog >= q.goal;
     return `<div class="quest"><div class="q-main"><b>${esc(q.name)}</b><div class="q-bar"><i style="width:${Math.round(q.prog / q.goal * 100)}%"></i></div><small>${q.prog}/${q.goal}</small></div>` +
-      `<button class="pill q-btn${q.claimed ? ' done' : ok ? ' can' : ''}" data-quest="${q.id}" ${ok && !q.claimed ? '' : 'disabled'}>${q.claimed ? 'Đã nhận' : (ok ? 'Nhận ' : '') + (q.reward ? `<i class="coin"></i>${q.reward}` : '') + (q.reward && q.gems ? ' ' : '') + (q.gems ? `<i class="gem"></i>${q.gems}` : '')}</button></div>`;
+      `<button class="pill q-btn${q.claimed ? ' done' : ok ? ' can' : ''}" data-quest="${q.id}" ${ok && !q.claimed ? '' : 'disabled'}>${q.claimed ? 'Đã nhận' : (ok ? '<span class="q-get">Nhận</span>' : '') + '<span class="q-amt">' + (q.reward ? `<i class="coin"></i>${q.reward}` : '') + (q.reward && q.gems ? ' ' : '') + (q.gems ? `<i class="gem"></i>${q.gems}` : '') + '</span>'}</button></div>`;
   }).join('');
   const receipts = wallet.levelReceipts || [];
   const unopened = Object.values(wallet.free || {}).reduce((n,count)=>n+count,0);

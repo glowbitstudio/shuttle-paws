@@ -1737,3 +1737,12 @@ body:not(.dev) .only-dev{display:none!important}
 /* ==== bagui stamina (2026-11-29): the stamina bar's states have their own class names (was .mid / .low; '#score .mid' = the middle column) ==== */
 #score .sta.sta-mid u{background:linear-gradient(90deg,#ffc94d,#ffe08a)}
 #score .sta.sta-low u{background:linear-gradient(90deg,#ff5e5e,#ff8d6b);animation:stapulse .6s infinite alternate}
+/* ==== bagui quest button (2026-11-29): "Nhận" on its own line above the amounts; all quest buttons the same size ==== */
+.quest .q-btn{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:44px;padding-top:4px;padding-bottom:4px;line-height:1.15;overflow:visible}
+.quest .q-btn .q-get{display:block;font:800 12px/1.1 var(--display);letter-spacing:.3px}
+.quest .q-btn .q-amt{display:inline-flex;align-items:center;justify-content:center;gap:3px;white-space:nowrap;font-size:14px}
+.quest .q-btn .q-amt .coin,.quest .q-btn .q-amt .gem{flex:none;margin:0}
+.quest .q-btn .q-amt .gem{margin-left:4px}
+/* ==== bagui chest free button (2026-11-29): the free open is a price cell like the others (same button size, one line under it) ==== */
+.chest-pay .pay-cell.free-cell .pay-after{color:#9ff2cf}
+@media (max-width:520px){.chest-row .chest-pay{align-items:flex-start}.chest-row .chest-pay .pay-or{align-self:flex-start;line-height:40px}.chest-row .chest-pay .pill{padding-left:6px;padding-right:6px;min-width:0}}
