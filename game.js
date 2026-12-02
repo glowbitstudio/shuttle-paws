@@ -1399,9 +1399,10 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at, worn = {}) {
       const ln = mk(new THREE.CircleGeometry(0.33, 24), basic(0x8fe9ff, { transparent: true, opacity: 0.34, depthWrite: false }), 0, 0, 0.006, lg); ln.renderOrder = 2;
       const sh = mk(new THREE.PlaneGeometry(0.22, 0.045), basic(0xffffff, { transparent: true, opacity: 0.75, depthWrite: false }), -0.08, 0.13, 0.02, lg); sh.rotation.z = 0.6; sh.renderOrder = 3; }
     if (!fg) { const pg = new THREE.SphereGeometry(0.1, 14, 10); pg.scale(1.05, 1.05, 0.62); pg.type = 'BoxGeometry'; pg.parameters = { width: 0.2, height: 0.2, depth: 0.12 }; mk(pg, team, 0, ey - 0.14, lz + 0.07, mask, true); }   /* p183 */   /* p144: no nose pocket on the frog */   // nose pocket joining the two lenses
-    const sy = fg ? 0.26 : ey; const st = mk(new THREE.TorusGeometry(sr, 0.075, 6, 40, Math.PI * 2 - (fg ? 0 : 1.3)), dk, 0, sy, 0, mask); st.rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.65);
-    if (fg) for (const sd of [-1, 1]) { const a = new THREE.Vector3(sd * (lx + 0.3), ey - 0.22, lz - 0.2), b = new THREE.Vector3(sd * 0.8, sy, 0.62), d = new THREE.Vector3().subVectors(b, a), len = d.length(); const cn = mk(new THREE.CylinderGeometry(0.07, 0.07, len, 8), dk, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, mask, true); cn.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); }
-    hull(mk(new THREE.TorusGeometry(sr, 0.1, 6, 40, Math.PI * 2 - (fg ? 0 : 1.3)), OUTLINE, 0, sy, 0, mask)).rotation.set(Math.PI / 2, 0, Math.PI / 2 + 0.65);
+    const sy = fg ? 0.26 : ey, sg9 = fg ? new THREE.Group() : mask; if (fg) { sg9.position.set(0, 0.605, -0.121); sg9.rotation.x = -0.2; mask.add(sg9); }   /* h03: frog strap = open ring on the skull behind the eye domes, tilted down to the back of the head */
+    const st = mk(new THREE.TorusGeometry(fg ? 0.81 : sr, 0.075, 6, 40, Math.PI * 2 - (fg ? 1.7 : 1.3)), dk, 0, fg ? 0 : sy, 0, sg9); st.rotation.set(Math.PI / 2, 0, Math.PI / 2 + (fg ? 0.85 : 0.65));
+    if (false) for (const sd of [-1, 1]) { const a = new THREE.Vector3(sd * (lx + 0.3), ey - 0.22, lz - 0.2), b = new THREE.Vector3(sd * 0.8, sy, 0.62),   /* h03: no posts */ d = new THREE.Vector3().subVectors(b, a), len = d.length(); const cn = mk(new THREE.CylinderGeometry(0.07, 0.07, len, 8), dk, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, mask, true); cn.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); }
+    hull(mk(new THREE.TorusGeometry(fg ? 0.81 : sr, 0.1, 6, 40, Math.PI * 2 - (fg ? 1.7 : 1.3)), OUTLINE, 0, fg ? 0 : sy, 0, sg9)).rotation.set(Math.PI / 2, 0, Math.PI / 2 + (fg ? 0.85 : 0.65));
     if (worn.face) mask.rotation.x = fg ? -.78 : -.92;  // rest the dive mask above the separately equipped glasses
     const cv = new THREE.CatmullRomCurve3([[0.1, -0.4, 1.03], [0.5, -0.4, 0.95], [0.95, -0.22, 0.45], [1.1, 0.3, 0.12], [1.1, 0.9, 0.05], [1.08, 1.3, 0.05]].map((q) => new THREE.Vector3(q[0], q[1], q[2])));
     hull(mk(new THREE.TubeGeometry(cv, 30, 0.1, 8), OUTLINE, 0, 0, 0, fit)); mk(new THREE.TubeGeometry(cv, 30, 0.075, 8), acc, 0, 0, 0, fit);
@@ -1526,10 +1527,62 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at, worn = {}) {
   if (kind === 'pad') {   // boxing head guard: padded cap open on top, cheek pads
     if (!fit.parent) gr.add(fit);
     const pg = new THREE.Group(); pg.rotation.x = -0.2; fit.add(pg);
+    /* g11: frog crown pads */ if (P.eye === 'frog') {
+      // A padded crown bridge runs between the eye openings, with cheek pieces below their outer edges.
+      const crest = mk(new THREE.SphereGeometry(1, 18, 12), team, 0, 0.76, -0.15, pg, true);
+      crest.position.set(0, 0.82, 0.19);
+      crest.scale.set(0.33, 0.60, 0.76);
+      // The binding follows the inflated crown pad from its front edge over the top.
+      for (const side of [-1, 1]) {
+        const path = [];
+        for (let i = 0; i <= 14; i++) {
+          const a = -0.66 + i * 2.45 / 14;
+          path.push(new THREE.Vector3(side * 0.16, 0.82 + 0.60 * 0.885 * Math.sin(a),
+            0.19 + 0.76 * 0.885 * Math.cos(a)));
+        }
+        mk(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 18, 0.027, 7, false),
+          toon(shadeHex(teamColor, -0.56)), 0, 0, 0, pg);
+      }
+      for (const side of [-1, 1]) {
+        const cheek = mk(new THREE.SphereGeometry(1, 16, 10), team, side * 0.98, 0.12, 0.04, fit, true);
+        cheek.scale.set(0.16, 0.46, 0.28);
+        // The lower pad wraps beneath the temple and remains outside the dome opening.
+        const jaw = mk(new THREE.SphereGeometry(1, 18, 12), team, side * 0.88, -0.09, 0.39, fit, true);
+        jaw.rotation.z = side * 0.27;
+        jaw.position.set(side * 0.87, -0.16, 0.46);
+        jaw.scale.set(0.21, 0.57, 0.30);
+        const seam = mk(new THREE.TorusGeometry(0.14, 0.022, 6, 18), acc, side * 1.12, 0.13, 0.04, fit);
+        seam.rotation.y = Math.PI / 2;
+      }
+    }
     mk(new THREE.SphereGeometry(1.08, 28, 8, 0, Math.PI * 2, 0.5, Math.acos(0.16) - 0.5), team, 0, 0, 0, pg, true);
     mk(new THREE.TorusGeometry(0.53, 0.09, 8, 24), acc, 0, 0.94, 0, pg).rotation.x = Math.PI / 2; mk(new THREE.TorusGeometry(1.07, 0.07, 8, 30), acc, 0, 0.18, 0, pg).rotation.x = Math.PI / 2;
     for (const sd of [-1, 1]) mk(new THREE.SphereGeometry(0.34, 12, 10), team, sd * 0.95, -0.12, 0.42, fit, true).scale.set(0.5, 1.1, 0.9);
     for (const sd of [-1, 1]) { const a = new THREE.Vector3(sd * 1.0, 0.3, 0.02), b = new THREE.Vector3(sd * 0.97, -0.02, 0.36), d = new THREE.Vector3().subVectors(b, a), sp = mk(new THREE.CapsuleGeometry(0.1, d.length(), 3, 8), team, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, fit, true); sp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); sp.scale.z = 0.6; }   /* p143: side strap cap -> cheek pad */
+    /* g11: contoured boxing brow */ if (P.wool && ['e_sport', 'th_face'].includes(worn.face)) {
+      // Roll the front of the padded shell up the skull, preserving the fit at the ears and nape.
+      const point = new THREE.Vector3(), local = new THREE.Matrix4();
+      for (const mesh of pg.children) {
+        mesh.updateMatrix();
+        local.copy(mesh.matrix).invert();
+        const geo = mesh.geometry, pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          point.fromBufferAttribute(pos, i).applyMatrix4(mesh.matrix);
+          const radial = Math.hypot(point.z, point.x);
+          const angle = Math.atan2(point.y, radial);
+          const forward = THREE.MathUtils.smoothstep(point.z / (radial || 1), 0.04, 0.86);
+          // Raise only the lower edge; the crown binding keeps its original round profile.
+          const lift = 0.47 * forward * THREE.MathUtils.clamp((1.10 - angle) / 0.95, 0, 1);
+          const radius = point.length(), radialScale = radius * Math.cos(angle + lift) / (radial || 1);
+          point.set(point.x * radialScale, radius * Math.sin(angle + lift), point.z * radialScale);
+          point.applyMatrix4(local);
+          pos.setXYZ(i, point.x, point.y, point.z);
+        }
+        geo.computeVertexNormals();
+        geo.computeBoundingBox();
+        geo.computeBoundingSphere();
+      }
+    }
     return gr;
   }
   if (kind === 'turban') {   // khăn đóng: stacked rolls of cloth, higher at the back
@@ -1680,37 +1733,52 @@ function fitNorm3(e, a, b, c) { const m0 = e[0] * a, m1 = e[1] * a, m2 = e[2] * 
   return Math.sqrt(Math.max(g00 + g01 + g02, g01 + g11 + g12, g02 + g12 + g22)); }
 // Gear groups (hat, glasses, neck, back) are built from many small meshes that never move against each other: bake them into one
 // mesh per material (outline shells into one more), so a fully dressed athlete costs a handful of draw calls instead of a hundred.
+/* g11: direct wearable merge buffers */
+let wearableMergePositions = new Float32Array(0), wearableMergeNormals = new Float32Array(0);
 function mergeStaticGroup(g) {
   if (window.__noMerge) return;   // tests/gear-buried-parts.py measures every piece of an item on its own
   g.updateMatrixWorld(true);
   const inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), buckets = new Map(), m4 = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3(), list = [], keep = [];
   g.traverse((o) => { if (o.isMesh) list.push(o); });
   if (list.length < 3) return;
+  const parts = [];
   for (const o of list) {
     const ge = o.geometry; m4.multiplyMatrices(inv, o.matrixWorld);
     if (!ge.attributes.position || !ge.attributes.normal || Array.isArray(o.material) || o.material.map || m4.determinant() <= 0) { keep.push(o); continue; }
     const key = o.material.uuid + '|' + (o.userData.isOutline ? 1 : 0) + '|' + o.renderOrder;
-    let b = buckets.get(key); if (!b) buckets.set(key, b = { mat: o.material, ol: !!o.userData.isOutline, ro: o.renderOrder, pos: [], nor: [], len: 0 });
+    let b = buckets.get(key); if (!b) buckets.set(key, b = { mat: o.material, ol: !!o.userData.isOutline, ro: o.renderOrder, pos: null, nor: null, len: 0 });
+    parts.push([o, b, b.len]);
+    b.len += (ge.index || ge.attributes.position).count * 3;
+  }
+  for (const b of buckets.values()) {
+    b.pos = new Float32Array(b.len); b.nor = new Float32Array(b.len);
+  }
+  for (const [o, b, offset] of parts) {
+    const ge = o.geometry; m4.multiplyMatrices(inv, o.matrixWorld);
     /* p129 */ const P0 = ge.attributes.position, N0 = ge.attributes.normal, IX = ge.index, plain = (a) => !a.isInterleavedBufferAttribute && !a.normalized && a.itemSize === 3 && a.array instanceof Float32Array;
     if (plain(P0) && plain(N0) && N0.count >= P0.count && (!IX || (!IX.isInterleavedBufferAttribute && !IX.normalized && IX.itemSize === 1))) { nm.getNormalMatrix(m4);
       const pa = P0.array, na = N0.array, nv = P0.count, e = m4.elements, q = nm.elements, e0 = e[0], e1 = e[1], e2 = e[2], e3 = e[3], e4 = e[4], e5 = e[5], e6 = e[6], e7 = e[7], e8 = e[8], e9 = e[9], e10 = e[10], e11 = e[11], e12 = e[12], e13 = e[13], e14 = e[14], e15 = e[15], q0 = q[0], q1 = q[1], q2 = q[2], q3 = q[3], q4 = q[4], q5 = q[5], q6 = q[6], q7 = q[7], q8 = q[8];
-      const tp = new Float32Array(nv * 3), tn = new Float32Array(nv * 3);
+      if (IX && wearableMergePositions.length < nv * 3) {
+        wearableMergePositions = new Float32Array(nv * 3);
+        wearableMergeNormals = new Float32Array(nv * 3);
+      }
+      const tp = IX ? wearableMergePositions : b.pos.subarray(offset, offset + nv * 3);
+      const tn = IX ? wearableMergeNormals : b.nor.subarray(offset, offset + nv * 3);
       for (let i = 0, k = 0; i < nv; i++, k += 3) { const x = pa[k], y = pa[k + 1], z = pa[k + 2], den = e3 * x + e7 * y + e11 * z + e15, s = den === 1 ? 1 : 1 / den; tp[k] = (e0 * x + e4 * y + e8 * z + e12) * s; tp[k + 1] = (e1 * x + e5 * y + e9 * z + e13) * s; tp[k + 2] = (e2 * x + e6 * y + e10 * z + e14) * s;
         const a = na[k], b2 = na[k + 1], c2 = na[k + 2], nx = q0 * a + q3 * b2 + q6 * c2, ny = q1 * a + q4 * b2 + q7 * c2, nz = q2 * a + q5 * b2 + q8 * c2, t = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1); tn[k] = nx * t; tn[k + 1] = ny * t; tn[k + 2] = nz * t; }
       if (IX) { THREE.MathUtils.generateUUID();   // (the UUID of the old throw-away un-indexed copy: same draws from Math.random as before)
-        const ia = IX.array, ni = ia.length, op = new Float32Array(ni * 3), on = new Float32Array(ni * 3); for (let i = 0, k = 0; i < ni; i++, k += 3) { const s = ia[i] * 3; op[k] = tp[s]; op[k + 1] = tp[s + 1]; op[k + 2] = tp[s + 2]; on[k] = tn[s]; on[k + 1] = tn[s + 1]; on[k + 2] = tn[s + 2]; }
-        b.pos.push(op); b.nor.push(on); b.len += ni * 3; }
-      else { b.pos.push(tp); b.nor.push(tn); b.len += nv * 3; }
+        const ia = IX.array, ni = ia.length, op = b.pos, on = b.nor; for (let i = 0, k = offset; i < ni; i++, k += 3) { const s = ia[i] * 3; op[k] = tp[s]; op[k + 1] = tp[s + 1]; op[k + 2] = tp[s + 2]; on[k] = tn[s]; on[k + 1] = tn[s + 1]; on[k + 2] = tn[s + 2]; }
+      }
     } else {
-      const gg = ge.index ? ge.toNonIndexed() : ge, P = gg.attributes.position, N = gg.attributes.normal, jp = [], jn = []; nm.getNormalMatrix(m4);
-      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m4); jp.push(v.x, v.y, v.z); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); jn.push(v.x, v.y, v.z); }
-      if (gg !== ge) gg.dispose(); b.pos.push(new Float32Array(jp)); b.nor.push(new Float32Array(jn)); b.len += jp.length; }
+      const gg = ge.index ? ge.toNonIndexed() : ge, P = gg.attributes.position, N = gg.attributes.normal; nm.getNormalMatrix(m4);
+      for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m4); v.toArray(b.pos, offset + i * 3); v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize(); v.toArray(b.nor, offset + i * 3); }
+      if (gg !== ge) gg.dispose(); }
   }
   for (const o of keep) g.attach(o);                       // the few that cannot be baked stay as they are, moved up to the group
   for (const c of g.children.slice()) if (!keep.includes(c)) { c.traverse((o) => { if (o.isMesh && !keep.includes(o)) o.geometry.dispose(); }); g.remove(c); }
   for (const b of buckets.values()) {
-    const fp = new Float32Array(b.len), fn = new Float32Array(b.len); let at = 0; for (let i = 0; i < b.pos.length; i++) { fp.set(b.pos[i], at); fn.set(b.nor[i], at); at += b.pos[i].length; }
-    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.Float32BufferAttribute(fp, 3)); ge.setAttribute('normal', new THREE.Float32BufferAttribute(fn, 3));
+    const fp = b.pos, fn = b.nor;
+    const ge = new THREE.BufferGeometry(); ge.setAttribute('position', new THREE.BufferAttribute(fp, 3)); ge.setAttribute('normal', new THREE.BufferAttribute(fn, 3));
     const mm = new THREE.Mesh(ge, b.mat); mm.renderOrder = b.ro; mm.userData.noOutline = true; if (b.ol) mm.userData.isOutline = true; g.add(mm);
   }
 }
@@ -2910,6 +2978,33 @@ function* serveSetupG(mdl, a, cross) {   // serve4. run by serveJobRun in the se
 
 
 const SHELL_MEMO = new Map();   /* p116: soft outline hulls by exact key */
+// g10b: adaptive clip. gF = a distance in metres in the test frame (mesh coordinates carried there by the 4 x 4 elements e), < 0 = cut away. A face is kept / dropped whole when it is further from
+// the cut than its own size (or small and clear at its edge midpoints), split while it is larger than eps (12 mm), and the last small faces are cut where gF = 0 on their edges (bisection). -> [positions, normals, cut edges] or null
+const fitClipAdapt = (ge, e, gF, eps = 0.012, keep = 0.05) => { const ix = ge.index ? ge.index.array : null, pa = ge.attributes.position.array, na = ge.attributes.normal ? ge.attributes.normal.array : null, nT = (ix ? ix.length : pa.length / 3) / 3, P9 = [], N9 = [], S9 = []; let cut = false;
+  const mkV = (x, y, z, nx, ny, nz) => { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14]; return [x, y, z, nx, ny, nz, gF(X, Y, Z), X, Y, Z]; };
+  const mid = (p, q) => mkV((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2, (p[3] + q[3]) / 2, (p[4] + q[4]) / 2, (p[5] + q[5]) / 2), d2 = (p, q) => (p[7] - q[7]) ** 2 + (p[8] - q[8]) ** 2 + (p[9] - q[9]) ** 2, put = (v) => { P9.push(v[0], v[1], v[2]); N9.push(v[3], v[4], v[5]); };
+  const edge = (p, q) => { let lo = p, hi = q; for (let k = 0; k < 4; k++) { const m = mid(lo, hi); if (m[6] >= 0) lo = m; else hi = m; } const t = lo[6] / (lo[6] - hi[6] || 1); return [lo[0] + (hi[0] - lo[0]) * t, lo[1] + (hi[1] - lo[1]) * t, lo[2] + (hi[2] - lo[2]) * t, lo[3] + (hi[3] - lo[3]) * t, lo[4] + (hi[4] - lo[4]) * t, lo[5] + (hi[5] - lo[5]) * t, 0]; };   // p kept (g >= 0), q cut
+  const tri = (p, q, r, l) => { const eL = Math.sqrt(Math.max(d2(p, q), d2(q, r), d2(r, p))), g0 = Math.min(p[6], q[6], r[6]), g1 = Math.max(p[6], q[6], r[6]), small = eL < eps || l >= 7;
+    if (g0 >= 0 && (small || g0 > 0.6 * eL)) { put(p); put(q); put(r); return; } if (g1 < 0 && (small || g1 < -0.6 * eL)) { cut = true; return; }
+    if (!small) { const pq = mid(p, q), qr = mid(q, r), rp = mid(r, p);
+      if (eL < keep) { if (g0 >= 0 && pq[6] >= 0 && qr[6] >= 0 && rp[6] >= 0) { put(p); put(q); put(r); return; } if (g1 < 0 && pq[6] < 0 && qr[6] < 0 && rp[6] < 0) { cut = true; return; } }   // a small face that does not touch the cut (a shell lying close along the skull would be split all over)
+      tri(p, pq, rp, l + 1); tri(pq, q, qr, l + 1); tri(rp, qr, r, l + 1); tri(pq, qr, rp, l + 1); return; }
+    cut = true; const vs = [p, q, r], poly = []; for (let i = 0; i < 3; i++) { const u = vs[i], w = vs[(i + 1) % 3]; if (u[6] >= 0) poly.push(u); if ((u[6] < 0) !== (w[6] < 0)) { const c9 = u[6] >= 0 ? edge(u, w) : edge(w, u); poly.push(c9); S9.push(c9[0], c9[1], c9[2]); } }
+    for (let i = 1; i + 1 < poly.length; i++) { put(poly[0]); put(poly[i]); put(poly[i + 1]); } };
+  const nV = pa.length / 3, vc = new Array(nV); let gm = 9; for (let i = 0; i < nV; i++) { const v = vc[i] = mkV(pa[i * 3], pa[i * 3 + 1], pa[i * 3 + 2], na ? na[i * 3] : 0, na ? na[i * 3 + 1] : 0, na ? na[i * 3 + 2] : 1); if (v[6] < gm) gm = v[6]; }
+  if (gm > 0.5) return null;   // nothing of the mesh can reach the cut
+  for (let t = 0; t < nT; t++) tri(vc[ix ? ix[t * 3] : t * 3], vc[ix ? ix[t * 3 + 1] : t * 3 + 1], vc[ix ? ix[t * 3 + 2] : t * 3 + 2], 0);
+  return cut ? [new Float32Array(P9), new Float32Array(N9), new Float32Array(S9)] : null; };   // third: the cut edges, 6 numbers a segment
+// g10b: the cut edges of fitClipAdapt (mesh coordinates) chained into lines -> [[closed, flat points in mesh coordinates], ...]
+const fitCutLines = (sg9, minLen) => { const segs = []; for (let t = 0; t + 5 < sg9.length; t += 6) if ((sg9[t] - sg9[t + 3]) ** 2 + (sg9[t + 1] - sg9[t + 4]) ** 2 + (sg9[t + 2] - sg9[t + 5]) ** 2 > 1e-9) segs.push([sg9[t], sg9[t + 1], sg9[t + 2], sg9[t + 3], sg9[t + 4], sg9[t + 5]]);
+  const key = (x, y, z) => Math.round(x / 0.002) + '|' + Math.round(y / 0.002) + '|' + Math.round(z / 0.002), ends = new Map(), used = new Uint8Array(segs.length), out = [];
+  segs.forEach((sg, j) => { for (const o of [0, 3]) { const k = key(sg[o], sg[o + 1], sg[o + 2]); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(j); } });
+  for (let j = 0; j < segs.length; j++) { if (used[j]) continue; used[j] = 1; const pl = [segs[j].slice(0, 3), segs[j].slice(3, 6)];
+    for (const front of [false, true]) for (;;) { const tip = front ? pl[0] : pl[pl.length - 1], cand = (ends.get(key(tip[0], tip[1], tip[2])) || []).find((q) => !used[q]); if (cand === undefined) break; used[cand] = 1; const sg = segs[cand], nearA = Math.hypot(sg[0] - tip[0], sg[1] - tip[1], sg[2] - tip[2]) < Math.hypot(sg[3] - tip[0], sg[4] - tip[1], sg[5] - tip[2]), nx = nearA ? sg.slice(3, 6) : sg.slice(0, 3); if (front) pl.unshift(nx); else pl.push(nx); }
+    let len = 0; for (let k = 1; k < pl.length; k++) len += Math.hypot(pl[k][0] - pl[k - 1][0], pl[k][1] - pl[k - 1][1], pl[k][2] - pl[k - 1][2]); if (len < minLen) continue;
+    const thin = [pl[0]]; for (let k = 1; k < pl.length; k++) { const l9 = thin[thin.length - 1]; if (Math.hypot(pl[k][0] - l9[0], pl[k][1] - l9[1], pl[k][2] - l9[2]) > 0.01 || k === pl.length - 1) thin.push(pl[k]); }
+    const closed = thin.length > 5 && Math.hypot(thin[0][0] - thin[thin.length - 1][0], thin[0][1] - thin[thin.length - 1][1], thin[0][2] - thin[thin.length - 1][2]) < 0.012; if (closed) thin.pop(); if (thin.length < 3) continue; out.push([closed, thin.flat()]); }
+  return out; };
 // p180: clip a mesh on a surface. g(x, y, z) of a vertex (mesh coordinates carried into the test frame by the 4 x 4 elements M) < 0 = cut away;
 // crossing triangles are bisected lv times, then clipped on the line g = 0 (linear along the edges). -> [positions, normals] or null if nothing is cut
 const fitClipTris = (ge, M, gF, lv) => { const ix = ge.index ? ge.index.array : null, pa = ge.attributes.position.array, na = ge.attributes.normal ? ge.attributes.normal.array : null, nT = (ix ? ix.length : pa.length / 3) / 3;
@@ -2925,6 +3020,13 @@ const fitClipTris = (ge, M, gF, lv) => { const ix = ge.index ? ge.index.array : 
   for (let t = 0; t < nT; t++) tri(vc[ix ? ix[t * 3] : t * 3], vc[ix ? ix[t * 3 + 1] : t * 3 + 1], vc[ix ? ix[t * 3 + 2] : t * 3 + 2], lv);
   return [new Float32Array(P9), new Float32Array(N9)]; };
 const FIT_MEMO = new Map();   // fit pass: remembered search results (character x outfit)
+const G10_MEMO = new Map();   /* g10a: item x item clearance results (character x hand x outfit, and character x hand x item pair) */
+const G10_POSE = { R: [[0, 0, 0], [0.085, 0, -0.045], [0.34, 0.019, 0.007]], L: [[0, 0, 0], [0.002, 0, -0.045], [-0.34, 0.019, -0.007]] };   /* g10a: head against torso (yaw, pitch, roll) in the build pose, the ready stance and the serve hold */
+const G10_TB = {};   /* g10a: direction tables of the hull map, candidate lists of the rigid search (made once) */
+const g10Cand = (sided) => { const k9 = sided ? 'c1' : 'c0'; if (G10_TB[k9]) return G10_TB[k9]; const out = [];   /* g10a: rigid moves of a back item, cheapest first: [cost, lean back, lean to the side (+ outwards, - upright), lower, back, size]; lower / back cost less than lying down */
+  for (const a of [0, 0.08, 0.16, 0.26, 0.38, 0.52]) for (const b of (sided ? [0, 0.1, 0.2, 0.32, 0.46, -0.12, -0.25, -0.4] : [0, 0.12, -0.12, 0.26, -0.26, 0.42, -0.42])) for (const dn of [0, 0.02, 0.045, 0.08, 0.12]) for (const bk of [0, 0.015, 0.035, 0.06, 0.09]) for (const k of [1, 0.88, 0.78, 0.7])
+    out.push([a * 3 + (sided ? (b > 0 ? b * 1.2 : -b * 0.8) : Math.abs(b) * 1.2) + dn * 2.5 + bk * 5 + (1 - k) * 2.5, a, b, dn, bk, k]);
+  out.sort((p, q) => p[0] - q[0]); return (G10_TB[k9] = out); };
 function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false) {
   const GL = {}, GI = {}; { const set = S.gearSet(gearIds); for (const k in set) { GL[k] = set[k].col; GI[k] = set[k].id; } }   // worn gear: colour and item id per slot
   const h = hand === 'L' ? 1 : -1;   // racket side: +x = left hand, -x = right hand (model faces +z)
@@ -3381,17 +3483,27 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
     }
     const bx = Math.max(0.004, exA - R * sx * 0.9);
     rod(new THREE.Vector3(-bx, gy + R * sy * 0.2, gz + 0.022), new THREE.Vector3(bx, gy + R * sy * 0.2, gz + 0.022), kind === 'e_pro' ? 0.007 : tube * 0.8, frameM);
-    if (kind === 'e_pro') rod(new THREE.Vector3(-bx - 0.02, gy + R * sy * 0.62, gz + 0.012), new THREE.Vector3(bx + 0.02, gy + R * sy * 0.62, gz + 0.012), 0.006, frameM);
+    if (kind === 'e_pro' && P.eye === 'frog' && GI.head === 'bx_head') {   /* g11: join the upper bridge at the tilted lens rims */
+      const bridgeY = gy + R * sy * 0.62;
+      const rimHeight = (bridgeY - (gy - R * 0.12)) / (R * sy);
+      const rimInnerX = R * sx * Math.sqrt(Math.max(0, 1 - rimHeight * rimHeight));
+      const endX = exA - Math.cos(0.36) * rimInnerX + Math.sin(0.36) * 0.001;
+      const endZ = gz + Math.sin(0.36) * rimInnerX + Math.cos(0.36) * 0.001;
+      rod(new THREE.Vector3(-endX, bridgeY, endZ), new THREE.Vector3(endX, bridgeY, endZ), 0.006, frameM);
+    } else if (kind === 'e_pro') rod(new THREE.Vector3(-bx - 0.02, gy + R * sy * 0.62, gz + 0.012), new THREE.Vector3(bx + 0.02, gy + R * sy * 0.62, gz + 0.012), 0.006, frameM);
     if (kind === 'e_sport') {   // elastic strap round the back of the head
       const fgS = P.eye === 'frog', syS = fgS ? 0.075 : gy, sideS = fgS ? AXx * 1.04 * Math.sqrt(Math.max(0.2, 1 - Math.pow(syS / (0.34 * P.sq[1]), 2))) : sideX;   // frog: the elastic goes round the head below the eye bumps, where it can be seen
       const st = new THREE.Group(); st.position.y = syS; st.scale.set(sideS / 1.04, 0.34, AXz * sideS / (AXx * 1.04)); faceG.add(st);
-      if (fgS) for (const s of [-1, 1]) rod(new THREE.Vector3(s * (exA + R * sx * 0.9), gy - R * 0.5, gz - 0.04), new THREE.Vector3(s * sideS * 0.86, syS + 0.01, AXz * 0.5), 0.016, toon(shadeHex(GL.face, -0.25)));
+      if (fgS) { const AXy9 = 0.34 * P.sq[1], cp = [], a9 = 0.17, b9 = 0.21, L9 = 1.03, f0 = 0.98;   /* g10b: frog strap = open ring on the skull (plane y = a + b z), ends inside the eye domes behind the cups, down to the back of the head; no hoop, no struts */
+        for (let k = 0; k <= 40; k++) { const ph = f0 + (2 * Math.PI - 2 * f0) * k / 40, kk = b9 * AXz * Math.cos(ph) / AXy9, aa = a9 / AXy9, rh = (-aa * kk + Math.sqrt(Math.max(0, aa * aa * kk * kk - (1 + kk * kk) * (aa * aa - L9 * L9)))) / (1 + kk * kk); cp.push(new THREE.Vector3(AXx * rh * Math.sin(ph), a9 + b9 * AXz * rh * Math.cos(ph), AXz * rh * Math.cos(ph))); }
+        const cv = new THREE.CatmullRomCurve3(cp), hl9 = FG(new THREE.TubeGeometry(cv, 60, 0.024, 6), OUTLINE, 0, 0, 0); hl9.userData.isOutline = true; FG(new THREE.TubeGeometry(cv, 60, 0.017, 6), toon(shadeHex(GL.face, -0.25)), 0, 0, 0); }
       const ph0 = fgS ? 0 : Math.asin(THREE.MathUtils.clamp((exA + R * sx * 1.25) * 1.04 / (1.03 * sideS), 0.45, 0.985));   // round 5: the strap ends at the outer edge of the cups, not on the eyes
-      const hl = FG(new THREE.TorusGeometry(1.03, 0.1, 6, 40, Math.PI * 2 - 2 * ph0), OUTLINE, 0, 0, 0, st); hl.rotation.set(Math.PI / 2, 0, Math.PI / 2 + ph0); hl.userData.isOutline = true;
-      const r = FG(new THREE.TorusGeometry(1.03, 0.075, 6, 40, Math.PI * 2 - 2 * ph0), toon(shadeHex(GL.face, -0.25)), 0, 0, 0, st); r.rotation.set(Math.PI / 2, 0, Math.PI / 2 + ph0);   // a wide band standing proud of the head, running into both goggle cups
+      if (!fgS) { const hl = FG(new THREE.TorusGeometry(1.03, 0.1, 6, 40, Math.PI * 2 - 2 * ph0), OUTLINE, 0, 0, 0, st); hl.rotation.set(Math.PI / 2, 0, Math.PI / 2 + ph0); hl.userData.isOutline = true;
+      const r = FG(new THREE.TorusGeometry(1.03, 0.075, 6, 40, Math.PI * 2 - 2 * ph0), toon(shadeHex(GL.face, -0.25)), 0, 0, 0, st); r.rotation.set(Math.PI / 2, 0, Math.PI / 2 + ph0); }   // a wide band standing proud of the head, running into both goggle cups
     }
   }
-  if (GI.face && ['bx_head', 'h_focus', 'dv_head', 'rb_head'].includes(GI.head) && P.eye !== 'frog') { faceG.position.set(0, 0.2, -0.045); faceG.rotation.x = -0.5; }   // round 2: goggles pushed up on the forehead of eye-covering head gear
+  if (GI.face && ['bx_head', 'h_focus', 'dv_head', 'rb_head'].includes(GI.head) && P.eye !== 'frog' && !(P.wool && GI.head === 'bx_head' && ['e_sport', 'th_face'].includes(GI.face))) { faceG.position.set(0, 0.2, -0.045); faceG.rotation.x = -0.5; }   // round 2: goggles pushed up on the forehead of eye-covering head gear
+  /* g11: sheep boxing goggle drop */ if (P.wool && GI.head === 'bx_head' && ['e_sport', 'th_face'].includes(GI.face)) faceG.position.y -= 0.035;
   const neckG = new THREE.Group(); neckG.name = 'neckGear'; up.add(neckG); const neckLate = [], chestB = [];   /* p110: late neck builders; heights of shirt trims on the chest */
   const backG = new THREE.Group(); backG.name = 'backGear'; up.add(backG);
   const NK = (geo, mat, x, y, z, ol) => { const m = add(geo, mat, x, y, z, neckG); if (!ol) noOL(m); return m; }, BK = (geo, mat, x, y, z, ol) => { const m = add(geo, mat, x, y, z, backG); if (!ol) noOL(m); return m; };
@@ -3835,7 +3947,18 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       for (const [x, y, len, rot] of [[0.14, 0.2, 0.34, 0.75], [0.24, 0.1, 0.34, 1.15], [0.27, -0.02, 0.3, 1.5], [0.235, -0.112, 0.26, 1.85], [0.188, -0.182, 0.2, 2.2], [0.115, -0.232, 0.14, 2.6]]) { const f = add(new THREE.SphereGeometry(0.06, 10, 8), toon(GL.back), sd * x, y, -0.02, wg3); f.scale.set(0.7, len / 0.12, 0.28); f.rotation.z = -sd * rot; }
       noOL(add(new THREE.SphereGeometry(0.09, 10, 8), toon(0xfff3c4), sd * 0.05, 0.02, 0, wg3)).scale.set(1.2, 1.5, 0.5); }
   } else if (GI.back === 'sm_back') {   // war banner on a pole
-    const bn = new THREE.Group(); bn.position.set(0.1 * h, tc - 0.02, -chestZ(0.1 * h, tc - 0.02)-.025); bn.rotation.set(-.34, 0, -.66 * h); backG.add(bn);
+    /* g11: banner socket */ const bn = new THREE.Group();
+    const mountX = 0.115 * h, mountY = tc - 0.025, mountZ = -chestZ(mountX, mountY);
+    // Shortest measured socket that holds the pole within 16 degrees on both hands.
+    const socketDepth = { cat: 0.22, fox: 0.22, hamster: 0.19, dog: 0.25, sheep: 0.25, unicorn: 0.22, dragon: 0.22, koala: 0.22 };
+    const deep = GI.head === 'sm_head' ? (socketDepth[c.id] || 0.18) : 0.085;
+    bn.position.set(mountX + 0.065 * h, mountY, mountZ - deep);
+    bn.rotation.set(-0.14, 0, -0.13 * h);
+    backG.add(bn);
+    const link = new THREE.Vector3(0.065 * h, 0, -deep);
+    const socket = BK(new THREE.CylinderGeometry(0.017, 0.021, link.length(), 8), toon(0x473132),
+      mountX + link.x / 2, mountY, mountZ + link.z / 2);
+    socket.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), link.normalize());
     add(new THREE.CylinderGeometry(0.014, 0.014, 0.95, 6), toon(0x3a2a1a), 0, 0.42, 0, bn);
     add(new THREE.BoxGeometry(0.24, 0.46, 0.014), toon(GL.back, DS), 0.135 * h, 0.62, 0, bn); noOL(add(new THREE.CircleGeometry(0.07, 16), basic(0xf2c230, DS), 0.135 * h, 0.68, -0.009, bn)); noOL(add(new THREE.CircleGeometry(0.07, 16), basic(0xf2c230, DS), 0.135 * h, 0.68, 0.009, bn));
     noOL(add(new THREE.BoxGeometry(0.24, 0.035, 0.016), toon(0xffffff), 0.135 * h, 0.46, 0, bn)); noOL(add(new THREE.SphereGeometry(0.03, 8, 6), gold, 0, 0.91, 0, bn)); strapX(0x2a2440);
@@ -3948,7 +4071,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   else if (GI.shirt === 'st_shirt') { boxAt(0.08, 0.075, 0xe6ecf5, 0.12 * tx * h, tc + 0.07, 0.005); boxAt(0.05, 0.05, 0x3f6fd9, 0.12 * tx * h, tc + 0.075, 0.009); seam(0, cy - 0.04, 0, tc - 0.11, 0.006, toon(0xc9d2e0)); for (const dy of [0.09, 0.02, -0.05]) decal(new THREE.SphereGeometry(0.013, 8, 6), toon(0x9aa5b8), 0, tc + dy, 0.006); hoop(tc - 0.115, 0.012, toon(0x3f6fd9)); }
   else if (GI.shirt === 'ic_shirt') { for (const [x, dy, r] of [[-0.11, 0.11, 0.04], [0.11, 0.06, 0.05], [-0.02, -0.02, 0.036], [0.19, -0.04, 0.03], [-0.19, -0.03, 0.036]]) { decal(new THREE.CircleGeometry(r, 6), basic(0xffffff), x * tx, tc + dy, 0.006); decal(new THREE.CircleGeometry(r * 0.45, 6), basic(0x7fe3ff), x * tx, tc + dy, 0.009).rotateZ(Math.PI / 6); } hoop(tc - 0.115, 0.016, toon(0x7fe3ff)); hoop(tc + 0.2, 0.014, toon(0xffffff)); }
   if (GI.back === 'th_back') {   // sack over the shoulder
-    BK(new THREE.SphereGeometry(0.17, 14, 12), toon(GL.back), 0.03 * h, tc - 0.01, bz - 0.1, true).scale.set(1, 1.15, 0.85); BK(new THREE.CylinderGeometry(0.03, 0.06, 0.08, 8), toon(GL.back), 0.03 * h, tc + 0.2, bz - 0.09, true); BK(new THREE.TorusGeometry(0.05, 0.012, 5, 14), toon(0x7a5230), 0.03 * h, tc + 0.165, bz - 0.09).rotation.x = Math.PI / 2;
+    BK(new THREE.SphereGeometry(0.17, 14, 12), toon(GL.back), 0.03 * h, tc - 0.01, bz - 0.1, true).scale.set(1, 1.15, 0.85); BK(new THREE.CylinderGeometry(0.03, 0.06, 0.08, 8), toon(GL.back), 0.03 * h, tc + (c.id === 'sheep' ? 0.175 : 0.2), bz - (c.id === 'sheep' ? 0.12 : 0.09), true); BK(new THREE.TorusGeometry(0.05, 0.012, 5, 14), toon(0x7a5230), 0.03 * h, tc + (c.id === 'sheep' ? 0.15 : 0.165), bz - (c.id === 'sheep' ? 0.11 : 0.09)).rotation.x = Math.PI / 2;
     BK(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 14), gold, 0.03 * h, tc + 0.0, bz - 0.245).rotation.x = Math.PI / 2; strapX(0x7a5230);
   } else if (GI.back === 'kn_back') {   // round shield with a rim and a cross
     const sh2 = BK(new THREE.CylinderGeometry(0.2, 0.2, 0.035, 26), toon(GL.back), 0, tc + 0.04, bz - 0.06, true); sh2.rotation.x = Math.PI / 2;
@@ -3959,6 +4082,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
     const at=(x,dy,dz)=>{
       const section=1-(x/(.34*P.head*P.sq[0]+.035))**2-((y+dy-head.position.y)/(.34*P.head*P.sq[1]+.035))**2;
       if(section>0) dz=Math.min(dz,-(.34*P.head*P.sq[2]+.035)*Math.sqrt(section)-stem.position.z-.016);
+      if (GI.head && (c.id === 'cat' || c.id === 'tiger')) dz -= Math.max(0, dy - 0.1) * 0.55;
       return new THREE.Vector3(x*h,dy,dz);
     };
     const nodes=[at(-.055,-.09,.01),at(0,0,0),at(.13,.16,-.028),at(.28,.34,-.09),at(.38,.54,-.16),at(.47,.71,-.19)];
@@ -4011,6 +4135,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
     backG.updateWorldMatrix(true,true);
     const inv=backG.matrixWorld.clone().invert(), mat=new THREE.Matrix4(), p=new THREE.Vector3();
     for (const strap of straps) {
+      if (strap.geometry.parameters.radius === 0.272) continue;
       const x=strap.position.x, y=tc+.02, skin=-chestZ(x,y);
       let best=Infinity, target=null;
       for(const piece of pieces)piece.traverse(o=>{
@@ -4033,7 +4158,6 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
         p.x+=(target.x-x)*weight;p.y+=(target.y-y)*weight;p.z+=(target.z-.003+rear)*weight;
         p.applyMatrix4(undo);pos.setXYZ(j,p.x,p.y,p.z);
       }
-      strap.geometry.computeVertexNormals();strap.geometry.computeBoundingSphere();
       // Keep the visible front half of the sling outside the torso surface.
       // The rear half is fitted to the carried item above, so only the chest
       // side needs this clearance pass.
@@ -4049,6 +4173,13 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       strap.geometry.computeVertexNormals();
       strap.geometry.computeBoundingSphere();
     }
+  }
+  /* g11: final pair-specific clearance */
+  if (GI.face && ['e_sport', 'th_face'].includes(GI.face) && GI.back === 'sm_back' && ['unicorn', 'koala'].includes(c.id)) {
+    backG.position.z -= 0.16;
+  }
+  if (GI.back === 'wn_back' && GI.neck === 'n_towel' && c.id === 'koala') {
+    backG.position.z -= 0.08;
   }
   const wing = ['b_wings','an_back','dm_back','ic_back'].includes(GI.back);
   const pack = GI.back === 'pr_back' || GI.back === 'st_back';
@@ -4583,16 +4714,49 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
             root.updateMatrixWorld(true); while (tl < 0.6 && (toothLow() || eyeHitF(hkind === 'dino' ? 0.032 : 0.004))) {   /* p157 */ tl += 0.03; tg.rotation.x = r0 - tl; root.updateMatrixWorld(true); } tg.rotation.x = r0; memo.eyeTilt = tl; }
           if (tl) { tg.rotation.x -= tl; root.updateMatrixWorld(true); } }
       }
-      if (fittedFrogHat) { let ft = memo.frogTilt;   /* p173: frog hats sit behind the eye bumps */
-        const r0 = headGear.rotation.x, p0 = headGear.position.clone(), s0 = headGear.scale.clone(), put = (tl, sc, dy) => { headGear.rotation.x = r0 - tl; headGear.scale.set(s0.x * sc, s0.y, s0.z * sc); headGear.position.copy(p0); headGear.position.z -= tl * 0.033 + (1 - sc) * 0.06 + (tl && !frogBandTop ? 0.04 : 0); if (dy) headGear.translateY(dy); };   /* p182 */
-        if (ft === undefined) { const gm = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline) gm.push(m); }); const mF = new THREE.Matrix4(), invH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), bx = V.eyeX || 0.17, lim = (0.115 + 0.003) ** 2;   // the bumps: spheres of 0.115 at (+-eyeX, 0.23, 0.10) in head space
-          const near = () => { root.updateMatrixWorld(true); for (const m of gm) { const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 250)); mF.multiplyMatrices(invH, m.matrixWorld); for (let i = 0; i < pa.count; i += st) { fq.fromBufferAttribute(pa, i).applyMatrix4(mF); const dx = Math.abs(fq.x) - bx, dy = fq.y - 0.23, dz = fq.z - 0.10; if (dx * dx + dy * dy + dz * dz < lim) return true; } } return false; };
-          const gap = () => { root.updateMatrixWorld(true); let g9 = 9; for (const m of gm) { const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 250)); mF.multiplyMatrices(invSk, m.matrixWorld); for (let i = 0; i < pa.count; i += st) { const d = (fq.fromBufferAttribute(pa, i).applyMatrix4(mF).length() - 0.34) * skME; if (d < g9) g9 = d; } } return g9; };   // nearest hat point above (+) / under (-) the skull (m)
-          const g0 = gap(); ft = null;
-          const ftk = frogBandTop ? (hkind === 'mirror' ? -0.14 : frogSeat[0]) : ({ dino: -0.12, pad: -0.1, deer: -0.08, pumpkin: -0.08 })[hkind]; if (near() || frogBandTop) { search: for (const sc of [1]) for (let tl = ftk === undefined ? 0.08 : ftk, n9 = 0; n9 < 1; n9++) { let dy = 0; put(tl, sc, 0); for (let n = 0; n < 12 && gap() < Math.min(g0, 0) - 0.002; n++) { dy += 0.006; put(tl, sc, dy); } for (let n = 0; n < 12 && gap() > 0.012; n++) { dy -= 0.006; put(tl, sc, dy); } ft = [tl, sc, dy]; break search; }
-            put(0, 1, 0); }
-          memo.frogTilt = ft; }
-        if (ft) { put(ft[0], ft[1], ft[2]); root.updateMatrixWorld(true); } }
+      if (fittedFrogHat) { let ff = memo.frogFit; const AXf = [0.34 * P.sq[0], 0.34 * P.sq[1], 0.34 * P.sq[2]];   /* h02: frog hats are seated on the skull by measurement (replaces the lift / tilt search of p173 / p182 / p189) */
+        const fr0 = headGear.rotation.x;
+        /* g10b: hats with a brim and the peaked cap are worn small on the frog, perched on the skull between / behind the eye domes and tipped back: [scale, height scale, crown radius, slope of the brim plane] */
+        const perchK = { straw: [0.5, 1.0, 0.84, 0.15], tricorn: [0.5, 0.66, 0.93, 0.15], wizard: [0.5, 0.62, 0.86, 0.15], cowboy: [0.5, 0.6, 0.86, 0.15], police: [0.56, 0.8, 1.02, 0.1], deer: [0.56, 0.72, 1.02, 0.12] }[hkind];
+        if (!ff && perchK) { headGear.position.set(0, 0, 0); headGear.scale.set(1, 1, 1); root.updateMatrixWorld(true); let bm = null;
+          headGear.traverse((m) => { if (!m.isMesh || m.userData.isOutline || m.geometry.type !== 'CylinderGeometry') return; const gp = m.geometry.parameters; if (hkind === 'police' ? (gp.openEnded && gp.radiusTop === 1.0) : (!gp.openEnded && gp.radiusTop >= 1.3)) bm = m; }); let yR9 = 0;
+          if (hkind === 'deer') { headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline && m.geometry.type === 'SphereGeometry' && m.geometry.parameters.radius === 1.07) bm = m; }); yR9 = 0.32; }   // deerstalker: the rim plane of its crown
+          if (bm) { const ML = new THREE.Matrix4().copy(headGear.matrixWorld).invert().multiply(bm.matrixWorld), [s9, sv9, rc9, sl9] = perchK, p0 = new THREE.Vector3(0, yR9, 0).applyMatrix4(ML), p1 = new THREE.Vector3(1, yR9, 0).applyMatrix4(ML), p2 = new THREE.Vector3(0, yR9, 1).applyMatrix4(ML);
+            for (const p of [p0, p1, p2]) p.set(p.x * s9, p.y * sv9, p.z * s9); const n9 = p2.sub(p0).cross(p1.sub(p0)), aT = -Math.atan(sl9) - Math.atan2(n9.z, n9.y);   // plane of the brim / band after the scale -> rotation that gives it the wanted slope
+            const zC = -0.2 * AXf[2], yC = AXf[1] * Math.sqrt(Math.max(0.05, 1 - (rc9 * s9) ** 2 - (zC / AXf[2]) ** 2)) - 0.004, cy = p0.y * Math.cos(aT) - p0.z * Math.sin(aT), cz = p0.y * Math.sin(aT) + p0.z * Math.cos(aT);   // the crown stands on the skull at its sides
+            ff = memo.frogFit = [s9, sv9, (yC - cy) / AXf[1], (zC - cz) / AXf[2], aT - fr0]; memo.frogPerch = 1; } }
+        if (!ff) { headGear.position.set(0, 0, 0); headGear.scale.set(1, 1, 1); root.updateMatrixWorld(true);
+          const U = [], Wd = [], mF = new THREE.Matrix4(), invH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), eA = eyeAt[0], eRf = eA[3] * 1.17 + 0.012;   // hat points near the skull (U) and brim points (Wd), in skull radii
+          const scan = () => { U.length = 0; Wd.length = 0; root.updateMatrixWorld(true); headGear.traverse((m) => { if (!m.isMesh || m.userData.isOutline) return; const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 160)); mF.multiplyMatrices(invH, m.matrixWorld);
+            for (let i = 0; i < pa.count; i++) { fq.fromBufferAttribute(pa, i).applyMatrix4(mF); const x = fq.x / AXf[0], y = fq.y / AXf[1], z = fq.z / AXf[2], R = Math.hypot(x, y, z); if (R > 0.99 && R < 1.15) { if (i % st === 0) U.push(x, y, z); } else if (R >= 1.15 && y < 0.8) Wd.push(x, y, z); }
+            const ix = m.geometry.index, nt = (ix ? ix.count : pa.count) / 3, q9 = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];   // large faces (flat tops, brims): points inside them too
+            if (nt < 4000) for (let t = 0; t < nt; t++) { for (let k = 0; k < 3; k++) { q9[k].fromBufferAttribute(pa, ix ? ix.getX(t * 3 + k) : t * 3 + k).applyMatrix4(mF); q9[k].set(q9[k].x / AXf[0], q9[k].y / AXf[1], q9[k].z / AXf[2]); }
+              if (Math.max(q9[0].distanceToSquared(q9[1]), q9[1].distanceToSquared(q9[2]), q9[2].distanceToSquared(q9[0])) < 0.05) continue;
+              for (const [w0, w1, w2] of [[1 / 3, 1 / 3, 1 / 3], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]]) { const x = q9[0].x * w0 + q9[1].x * w1 + q9[2].x * w2, y = q9[0].y * w0 + q9[1].y * w1 + q9[2].y * w2, z = q9[0].z * w0 + q9[1].z * w1 + q9[2].z * w2, R = Math.hypot(x, y, z); if (R > 0.99 && R < 1.15) U.push(x, y, z); } } }); };
+          scan(); let rot = 0, ringBrim = false;
+          { let nF = 0, nB = 0, sz = 0, sy = 0, szz = 0, szy = 0, n = 0; for (let i = 0; i < Wd.length; i += 3) { const z = Wd[i + 2] * AXf[2], y = Wd[i + 1] * AXf[1]; if (Wd[i + 2] > 0.6) nF++; if (Wd[i + 2] < -0.6) nB++; n++; sz += z; sy += y; szz += z * z; szy += z * y; }   // a brim all round is worn level on the frog
+            if (nF > 6 && nB > 6 && ['straw', 'tricorn', 'wizard', 'cowboy'].includes(hkind)) { ringBrim = true; const b9 = (n * szy - sz * sy) / Math.max(1e-9, n * szz - sz * sz); rot = THREE.MathUtils.clamp(Math.atan(b9), -0.3, 0.3); if (Math.abs(rot) > 0.03) { headGear.rotation.x = fr0 + rot; scan(); } else rot = 0; } }
+          const yT = THREE.MathUtils.clamp((eA[1] - 1.5 * eA[3]) / AXf[1], 0.3, 0.62); let d0 = 9, dAll = 9;   // brow line under the eyes; front rim of the hat as designed
+          for (let i = 0; i < U.length; i += 3) { dAll = Math.min(dAll, U[i + 1]); if (U[i + 2] > 0.5 && Math.abs(U[i]) < 0.35) d0 = Math.min(d0, U[i + 1]); } if (d0 > 8) d0 = dAll;
+          let sV = 1, dy = 0; if (frogBandTop) dy = Math.max(0, yT - d0); else if (d0 < yT) { sV = THREE.MathUtils.clamp((1.02 - yT) / (1.02 - d0), 0.5, 1); dy = yT - sV * d0; }
+          { let v9 = 0; const yL = (eA[1] - eRf - 0.012) / AXf[1]; for (let i = 0; i < Wd.length; i += 3) if (Wd[i + 2] * AXf[2] > 0.10 && Math.abs(Math.abs(Wd[i] * AXf[0]) - Math.abs(eA[0])) < eRf + 0.01) v9 = Math.max(v9, dy + sV * Wd[i + 1] - yL + 0.02); dy -= Math.min(v9, ringBrim ? 0.25 : (hkind === 'deer' || hkind === 'police') ? 0.16 : 0); }   // only real brims and the two long peaks are lowered (a lowered cap / beanie has to be wider and stood off the head)   // a brim in front of the eyes lies under them
+          const lo = new Array(16).fill(9), sec = (i) => Math.floor(((Math.atan2(U[i], U[i + 2]) / (2 * Math.PI) + 1) % 1) * 16) % 16, rim = [];
+          for (let i = 0; i < U.length; i += 3) { const k = sec(i); lo[k] = Math.min(lo[k], U[i + 1]); } for (let i = 0; i < U.length; i += 3) if (U[i + 1] < lo[sec(i)] + 0.08) rim.push(i);
+          let best = null, bc = 1e9; const tryFit = (sH, dz, dy9) => { let gm = 9, sum = 0; for (let i = 0; i < U.length; i += 3) { const gp = Math.hypot(sH * U[i], dy9 + sV * U[i + 1], dz + sH * U[i + 2]) - 1; if (gp < gm) { gm = gp; if (gm < 0.012) return null; } }
+            for (const i of rim) sum += Math.hypot(sH * U[i], dy9 + sV * U[i + 1], dz + sH * U[i + 2]) - 1; return sum / Math.max(1, rim.length) + 0.15 * Math.abs(dz); };
+          const grid9 = (sA, sB, sS, zA, zB, zS) => { for (let sH = sA; sH > sB - 1e-6; sH -= sS) for (let dz = zA; dz < zB + 1e-6; dz += zS) { const cst = tryFit(sH, dz, dy); if (cst !== null && cst < bc) { bc = cst; best = [sH, sV, dy, dz, rot]; } } };   /* g10b: coarse grid first, the fine grid of h02 only round its best (the full fine grid was most of the 20 ms a frog hat added to its first build) */
+          for (let n = 0; n < 8 && !best; n++) { grid9(1.2, 0.7, 0.05, -0.16, 0.08, 0.04); if (best) { const b0 = best; grid9(Math.min(1.2, b0[0] + 0.0375), Math.max(0.7, b0[0] - 0.0375), 0.0125, Math.max(-0.16, b0[3] - 0.02), Math.min(0.08, b0[3] + 0.02), 0.02); } else grid9(1.2, 0.7, 0.0125, -0.16, 0.08, 0.02); if (!best) dy += 0.03; }
+          ff = memo.frogFit = best || [1, 1, 0, 0, rot]; }
+        headGear.rotation.x = fr0 + ff[4]; headGear.scale.set(ff[0], ff[1], ff[0]); headGear.position.set(0, ff[2] * AXf[1], ff[3] * AXf[2]); memo.frogTilt = [0, 1, 0]; root.updateMatrixWorld(true);
+        if (!memo.frogPerch && ['straw', 'tricorn', 'wizard', 'cowboy', 'pad'].includes(hkind)) {   /* g10b: 'pad' too - seated low and forward by h02, its cheek guards stood in the path of the racket shaft (ready stance, 16-20 mm) */   /* h02: the brim now lies under the eyes, where the racket shaft passes in the ready stance (both hands, about 48 deg from the front, 1.23-1.39 skull radii out): the brim is drawn in to 1.12 skull radii across the front, full width at the sides and behind */
+          const invH9 = new THREE.Matrix4().copy(hs.matrixWorld).invert(), m9 = new THREE.Matrix4(), i9 = new THREE.Matrix4(), R0 = 1.04, RL = 1.12; let rM = memo.frogBrimR;
+          if (rM === undefined) { rM = 0; headGear.traverse((m) => { if (!m.isMesh) return; const pa = m.geometry.attributes.position; m9.multiplyMatrices(invH9, m.matrixWorld); for (let i = 0; i < pa.count; i++) { fq.fromBufferAttribute(pa, i).applyMatrix4(m9); rM = Math.max(rM, Math.hypot(fq.x / AXf[0], fq.z / AXf[2])); } }); memo.frogBrimR = rM; }
+          if (rM > RL) headGear.traverse((m) => { if (!m.isMesh) return; const pa = m.geometry.attributes.position; m9.multiplyMatrices(invH9, m.matrixWorld); i9.copy(m9).invert(); let ch = false;
+            for (let i = 0; i < pa.count; i++) { fq.fromBufferAttribute(pa, i).applyMatrix4(m9); const ux = fq.x / AXf[0], uz = fq.z / AXf[2], R = Math.hypot(ux, uz); if (R <= R0) continue;
+              const az9 = Math.atan2(Math.abs(ux), uz), w = az9 < 1.05 ? 1 : az9 > 1.75 ? 0 : Math.cos((az9 - 1.05) / 0.7 * Math.PI / 2) ** 2; if (!w) continue;   // narrow across the whole front (a pinch only in the two racket quarters left a tongue), widening smoothly to the full brim at the sides and behind
+              const k = 1 - w * (1 - (RL - R0) / (rM - R0)), f = (R0 + (R - R0) * k) / R; fq.x *= f; fq.z *= f; fq.applyMatrix4(i9); pa.setXYZ(i, fq.x, fq.y, fq.z); ch = true; }
+            if (ch) { pa.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); } });
+          root.updateMatrixWorld(true); } }
       if (c.ear === 'bunny' && !V.lop && hkind === 'chef') {   // round 8 (p98): a smaller toque for the bunny - the ears come through its top
         let tk = memo.tallK;
         if (tk === undefined) { root.updateMatrixWorld(true); const invH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), mm = new THREE.Matrix4();
@@ -4626,10 +4790,35 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       { const hk3 = hkind || (GI.head === 'h_focus' ? 'visor' : '');   /* p151: real ear openings in closed hats (bunny, dog) */
         const COVER = ['visor', 'ninja', 'straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'beanie', 'kabuto', 'police', 'pumpkin', 'hero', 'turban', 'dino', 'pad', 'robot', 'deer'], cutEars = (((c.ear === 'bunny' && !V.lop) || c.ear === 'floppy' || c.id === 'koala') && COVER.includes(hk3)) || (c.ear === 'bunny' && !V.lop && hkind === 'royal'), cutHair = c.id === 'unicorn' && hkind !== 'astro' && hkind !== 'halo', band9 = GI.head === 'h_band' || ['antenna', 'mirror', 'horns', 'flowers'].includes(hkind), cutNew = (band9 || hkind === 'crown' || hkind === 'royal') && c.ear !== 'bunny';   /* p161 */   // unicorn: the mane locks / forelock lie OVER a band and come out of a slot at the back of a hood
         const cutSheep = c.id === 'sheep' && COVER.includes(hk3) && hk3 !== 'chef' && hk3 !== 'tricorn';   /* p163: openings for the curled horns */
-        if (fittedFrogHat && memo.frogTilt) { let fc = memo.frogCut; const ms = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline) ms.push(m); });   /* p182: openings for the eye domes */
-          if (!fc) { root.updateMatrixWorld(true); const invH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), mF = new THREE.Matrix4(), bx = V.eyeX || 0.17, rr = 0.115 + 0.02 / (hs.getWorldScale(new THREE.Vector3()).x || 1), eA = eyeAt[0], eX = Math.abs(eA[0]), eR = eA[3] * 1.17 + 0.012 / (hs.getWorldScale(new THREE.Vector3()).x || 1), gB = (x, y, z) => { const dx = Math.abs(x) - bx, dy = y - 0.23, dz = z - 0.10, ex9 = Math.abs(x) - eX, ey9 = y - eA[1], ez9 = z - eA[2] + 0.02; return Math.min(Math.sqrt(dx * dx + dy * dy + dz * dz) - rr, Math.sqrt(ex9 * ex9 + ey9 * ey9 + ez9 * ez9) - eR); };   /* p189: the eyes themselves stay free too (they stand in front of the domes) */
-            fc = memo.frogCut = ms.map((m) => { mF.multiplyMatrices(invH, m.matrixWorld); return fitClipTris(m.geometry, mF.elements, gB, 2); }); }
-          fc.forEach((c9, i) => { const m = ms[i]; if (!c9 || !m) return; const g0 = m.geometry, ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(c9[0], 3)); ng.setAttribute('normal', new THREE.BufferAttribute(c9[1], 3)); ng.type = g0.type; ng.parameters = g0.parameters; for (const ch of m.children) if (ch.isMesh && ch.geometry === g0) ch.geometry = ng; m.geometry = ng; if (!c9[0].length) m.visible = false; }); }
+        if (fittedFrogHat && memo.frogTilt) { let fc = memo.frogCut; const ms = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.fitHem) ms.push(m); });   /* p182: openings for the eye domes */   /* h02: hulls too */
+          if (hkind === 'turban') { root.updateMatrixWorld(true); const iH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), mT = new THREE.Matrix4(), iT = new THREE.Matrix4(), ax = 0.34 * P.sq[0], ay = 0.34 * P.sq[1], az = 0.34 * P.sq[2];   /* g10b: the cloth on the crown lies on the flat skull of the frog (lowered with the rolls it sank to the skull: the dark patch on the frog's crown showed through it from behind) */
+            for (const m of ms) { if (m.geometry.type !== 'SphereGeometry') continue; const pa = m.geometry.attributes.position; mT.multiplyMatrices(iH, m.matrixWorld); iT.copy(mT).invert(); let ch = false;
+              for (let i = 0; i < pa.count; i++) { fq.fromBufferAttribute(pa, i).applyMatrix4(mT); const R = Math.sqrt((fq.x / ax) ** 2 + (fq.y / ay) ** 2 + (fq.z / az) ** 2); if (R < 1.06 && R > 0.3) { fq.multiplyScalar(1.06 / R).applyMatrix4(iT); pa.setXYZ(i, fq.x, fq.y, fq.z); ch = true; } }
+              if (ch) { pa.needsUpdate = true; m.geometry.computeVertexNormals(); } } }
+          if (!fc) { root.updateMatrixWorld(true); const invH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), mF = new THREE.Matrix4(), bx = (V.eyeX || 0.17) * fx, rr = 0.115 + 0.02 / (hs.getWorldScale(new THREE.Vector3()).x || 1), eA = [eyeAt[0][0] * fx, eyeAt[0][1] * fy, eyeAt[0][2] * fz, eyeAt[0][3]], eX = Math.abs(eA[0]),   /* g10b: where the domes and eyes really are */ eR = eA[3] * 1.17 + 0.012 / (hs.getWorldScale(new THREE.Vector3()).x || 1), AX9 = [0.34 * P.sq[0], 0.34 * P.sq[1], 0.34 * P.sq[2], 0.34 * Math.min(P.sq[0], P.sq[1], P.sq[2])], skC9 = hkind === 'pad' || /* g11: frog boxing guard lining */ !!memo.frogPerch || GI.head === 'h_focus' || ['chef', 'deer', 'visor', 'turban', 'police', 'straw', 'tricorn', 'wizard', 'cowboy'].includes(hkind), gB = (x, y, z, eyeOnly, noNear) => { const dx = Math.abs(x) - bx, dy = y - 0.23 * fy, dz = z - 0.10 * fz, ex9 = Math.abs(x) - eX, ey9 = y - eA[1], ez9 = z - eA[2] + 0.02; let g9 = Math.min(Math.sqrt(dx * dx + dy * dy + dz * dz) - rr, Math.sqrt(ex9 * ex9 + ey9 * ey9 + ez9 * ez9) - eR - 0.022, Math.max(Math.abs(ex9) - eR, eA[2] - 0.03 - z, eA[1] - eR - 0.006 - y, y - eA[1] - eR - 0.01));   /* h02: also what stands before the eye */ if (!memo.frogPerch && !noNear) { const zs9 = z < 0.10 ? z - 0.10 : z > eA[2] + 0.03 ? z - eA[2] - 0.03 : 0; g9 = Math.min(g9, Math.max(Math.sqrt(ex9 * ex9 + zs9 * zs9) - eR, y - eA[1], eA[1] - eR - 0.08 - y)); }   /* g10b: under the eye a round-ended slot (was a box out to 1.2 skull radii: stepped cuts) */ return g9; };   /* p189: the eyes themselves stay free too (they stand in front of the domes) */
+            fc = memo.frogCut = ms.map((m) => { if (hkind === 'antenna' && m.geometry.type === 'CylinderGeometry' && m.geometry.parameters.radiusTop < 0.05) return null;   /* the two thin feeler stalks stand between the eye domes: never cut (cut, the balls floated) */ mF.multiplyMatrices(invH, m.matrixWorld); let c1 = fitClipAdapt(m.geometry, mF.elements, GI.head === 'h_focus' && m.geometry.type === 'CylinderGeometry' && m.geometry.parameters.thetaLength === 2.1 ? (x, y, z) => Math.min(gB(x, y, z, 0, 1), eX - eR - Math.abs(x)) : gB, m.userData.isOutline ? 0.03 : 0.016, m.userData.isOutline ? 0.1 : 0.07);   /* g10b: the bill of the cap is a tongue between the eyes (the eyes stand where its outer thirds would be: they were cut into steps); outline hulls are cut coarser */
+              if (skC9 && !m.userData.isOutline) { const c2 = fitClipAdapt(c1 ? { index: null, attributes: { position: { array: c1[0] }, normal: { array: c1[1] } } } : m.geometry, mF.elements, (x, y, z) => (Math.sqrt((x / AX9[0]) ** 2 + (y / AX9[1]) ** 2 + (z / AX9[2]) ** 2) - 0.995) * AX9[3], 0.06, 0.12); if (c2) c1 = [c2[0], c2[1], c1 ? c1[2] : null]; }   /* g10b: nothing of a brim / flat top / band stays under the skull surface (a second, coarse pass: that edge lies on the skull and is not seen) */
+              return c1; });   /* g10b: adaptive clip (h01) instead of the fixed split + linear clip of h02: stepped edges on peaks and flat tops */
+            if (!(frogBandTop || memo.frogPerch || ['straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'police', 'pad'].includes(hkind))) { /* h02: hem = the cut edges chained into lines (head space -> hat space) */   /* g10b: only where a hem is made */ const segs = [], q3 = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], on = [false, false, false], toG = new THREE.Matrix4().copy(headGear.matrixWorld).invert().multiply(hs.matrixWorld);
+              fc.forEach((c9, i) => { const m = ms[i]; if (!c9 || !m || m.userData.isOutline || c9[0].length < 9 || (m.material && m.material.transparent)) return; mF.multiplyMatrices(invH, m.matrixWorld); const p = c9[2] || [];   /* g10b: the cut edges come with the clip (they were found again by testing every vertex of every face) */
+                for (let t = 0; t + 5 < p.length; t += 6) { q3[0].set(p[t], p[t + 1], p[t + 2]).applyMatrix4(mF); q3[1].set(p[t + 3], p[t + 4], p[t + 5]).applyMatrix4(mF); if (q3[0].distanceToSquared(q3[1]) > 1e-7) segs.push([q3[0].x, q3[0].y, q3[0].z, q3[1].x, q3[1].y, q3[1].z, i]); } });
+              const key = (x, y, z) => Math.round(x / 0.003) + '|' + Math.round(y / 0.003) + '|' + Math.round(z / 0.003), ends = new Map(), used = new Uint8Array(segs.length);
+              segs.forEach((sg, j) => { for (const e of [0, 3]) { const k = key(sg[e], sg[e + 1], sg[e + 2]); if (!ends.has(k)) ends.set(k, []); ends.get(k).push(j); } });
+              const lines = []; for (let j = 0; j < segs.length; j++) { if (used[j]) continue; used[j] = 1; const pl = [segs[j].slice(0, 3), segs[j].slice(3, 6)];
+                for (const front of [false, true]) for (;;) { const tip = front ? pl[0] : pl[pl.length - 1], cand = (ends.get(key(tip[0], tip[1], tip[2])) || []).find((q) => !used[q]); if (cand === undefined) break; used[cand] = 1; const sg = segs[cand], nearA = Math.hypot(sg[0] - tip[0], sg[1] - tip[1], sg[2] - tip[2]) < Math.hypot(sg[3] - tip[0], sg[4] - tip[1], sg[5] - tip[2]), nx = nearA ? sg.slice(3, 6) : sg.slice(0, 3); if (front) pl.unshift(nx); else pl.push(nx); }
+                let len = 0; for (let k = 1; k < pl.length; k++) len += Math.hypot(pl[k][0] - pl[k - 1][0], pl[k][1] - pl[k - 1][1], pl[k][2] - pl[k - 1][2]); if (len > 0.06) lines.push([len, pl]); }
+              lines.sort((p9, q9) => q9[0] - p9[0]); const kept = [], hems9 = [];
+              const sideN = [0, 0]; for (const [len, pl] of lines) { let mx = 0, mR = 0; for (const p of pl) { mx += p[0]; mR += Math.hypot(p[0] / (0.34 * P.sq[0]), p[1] / (0.34 * P.sq[1]), p[2] / (0.34 * P.sq[2])); } mx /= pl.length; mR /= pl.length; const sd9 = mx < 0 ? 0 : 1; if (frogBandTop || ['straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'police'].includes(hkind) || mR > 1.12 || sideN[sd9] >= 1) continue;   /* g10b: no hem on bands (the hem of the horn band dipped 3 mm into the head) */   // brim / tall hats: the openings are windows in the crown, no hem line   // one hem per eye opening, on the shell
+                let nearN = 0; for (const p of pl) { let dn = 9; for (const kp of kept) for (let k = 0; k < kp.length; k += 2) dn = Math.min(dn, Math.hypot(p[0] - kp[k][0], p[1] - kp[k][1], p[2] - kp[k][2])); if (dn < 0.016) nearN++; } if (nearN > 0.5 * pl.length) continue; kept.push(pl); sideN[sd9]++;
+                const thin = [pl[0]]; for (let k = 1; k < pl.length; k++) { const l9 = thin[thin.length - 1]; if (Math.hypot(pl[k][0] - l9[0], pl[k][1] - l9[1], pl[k][2] - l9[2]) > 0.012 || k === pl.length - 1) thin.push(pl[k]); }
+                const closed = thin.length > 5 && Math.hypot(thin[0][0] - thin[thin.length - 1][0], thin[0][1] - thin[thin.length - 1][1], thin[0][2] - thin[thin.length - 1][2]) < 0.014; if (closed) thin.pop(); if (thin.length < 3) continue;
+                { let nearEye = false; const cv9 = new THREE.CatmullRomCurve3(thin.map((p) => new THREE.Vector3(p[0], p[1], p[2])), closed).getPoints(thin.length * 4); for (const q of cv9) if (Math.hypot(Math.abs(q.x) - eX, q.y - eA[1], q.z - eA[2] + 0.02) < eR + 0.012) nearEye = true; if (nearEye) { kept.pop(); sideN[sd9]--; continue; } }   // the smoothed line must stay clear of the eye
+                const flat = []; for (const p of thin) { fq.set(p[0], p[1], p[2]); const R9 = Math.sqrt((fq.x / AX9[0]) ** 2 + (fq.y / AX9[1]) ** 2 + (fq.z / AX9[2]) ** 2); if (R9 < 1.03 && R9 > 0.3) fq.multiplyScalar(1.03 / R9);   /* g10b: the hem lies on the skull, not in it */ fq.applyMatrix4(toG); flat.push(fq.x, fq.y, fq.z); } hems9.push([closed, flat]); }
+              memo.frogHem = hems9; } }
+          fc.forEach((c9, i) => { const m = ms[i]; if (!c9 || !m) return; const g0 = m.geometry, ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(c9[0], 3)); ng.setAttribute('normal', new THREE.BufferAttribute(c9[1], 3)); ng.type = g0.type; ng.parameters = g0.parameters; for (const ch of m.children) if (ch.isMesh && ch.geometry === g0) ch.geometry = ng; m.geometry = ng; if (!c9[0].length) m.visible = false; });
+          if (memo.frogHem && memo.frogHem.length) { const hemM = toon(shadeHex(GL.head, -0.35)), hw = headGear.getWorldScale(new THREE.Vector3());   /* h02 */
+            if (!memo.frogHemG) memo.frogHemG = memo.frogHem.map(([closed, fl]) => { const pts = []; for (let i = 0; i < fl.length; i += 3) pts.push(new THREE.Vector3(fl[i], fl[i + 1], fl[i + 2])); const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), pts.length * 3, 0.0065 / (hw.x || 1), 4, closed); return [tg.attributes.position.array, tg.attributes.normal.array, tg.index.array]; });   /* g10b: the hem tubes are worked out once; a repeat build wraps the same arrays */
+            for (const [p9, n9, i9] of memo.frogHemG) { const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(p9, 3)); tg.setAttribute('normal', new THREE.BufferAttribute(n9, 3)); tg.setIndex(new THREE.BufferAttribute(i9, 1)); const hem = new THREE.Mesh(tg, hemM); hem.userData.noOutline = true; hem.userData.fitHem = true; headGear.add(hem); } } }
         if (cutEars || cutHair || cutNew || cutSheep) {
           const cutEnt = (cutEars || cutNew ? earAll : []).concat(cutHair || cutNew ? maneAll.concat(markTop) : []).concat(cutHair && COVER.includes(hk3) ? hornParts.filter((h) => h.geometry && h.geometry.type === 'ConeGeometry') : cutNew ? hornParts : []);   /* p161 */
           const gms = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline) gms.push(m); }); let cuts = memo.earCut;
@@ -4713,17 +4902,80 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
             const t = new THREE.Vector3(ce.x * (1 - K[0]), (ce.y + sd * rimY) * (1 - K[1]), ce.z * (1 - K[2]) + sd * DRr * K[3]).multiply(headGear.scale).applyQuaternion(headGear.quaternion);
             headGear.position.add(t); headGear.scale.x *= K[0]; headGear.scale.y *= K[1]; headGear.scale.z *= K[2]; fitBubbleK = K;
             headGear.updateWorldMatrix(true, true); inv.copy(dome.matrixWorld).invert();
-            { const sm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };   /* p156: flattened lower front quarters */
+            let hLobe = null; { const sm = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };   /* p156: flattened lower front quarters */
               const wz = (x, y, z) => { const az = Math.atan2(Math.abs(x), z), u = Math.abs(az - 0.87) / 0.87; return (u >= 1 ? 0 : Math.cos(u * Math.PI / 2) ** 2) * sm((0.35 - y) / 0.35); };   /* p167: one wide lobe */   // x, y, z in bubble radii
               let F = memo.cheekG;
               if (F === undefined) { F = 0.86; const dp2 = dome.geometry.attributes.position, NB2 = 24, pr2 = new Array(NB2 + 1).fill(0);   // helmet profile (radius by height, bubble radii); below the rim: inside of the collar tube
                 for (let i = 0; i < dp2.count; i++) { const bn = THREE.MathUtils.clamp(Math.round((dp2.getY(i) / DRr - yr) / (1 - yr) * NB2), 0, NB2); pr2[bn] = Math.max(pr2[bn], Math.hypot(dp2.getX(i), dp2.getZ(i)) / DRr); } for (let i = 1; i <= NB2; i++) if (!pr2[i]) pr2[i] = pr2[i - 1];
-                for (const q of pts) { const x = q.x / K[0], z = (q.z - K[3]) / K[2], y = yr + (q.y - yr) / K[1]; if (y < yr - 0.3) continue; const w = wz(x, y, z); if (w < 0.05) continue; const pf = y >= yr ? pr2[THREE.MathUtils.clamp(Math.round((y - yr) / (1 - yr) * NB2), 0, NB2)] : pr2[0] - 0.14; F = Math.max(F, 1 - (1 - Math.hypot(x, z) / (0.94 * Math.max(0.2, pf))) / w); } F = Math.min(1, F); memo.cheekG = F; }
-              if (K[0] < 1.2 || K[2] > 1.5) F = 1;   // wide bubbles reach the racket; not the long one of the unicorn (stretch in depth 1.66)   // only the wide bubbles (cat, dog, koala ...) reach the racket; the others keep the round collar
+                for (const q of pts) { const x = q.x / K[0], z = (q.z - K[3]) / K[2], y = yr + (q.y - yr) / K[1]; if (y < yr - 0.3) continue; const w = wz(x, y, z); if (w < 0.05) continue; const pf = y >= yr ? pr2[THREE.MathUtils.clamp(Math.round((y - yr) / (1 - yr) * NB2), 0, NB2)] : pr2[0] - 0.14; F = Math.max(F, 1 - (1 - Math.hypot(x, z) / (0.985 * Math.max(0.2, pf))) / w); } F = Math.min(1, F); memo.cheekG = F; }
+              if (K[0] < 1.2) F = 1;   /* h01: the long bubble of the unicorn is flattened too (its racket head stood 5-7 cm inside the glass with a back item) */ hLobe = [wz, F];   // wide bubbles reach the racket; not the long one of the unicorn (stretch in depth 1.66)   // only the wide bubbles (cat, dog, koala ...) reach the racket; the others keep the round collar
               if (F < 0.995) { const mm = new THREE.Matrix4(), mi = new THREE.Matrix4();
-                headGear.traverse((m) => { if (!m.isMesh || m.userData.isOutline) return; const pa = m.geometry.attributes.position; mm.multiplyMatrices(inv, m.matrixWorld); mi.copy(mm).invert(); let ch = false;
+                headGear.traverse((m) => { if (!m.isMesh || m.userData.isOutline || !(m.geometry.type === 'SphereGeometry' && m.material.transparent)) return;   /* h01: glass only */ const pa = m.geometry.attributes.position; mm.multiplyMatrices(inv, m.matrixWorld); mi.copy(mm).invert(); let ch = false;
                   for (let i = 0; i < pa.count; i++) { fv.fromBufferAttribute(pa, i).applyMatrix4(mm); const w = wz(fv.x / DRr, fv.y / DRr, fv.z / DRr); if (w < 1e-3) continue; const f = 1 - w * (1 - F); fv.x *= f; fv.z *= f; fv.applyMatrix4(mi); pa.setXYZ(i, fv.x, fv.y, fv.z); ch = true; }
-                  if (ch) { pa.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); } }); } } }
+                  if (ch) { pa.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); } }); } }
+            { /* h01: collar ring fitted to the neck line, glass closed onto it, neck seal below */
+              root.updateMatrixWorld(true); inv.copy(dome.matrixWorld).invert();
+              const hW = new THREE.Matrix4().copy(dome.matrixWorld), hsx = fv.setFromMatrixColumn(hW, 0).length(), hsy = fv.setFromMatrixColumn(hW, 1).length(), hsz = fv.setFromMatrixColumn(hW, 2).length();
+              const hTor = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline && m.geometry.type === 'TorusGeometry') hTor.push(m); });
+              const hBig = hTor.reduce((p, q) => (!p || q.geometry.parameters.tube > p.geometry.parameters.tube ? q : p), null);
+              if (hBig) { const CRt = hBig.geometry.parameters.radius, tubeC = hBig.geometry.parameters.tube, hc = hBig.localToWorld(new THREE.Vector3()).applyMatrix4(inv);
+                const Yc = hc.y * hsy, Z0 = hc.z * hsz, A0 = CRt * hsx, B0 = CRt * hsz, tw = tubeC * Math.min(hsx / K[0], hsz / K[2]), twh = 0.6 * tw, Yb = 0.18 * DRr * hsy;
+                const skC = skull.getWorldPosition(new THREE.Vector3()).applyMatrix4(inv), Ys = skC.y * hsy, Zs = skC.z * hsz, Rys = 0.34 * fv.setFromMatrixColumn(skull.matrixWorld, 1).length();
+                let hC = memo.collar;
+                if (!hC) { const hp = [], hw9 = [], hskip = new Set([headGear, faceG, neckG]), Ylo = Ys - Rys * 1.02, hT = new THREE.Matrix4();   // head points (metres, bubble axes) from the under side of the head to the widest part of the bubble
+                  const htake = (o) => { if (hskip.has(o) || !o.visible) return; if (o.isMesh && !o.userData.isOutline && o.geometry.attributes.position && !(o.material && o.material.transparent)) { const pa = o.geometry.attributes.position, wk9 = o.geometry.type === 'CylinderGeometry' && o.geometry.parameters.radiusTop === 0.0045 ? 1 : 0; hT.multiplyMatrices(inv, o.matrixWorld);   /* g10b: wk9 = a whisker */
+                      for (let i = 0; i < pa.count; i++) { fv.fromBufferAttribute(pa, i).applyMatrix4(hT); const Y = fv.y * hsy; if (Y > Ylo && Y < Yb) { hp.push(fv.x * hsx, Y, fv.z * hsz); hw9.push(wk9); } } } for (const k of o.children) htake(k); };
+                  head.updateWorldMatrix(true, true); htake(head);
+                  const wzD = (X, Z) => (hLobe ? hLobe[0](X / hsx / DRr, yr, Z / hsz / DRr) : 0);   // weight of the lobe in a direction (at rim height)
+                  // collar: smallest ellipse (of a few aspect ratios) round the head points in the collar band, 8 mm clear
+                  // (each band point is pushed out by the reach of the tube at its height, so the ellipse is the centre line of the tube)
+                  let xm = 0, zf = -9, zb = 9; const band = [], gC = 0.008; for (let i = 0; i < hp.length; i += 3) { const dy = Math.abs(hp[i + 1] - Yc) / (1.08 * tw); if (dy >= 1) continue; const r = Math.hypot(hp[i], hp[i + 2] - Zs) || 1e-6, k = (hw9[i / 3] ? r + 0.002 : r + twh * Math.sqrt(1 - dy * dy) + gC) / r,   /* g10b: a whisker tip may end inside the collar tube (the ring of cat / tiger / otter was as wide as the whiskers plus the tube plus 8 mm) */ bx = hp[i] * k, bz = Zs + (hp[i + 2] - Zs) * k; band.push(bx, bz); xm = Math.max(xm, Math.abs(bx)); zf = Math.max(zf, bz); zb = Math.min(zb, bz); }
+                  if (!band.length) { xm = A0; zf = Z0 + B0; zb = Z0 - B0; }
+                  const cz = (zf + zb) / 2; let ba = 0, bb = 0, bar = 1e9;
+                  for (let k = 0; k < 12; k++) { const a = xm * (1 + 0.04 * k) + 1e-4; let bq = (zf - zb) / 2; for (let i = 0; i < band.length; i += 2) { const u = 1 - (band[i] / a) ** 2; if (u > 1e-4) bq = Math.max(bq, Math.abs(band[i + 1] - cz) / Math.sqrt(u)); else bq = 9; } if (a * bq < bar) { bar = a * bq; ba = a; bb = bq; } }
+                  // never outside the old rim (the racket clearance of the ready stance was measured with it): the forward / backward shift of the ring is taken back until the new ellipse lies inside the old one
+                  // (old rim and new ring both carry the p156 lobe: pulled in at the lower front quarters as far as the head allows)
+                  let ac = Math.min(ba, A0), bc = bb, pw = 1.6, czq = cz, Fc = 1; { let ok9 = false, fU9 = 1; const F0 = hLobe ? hLobe[1] : 1;
+                    for (const lam of [1, 0.75, 0.5, 0.25, 0]) { const c9 = Z0 + lam * (cz - Z0); let b9 = 0; for (let i = 0; i < band.length; i += 2) { const u = 1 - (band[i] / ac) ** 2; b9 = Math.max(b9, u > 1e-4 ? Math.abs(band[i + 1] - c9) / Math.sqrt(u) : 9); } if (!band.length) b9 = bb;
+                      let f9 = F0; for (let i = 0; i < band.length && b9 < 8; i += 2) { const w = wzD(band[i], band[i + 1]); if (w > 0.02) f9 = Math.max(f9, 1 - (1 - Math.hypot(band[i] / ac, (band[i + 1] - c9) / b9)) / w); } f9 = Math.min(1, f9);
+                      let in9 = false; for (const fT of [1, 0.985, 0.97, 0.955, 0.94, 0.92, 0.9, 0.88, 0.86].filter((q) => q > f9 + 1e-6).concat([f9])) { if (b9 >= 8) break; let ok9 = true; const f9 = fT;   /* g10b: the ring is dented only as far as it must be to stay inside the old rim (it carried the whole dent of the old rim: wavy front quarters on the dog) */ for (let k = 0; k < 64 && ok9; k++) { const th = k / 64 * 2 * Math.PI, l9 = 1 - wzD(Math.sin(th) * ac, c9 + Math.cos(th) * b9) * (1 - f9), px = Math.sin(th) * ac * l9, pz = c9 + Math.cos(th) * b9 * l9, lo9 = 1 - wzD(px, pz) * (1 - F0); if ((px / A0) ** 2 + ((pz - Z0) / B0) ** 2 > lo9 * lo9 * 1.0004) ok9 = false; } if (ok9) { in9 = true; fU9 = fT; break; } }
+                      if (in9) { czq = c9; bc = b9; Fc = fU9; ok9 = true; break; } }
+                    if (!ok9) { ac = A0; bc = B0; czq = Z0; Fc = F0; } }
+                  // glass: the section at height Y is the old one scaled by 1 + (new rim / old rim - 1) * t^pw, t = 0 at the widest part, 1 at the rim
+                  const dp = dome.geometry.attributes.position, NB = 24, pr = new Array(NB + 1).fill(0); for (let i = 0; i < dp.count; i++) { const bn = THREE.MathUtils.clamp(Math.round((dp.getY(i) / DRr - yr) / (1 - yr) * NB), 0, NB); pr[bn] = Math.max(pr[bn], Math.hypot(dp.getX(i), dp.getZ(i))); } for (let i = 1; i <= NB; i++) if (!pr[i]) pr[i] = pr[i - 1];
+                  const prAt = (y) => { const f = THREE.MathUtils.clamp((y / DRr - yr) / (1 - yr) * NB, 0, NB - 1e-6), i0 = Math.floor(f); return pr[i0] + (pr[i0 + 1] - pr[i0]) * (f - i0); };
+                  const gq = []; for (let i = 0; i < hp.length; i += 3) { const Y = hp[i + 1]; if (Y < Yc + 1.08 * tw) continue; { const p9 = prAt(Y / hsy) * (hLobe ? hLobe[1] : 1), z9 = Z0 * THREE.MathUtils.clamp(Y / hsy / rimY, 0, 1) ** 2, aL = p9 * hsx * Math.min(1, ac / A0) - 0.006, bL = p9 * hsz * Math.min(1, bc / B0) - 0.006, dz9 = Math.max(Math.abs(hp[i + 2] - z9), Math.abs(hp[i + 2] - z9 - (czq - Z0))); if (aL > 0 && bL > 0 && (hp[i] / aL) ** 2 + (dz9 / bL) ** 2 < 1) continue; }   /* cannot touch the glass whatever the search does */ const lf = hLobe ? 1 - hLobe[0](hp[i] / hsx / DRr, Y / hsy / DRr, hp[i + 2] / hsz / DRr) * (1 - hLobe[1]) : 1; gq.push(hp[i], hp[i + 2], (Yb - Y) / (Yb - Yc), prAt(Y / hsy) * lf, Z0 * THREE.MathUtils.clamp(Y / hsy / rimY, 0, 1) ** 2); }   /* g10b: what does not change in the search below is worked out once per point (same numbers as h01) */
+                  const inGlass = () => { const ka = ac / A0 - 1, kb = bc / B0 - 1, kz = czq - Z0; for (let i = 0; i < gq.length; i += 5) { const w = Math.pow(gq[i + 2], pw), a1 = gq[i + 3] * hsx * (1 + ka * w) - 0.006, b1 = gq[i + 3] * hsz * (1 + kb * w) - 0.006, z1 = gq[i + 4] + kz * w; if ((gq[i] / a1) ** 2 + ((gq[i + 1] - z1) / b1) ** 2 > 1) return false; } return true; };
+                  search: for (let n = 0; n < 10; n++) { for (const q of [1.6, 2.2, 3, 4, 6, 9]) { pw = q; if (inGlass()) break search; } ac = Math.min(A0, ac * 1.04); bc = Math.min(B0, bc * 1.04); }
+                  // neck seal: rows of the ring ellipse shrunk like the skull under it, pushed out where something of the head is wider
+                  const NT = 40, NR = 7, Y0 = Yc - 0.3 * tw, Y1 = Ys - Rys * 0.985, fc = Math.sqrt(Math.max(0.05, 1 - ((Yc - Ys) / Rys) ** 2)); /* g11: unit seal radius */
+                  const rowF = (Y) => Math.sqrt(Math.max(0.03, 1 - ((Y - Ys) / Rys) ** 2)) / fc;
+                  const hInv = new THREE.Matrix4().copy(headGear.matrixWorld).invert().multiply(dome.matrixWorld), sp = [];
+                  for (let j = 0; j <= NR; j++) { const Y = Y0 + (Y1 - Y0) * j / NR, f = Math.min(1, rowF(Y)), zc = Zs + (czq - Zs) * f; for (let k = 0; k < NT; k++) { const th = k / NT * 2 * Math.PI, e = (1 - wzD(Math.sin(th) * ac, czq + Math.cos(th) * bc) * (1 - Fc)); fv.set(Math.sin(th) * ac * f * e / hsx, Y / hsy, (zc + Math.cos(th) * bc * f * e) / hsz).applyMatrix4(hInv); sp.push(fv.x, fv.y, fv.z); } }
+                  const si = []; for (let j = 0; j < NR; j++) for (let k = 0; k < NT; k++) { const p0 = j * NT + k, p1 = j * NT + (k + 1) % NT, p2 = p0 + NT, p3 = p1 + NT; si.push(p0, p1, p2, p1, p3, p2); }
+                  let sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(sp), 3)); sg.setIndex(si); sg.computeVertexNormals();
+                  // cut where the seal enters the torso / a sleeve ball, and above a neck item
+                  const balls = []; up.traverse((m) => { if (m.isMesh && !m.userData.isOutline && m.geometry.type === 'SphereGeometry' && m.geometry.parameters.radius === 0.076) balls.push([m.getWorldPosition(new THREE.Vector3()), 0.076 * fq.setFromMatrixScale(m.matrixWorld).x]); });
+                  let nTop = -9; if (GI.neck) { const nb = new THREE.Box3().setFromObject(neckG); if (nb.max.y > nb.min.y) nTop = nb.max.y + 0.004; }
+                  const sv = new THREE.Vector3(), gS = (x, y, z) => { sv.set(x, y, z); let d = (y - nTop) / 0.27; for (const [bc9, br9] of balls) d = Math.min(d, sv.distanceTo(bc9) / br9 - 1 + 0.02); sv.applyMatrix4(invUp); d = Math.min(d, Math.sqrt((sv.x / (0.27 * tx)) ** 2 + ((sv.y - tc) / (0.27 * ty)) ** 2 + (sv.z / (0.27 * tz)) ** 2) - 1 + 0.015); if (sv.y > 0.30 && sv.y < 0.43) d = Math.min(d, Math.sqrt((sv.x / (0.225 * tx)) ** 2 + (sv.z / (0.198 * tz)) ** 2) - 1 + 0.015); return d; };
+                  const cl = fitClipTris(sg, headGear.matrixWorld.elements, gS, 1); let sk = null;
+                  if (cl) sk = cl[0].length >= 9 ? [cl[0], cl[1]] : null; else { sg = sg.toNonIndexed(); sk = [sg.attributes.position.array, sg.attributes.normal.array]; }
+                  hC = memo.collar = { ac, bc, cz: czq, pw, sk, Fc }; }
+                // apply: tori (world-round tube on the new ring), glass and its highlights
+                const tvO = tubeC * fv.setFromMatrixColumn(hBig.matrixWorld, 2).length(), hm = new THREE.Matrix4(), hi = new THREE.Matrix4(), ac = hC.ac, bc = hC.bc, cz = hC.cz, pw = hC.pw, gFirst = !hC.geo; let gi9 = 0; if (gFirst) hC.geo = [];
+                headGear.traverse((m) => { if (!m.isMesh || m.userData.isOutline) return; const isT = m.geometry.type === 'TorusGeometry', isG = m.geometry.type === 'SphereGeometry' && m.material.transparent; if (!isT && !isG) return;
+                  const pa = m.geometry.attributes.position; if (!gFirst) { const g9 = hC.geo[gi9++], na = m.geometry.attributes.normal; pa.array.set(g9[0]); pa.needsUpdate = true; na.array.set(g9[1]); na.needsUpdate = true; m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); return; }   /* g10b: a repeat build copies the shaped ring / glass */ hm.multiplyMatrices(inv, m.matrixWorld); hi.copy(hm).invert();
+                  for (let i = 0; i < pa.count; i++) { fv.fromBufferAttribute(pa, i).applyMatrix4(hm); let X = fv.x * hsx, Y = fv.y * hsy, Z = fv.z * hsz;
+                    if (isT) { const th = Math.atan2(X / A0, (Z - Z0) / B0), rn = Math.hypot(X / A0, (Z - Z0) / B0), da = (rn - 1) * CRt / tubeC, db = (Y - Yc) / tvO;   // tube offsets in tube radii
+                      const l9 = 1 - (hLobe ? hLobe[0](Math.sin(th) * ac / hsx / DRr, yr, (cz + Math.cos(th) * bc) / hsz / DRr) : 0) * (1 - hC.Fc), ex9 = Math.sin(th) * ac * l9, ez9 = Math.cos(th) * bc * l9, el = Math.hypot(ex9, ez9) || 1; X = ex9 * (1 + da * twh / el); Z = cz + ez9 * (1 + da * twh / el); Y = Yc + db * Math.min(tw, tvO); }
+                    else { if (Y >= Yb) continue; const t = Math.min(1, (Yb - Y) / (Yb - Yc)), w = Math.pow(t, pw), bl = THREE.MathUtils.clamp(Y / hsy / rimY, 0, 1) ** 2, z0 = Z0 * bl; const ro = Math.hypot(X, Z - z0); X *= 1 + (ac / A0 - 1) * w; Z = z0 + (cz - Z0) * w + (Z - z0) * (1 + (bc / B0 - 1) * w);
+                      if (hLobe && hC.Fc > hLobe[1] + 1e-4) { const zq = z0 + (cz - Z0) * w, wv = hLobe[0](X / hsx, yr, Z / hsz), fl = 1 + ((1 - wv * (1 - hC.Fc)) / (1 - wv * (1 - hLobe[1])) - 1) * w; X *= fl; Z = zq + (Z - zq) * fl; }   /* g10b: the dent of the glass fades towards the rim as far as the ring is less dented */
+                      const rn9 = Math.hypot(X, Z - z0); if (rn9 > ro && rn9 > 1e-6) { X *= ro / rn9; Z = z0 + (Z - z0) * ro / rn9; } }   // never further from the axis than the old glass
+                    fv.set(X / hsx, Y / hsy, Z / hsz).applyMatrix4(hi); pa.setXYZ(i, fv.x, fv.y, fv.z); }
+                  pa.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingBox(); m.geometry.computeBoundingSphere(); hC.geo.push([pa.array.slice(), m.geometry.attributes.normal.array.slice()]); });
+                if (hC.sk) { const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(hC.sk[0], 3)); sg.setAttribute('normal', new THREE.BufferAttribute(hC.sk[1], 3));
+                  const sm9 = new THREE.Mesh(sg, hBig.material); sm9.userData.noOutline = true; sm9.userData.fitSeal = true; headGear.add(sm9); }
+                root.updateMatrixWorld(true); } } }
           for (const w of nativeWings) { if (!io(w)[0]) continue; const hgs = fitHinge(w, homeBody, 1); if (hgs.length) for (let n = 0; n < 14 && io(hgs[0])[0] > 0; n++) hgs[0].rotation.z -= w.userData.fitWingSide * 0.1; }
           fitDome = dome;
         }
@@ -4800,7 +5052,13 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
         const capeHit = () => { const smp = sampler([capeM]); if (pen(smp, false, true)) return true; if (stubTail) { const cW = stubTail.localToWorld(sb.center.clone()), rW = sb.radius * stubTail.getWorldScale(new THREE.Vector3()).x * 1.2 + 0.012; for (const [o, ps] of smp) for (const p of ps) if (fv.copy(p).applyMatrix4(o.matrixWorld).distanceTo(cW) < rW) return true; } return false; };
         if (memo.cape === undefined) { let tl = gp.thetaLength, ok = !capeHit(); while (!ok && tl > 0.52) { tl -= 0.1; recut(tl); ok = !capeHit(); } if (tailJoints.length && tl < 0.72) { tl = 0.72; recut(tl); ok = true; }   /* p95: never less than a short shoulder cape - the tail hangs under it */ if (!ok) { tl = gp.thetaLength; recut(tl); } memo.cape = tl; }
         else if (Math.abs(memo.cape - gp.thetaLength) > 1e-6) recut(memo.cape); }   // round 6: a cape over a tail becomes shorter
-      const smpItem = sampler(payload), smpDome = fitDome ? sampler([fitDome]) : [], smpAll = smpItem.concat(smpDome);
+      /* g11: skip settled back samples */
+      const needTailSamples = tailJoints.length && memo.tail === undefined;
+      const needItemSamples = needTailSamples || memo.item === undefined ||
+        (memo.item && memo.itemZ === undefined) || (packReseat && memo.seatZ === undefined);
+      const smpItem = needItemSamples ? sampler(payload) : [];
+      const smpDome = fitDome ? sampler([fitDome]) : [];
+      const smpAll = needTailSamples ? smpItem.concat(smpDome) : smpItem;
       const rcT = new THREE.Raycaster(), rA = new THREE.Vector3(), rB = new THREE.Vector3(), rD = new THREE.Vector3(), rayPl = payload.concat(fitDome ? [fitDome] : []);
       const rTriC = new Map(), rayAny = (list) => fitRayHit(rcT, list, rTriC, false), T5 = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]], T5b = [[0, 0], [0.95, 0], [-0.95, 0], [0, 0.95], [0, -0.95]], T5e = [-0.8, -0.4, 0, 0.4, 0.8];
       const tailRays = (wings) => { refreshObstacles(); let n = 0; if (!rayPl.length) return 0;
@@ -4902,7 +5160,13 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       const ell = (a, y) => { const ky = Math.sqrt(Math.max(0.02, 1 - ((y - tc) / eb) ** 2)), s = Math.sin(a), c0 = Math.cos(a); return ky / Math.sqrt((s / ea) ** 2 + (c0 / ec) ** 2); };
       const yPit = shoulderY - 0.092;   // under the sleeve ball
       const trims = up.children.filter((o) => o.isMesh && !o.userData.isOutline && o !== torso && o.geometry.type === 'TorusGeometry' && o.geometry.parameters.radius > 0.2).map((o) => { o.updateMatrix(); return [new THREE.Matrix4().copy(o.matrix).invert(), o.geometry.parameters.radius, (o.geometry.parameters.tube + 0.0005) ** 2]; });
-      const trimLift = (p, n) => { let lf = 0; for (const [iv, R, t2] of trims) for (let t = 0.054; t > lf; t -= 0.0015) { hh.copy(p).addScaledVector(n, t).applyMatrix4(iv); if ((Math.hypot(hh.x, hh.y) - R) ** 2 + hh.z * hh.z < t2) { lf = t + 0.0015; break; } } return lf; };
+      const trimDirection = new V3();
+      const trimLift = (p, n) => { let lf = 0; for (const [iv, R, t2] of trims) {
+        hh.copy(p).addScaledVector(n, 0.027).applyMatrix4(iv);
+        const e = iv.elements;
+        trimDirection.set(e[0]*n.x + e[4]*n.y + e[8]*n.z, e[1]*n.x + e[5]*n.y + e[9]*n.z, e[2]*n.x + e[6]*n.y + e[10]*n.z);
+        if (Math.hypot(Math.hypot(hh.x, hh.y) - R, hh.z) > Math.sqrt(t2) + 0.027 * trimDirection.length() + 1e-10) continue;
+        for (let t = 0.054; t > lf; t -= 0.0015) { hh.copy(p).addScaledVector(n, t).applyMatrix4(iv); if ((Math.hypot(hh.x, hh.y) - R) ** 2 + hh.z * hh.z < t2) { lf = t + 0.0015; break; } } } return lf; };
       const mkCurve = (sd, yArm, At, Ab) => {
         const keys = [At.clone()], xA = THREE.MathUtils.clamp(sd * At.x, 0.02, ea * 0.75), kA = Math.sqrt(1 - (xA / ea) ** 2), psA = Math.PI - Math.asin(THREE.MathUtils.clamp((At.y + 0.03 - tc) / (eb * kA), -0.5, 0.97));
         const k1 = Math.sqrt(1 - (xs / ea) ** 2), ps1 = Math.asin(THREE.MathUtils.clamp((yArm + 0.045 - tc) / (eb * k1), -0.6, 0.9));
@@ -4968,24 +5232,47 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
         for (let i = 0; i < nRing - (closed && torus ? 1 : 0); i++) { const c0 = new THREE.Vector3(); for (let j = 0; j < (torus ? nAround : nAround - 1); j++) c0.add(fv.fromBufferAttribute(pos, torus ? j * nRing + i : i * nAround + j)); cen.push(c0.multiplyScalar(1 / (torus ? nAround : nAround - 1)).applyMatrix4(toUp)); }
         const K = closed ? 36 : 30, ctl = [];
         for (let k = 0; k < K; k++) { const t = closed ? k / K * cen.length : k / (K - 1) * (cen.length - 1), i0 = Math.floor(t), f = t - i0, pA = cen[i0 % cen.length], pB = cen[closed ? (i0 + 1) % cen.length : Math.min(cen.length - 1, i0 + 1)]; ctl.push(new THREE.Vector3().lerpVectors(pA, pB, f)); }
+        /* g11: strap fitting */ const grooveAt = [];
         const fixed = (k) => !closed && (k === 0 || k === K - 1), yy = [], rr = [], dd = [], r0 = [], wN = [];
         let kTop = 0; for (let k = 1; k < K; k++) if (!fixed(k) && ctl[k].y > ctl[kTop].y) kTop = k;
         const aTop = Math.atan2(ctl[kTop].x, ctl[kTop].z);
         for (let k = 0; k < K; k++) { const p = ctl[k], r = Math.hypot(p.x, p.z) || 1e-6, dx = p.x / r, dz = p.z / r; let da = Math.abs(Math.atan2(p.x, p.z) - aTop); if (da > Math.PI) da = 2 * Math.PI - da;
-          const w = fixed(k) ? 0 : 1 - THREE.MathUtils.smoothstep(da, 0.5, 1.2), gv = Math.max(groove(dx, dz), shoulderY + 0.076 + 0.022); let y = p.y; if (!fixed(k)) y = Math.min(y, gv) + (gv - Math.min(y, gv)) * w;   // against the neck round the top of the loop
+          const w = fixed(k) ? 0 : 1 - THREE.MathUtils.smoothstep(da, 0.5, 1.2), gv = Math.max((grooveAt[k] = groove(dx, dz)), shoulderY + 0.076 + 0.022); let y = p.y; if (!fixed(k)) y = Math.min(y, gv) + (gv - Math.min(y, gv)) * w;   // against the neck round the top of the loop
           dd.push([dx, dz]); wN.push(w); yy.push(y); r0.push(r); rr.push(fixed(k) ? r : Math.max(surf(dx, dz, y, 1 - w), dz < -0.25 ? r : 0)); }
         for (let pass = 0; pass < 8; pass++) { const y1 = yy.slice(), r1 = rr.slice(); for (let k = 0; k < K; k++) { if (fixed(k)) continue; const ka = closed ? (k + K - 1) % K : Math.max(0, k - 1), kb = closed ? (k + 1) % K : Math.min(K - 1, k + 1); yy[k] = 0.25 * y1[ka] + 0.5 * y1[k] + 0.25 * y1[kb]; rr[k] = 0.25 * r1[ka] + 0.5 * r1[k] + 0.25 * r1[kb]; }
-          for (let k = 0; k < K; k++) { if (fixed(k)) continue; const gv = Math.max(groove(dd[k][0], dd[k][1]), shoulderY + 0.098); if (yy[k] > gv) yy[k] = gv; rr[k] = Math.max(rr[k], surf(dd[k][0], dd[k][1], yy[k], 1 - wN[k])); } }
+          for (let k = 0; k < K; k++) { if (fixed(k)) continue; const gv = Math.max(grooveAt[k], shoulderY + 0.098); if (yy[k] > gv) yy[k] = gv; rr[k] = Math.max(rr[k], surf(dd[k][0], dd[k][1], yy[k], 1 - wN[k])); } }
         const pts = [];
-        for (let k = 0; k < K; k++) { let y = yy[k], r = rr[k]; if (!fixed(k)) { const gv = Math.max(groove(dd[k][0], dd[k][1]), shoulderY + 0.098); y = Math.min(y, gv) + (gv - Math.min(y, gv)) * (wN[k] > 0.85 ? 1 : 0); r = Math.max(r, surf(dd[k][0], dd[k][1], y, 1 - wN[k])); if (!closed && (k === 1 || k === K - 2)) { r = (r + r0[k]) / 2; y = (y + ctl[k].y) / 2; } }
+        for (let k = 0; k < K; k++) { let y = yy[k], r = rr[k]; if (!fixed(k)) { const gv = Math.max(grooveAt[k], shoulderY + 0.098); y = Math.min(y, gv) + (gv - Math.min(y, gv)) * (wN[k] > 0.85 ? 1 : 0); r = Math.max(r, surf(dd[k][0], dd[k][1], y, 1 - wN[k])); if (!closed && (k === 1 || k === K - 2)) { r = (r + r0[k]) / 2; y = (y + ctl[k].y) / 2; } }
           const p = new THREE.Vector3(dd[k][0] * r, y, dd[k][1] * r); pts.push(p); }
         const curve = new THREE.CatmullRomCurve3(pts, closed, 'centripetal'), ng = new THREE.TubeGeometry(curve, torus ? 100 : nRing - 1, tubeR, torus ? 7 : nAround - 1, closed);
         { const pa = ng.attributes.position; for (let i = 0; i < pa.count; i++) { const z = pa.getZ(i); if (z > 0) { const cz = chestZ(pa.getX(i), pa.getY(i)) + 0.002; if (z < cz) pa.setZ(i, cz); } } }   // never under the shirt front
         // cut away what lies under the head, round the ends
-        { const g2 = ng.toNonIndexed(), P0 = g2.attributes.position, N0 = g2.attributes.normal, pp = [], nn = [], inHead = (v) => fq.copy(v).applyMatrix4(up.matrixWorld).applyMatrix4(invSk).length() < 0.34 * 0.955 * wfS; let cutAny = false;
-          for (let i = 0; i < P0.count; i += 3) { let out = false; for (let k = 0; k < 3; k++) if (inHead(fv.fromBufferAttribute(P0, i + k))) out = true; if (out) { cutAny = true; continue; } for (let k = 0; k < 3; k++) { pp.push(P0.getX(i + k), P0.getY(i + k), P0.getZ(i + k)); nn.push(N0.getX(i + k), N0.getY(i + k), N0.getZ(i + k)); } }
-          g2.dispose();
-          if (cutAny) { ng.dispose(); const g3 = new THREE.BufferGeometry(); g3.setAttribute('position', new THREE.Float32BufferAttribute(pp, 3)); g3.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g3.userData.fitSling = true;
+        { /* g11: indexed sling clipping */
+          // The former unindexed geometry drew a UUID even when no triangle was clipped.
+          THREE.MathUtils.generateUUID();
+          const P0 = ng.attributes.position, N0 = ng.attributes.normal, ix = ng.index.array;
+          const inHead = v => fq.copy(v).applyMatrix4(up.matrixWorld).applyMatrix4(invSk).length() < 0.34 * 0.955 * wfS;
+          const inside = new Uint8Array(P0.count);
+          for (let i = 0; i < P0.count; i++) inside[i] = inHead(fv.fromBufferAttribute(P0, i));
+          let keepCount = 0;
+          for (let i = 0; i < ix.length; i += 3) if (!(inside[ix[i]] || inside[ix[i+1]] || inside[ix[i+2]])) keepCount += 3;
+          if (keepCount !== ix.length) {
+            const pp = new Float32Array(keepCount * 3), nn = new Float32Array(keepCount * 3);
+            let dst = 0;
+            for (let i = 0; i < ix.length; i += 3) {
+              if (inside[ix[i]] || inside[ix[i+1]] || inside[ix[i+2]]) continue;
+              for (let j = 0; j < 3; j++) {
+                const src = ix[i+j] * 3;
+                for (let axis = 0; axis < 3; axis++) {
+                  pp[dst] = P0.array[src+axis]; nn[dst] = N0.array[src+axis]; dst++;
+                }
+              }
+            }
+            ng.dispose();
+            const g3 = new THREE.BufferGeometry();
+            g3.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+            g3.setAttribute('normal', new THREE.BufferAttribute(nn, 3));
+            g3.userData.fitSling = true;
             const m2 = new THREE.Mesh(g3, o.material); m2.userData.noOutline = true; m2.userData.fitStrap = true; m2.renderOrder = o.renderOrder; backG.add(m2);
             let prev = inHead(curve.getPointAt(0)); for (let q = 1; q <= 200; q++) { const pt = curve.getPointAt(Math.min(1, q / 200)), now = inHead(pt); if (now !== prev) { const e = new THREE.Mesh(new THREE.SphereGeometry(tubeR * 1.15, 8, 6), o.material); e.position.copy(pt); e.userData.noOutline = true; e.renderOrder = o.renderOrder; backG.add(e); } prev = now; }
           } else { const m2 = new THREE.Mesh(ng, o.material); m2.userData.noOutline = true; m2.userData.fitStrap = true; m2.renderOrder = o.renderOrder; backG.add(m2); }
@@ -5164,7 +5451,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
             const flat = (arr) => { const o = []; for (const q of arr) { q.applyMatrix4(HtoF); o.push(q.x, q.y, q.z); } return o; };
             if (!sport) { const tr = trA * fsc; fw = { arms: hp.map((h) => { const sd = Math.sign(h.x) || 1, az0 = Math.atan2(Math.abs(h.x), h.z), y0 = THREE.MathUtils.clamp(h.y, -0.8 * HB, 0.8 * HB); const frg = P.eye === 'frog'; let azE = 1.35, hit = false;
                   scan: for (let az = az0 + 0.2; az <= 1.35; az += 0.05) for (const q of obs) { if (q.eye || q.x * sd < 0 || Math.abs(q.y - y0) > 0.03) continue; if (Math.abs(Math.abs(q.az) - az) < 0.06 && q.rr > rho(az, y0) + 0.05) { azE = Math.max(az0 + 0.2, az - 0.07); hit = true; break scan; } }
-                  const pts = [h.clone()], N = 8; if (frg) { const wrapF = (az, y) => { let r = 0; for (const q of obs) { if (Math.abs(q.y - y) > 0.03 || q.x * sd < 0) continue; let da = Math.abs(Math.abs(q.az) - az); if (da < 0.13 && q.rr > r) r = q.rr; } return r || Math.hypot(h.x, h.z); }; const azF = Math.min(1.5, az0 + 0.6); for (let k = 1; k <= 6; k++) { const az = az0 + (azF - az0) * k / 6, y = h.y - 0.015 * (k / 6), r = k === 6 ? wrapF(az, y) - 0.012 : wrapF(az, y) + tr + 0.004; if (k === 1 && Math.hypot(h.x, h.z) > r + 0.02) continue; pts.push(new V3(sd * Math.sin(az) * r, y, Math.cos(az) * r)); } return flat(pts); } for (let k = 1; k <= N; k++) { const az = az0 + (azE - az0) * k / N, y = y0 - 0.012 * (k / N) ** 2, r = k === N ? (hit ? wrapR(sd * az, y, tr + 0.008) : rho(az, y) - 0.004) : wrapR(sd * az, y, tr + 0.008) + tr + 0.004; if (k === 1 && Math.hypot(h.x, h.z) > r + 0.02) continue; pts.push(new V3(sd * Math.sin(az) * r, y, Math.cos(az) * r)); }
+                  const pts = [h.clone()], N = 8; if (frg) { const hS9 = new V3().setFromMatrixScale(hs.matrixWorld).x, e9 = new V3(sd * (V.eyeX || 0.17) * fx, 0.23 * fy + 0.01, 0.10 * fz + 0.015).applyMatrix4(hs.matrixWorld).applyMatrix4(toH); e9.x += sd * 0.09 * hS9;   /* 0.23 / 0.10 = the eye dome of the builder, placed by H() */ pts.push(new V3((h.x + e9.x) / 2, (h.y + e9.y) / 2, (h.z + e9.z) / 2), e9);   /* g10b: short straight arm into the side of the eye dome (it went round the dome in the air) */ return flat(pts); } for (let k = 1; k <= N; k++) { const az = az0 + (azE - az0) * k / N, y = y0 - 0.012 * (k / N) ** 2, r = k === N ? (hit ? wrapR(sd * az, y, tr + 0.008) : rho(az, y) - 0.004) : wrapR(sd * az, y, tr + 0.008) + tr + 0.004; if (k === 1 && Math.hypot(h.x, h.z) > r + 0.02) continue; pts.push(new V3(sd * Math.sin(az) * r, y, Math.cos(az) * r)); }
                   return flat(pts); }) }; }
             else { const sr = 0.024 * fsc, th1 = (Math.atan2(Math.abs(hp[0].x), hp[0].z) + Math.atan2(Math.abs(hp[1].x), hp[1].z)) / 2 + 0.12, ys = THREE.MathUtils.clamp((hp[0].y + hp[1].y) / 2, -0.8 * HB, 0.8 * HB);
               const yAt = (az, dl) => THREE.MathUtils.clamp(ys + dl * (1 - Math.cos(az)) / 2, -0.85 * HB, 0.85 * HB);
@@ -5275,6 +5562,24 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
          part.position.y += .05;
        }
      }
+    { /* g10b: the neck seal of the astronaut helmet opens for native wings and the mane (they passed through it): cut 12 mm clear of them, with a rolled edge. Done last - wings and tail are placed after the collar */
+      const sl9 = GI.head === 'as_head' ? headGear.children.find((o) => o.userData.fitSeal) : null, ob9 = sl9 ? nativeWings.concat(maneAll) : [];
+      if (sl9 && ob9.length) { let so = memo.sealOpen;
+        if (so === undefined) { so = 0; root.updateMatrixWorld(true); const bb = new THREE.Box3().setFromObject(sl9).expandByScalar(0.02), sp = [], cell = new Map(), seen = new Set(), sk9 = new Set(), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3(), tb = new THREE.Box3();
+          const add9 = (m) => { if (!m.isMesh || m.userData.isOutline || !m.visible || seen.has(m)) return; seen.add(m); const pa = m.geometry.attributes.position, ix = m.geometry.index, nt = (ix ? ix.count : pa.count) / 3;
+            for (let t = 0; t < nt; t++) { A.fromBufferAttribute(pa, ix ? ix.getX(t * 3) : t * 3).applyMatrix4(m.matrixWorld); B.fromBufferAttribute(pa, ix ? ix.getX(t * 3 + 1) : t * 3 + 1).applyMatrix4(m.matrixWorld); C.fromBufferAttribute(pa, ix ? ix.getX(t * 3 + 2) : t * 3 + 2).applyMatrix4(m.matrixWorld);
+              tb.makeEmpty(); tb.expandByPoint(A); tb.expandByPoint(B); tb.expandByPoint(C); if (!tb.intersectsBox(bb)) continue; const n = Math.min(72, Math.max(1, Math.ceil(Math.max(A.distanceTo(B), B.distanceTo(C), C.distanceTo(A)) / 0.007)));
+              for (let u = 0; u <= n; u++) for (let w2 = 0; w2 <= n - u; w2++) { fq.copy(A).multiplyScalar(1 - (u + w2) / n).addScaledVector(B, u / n).addScaledVector(C, w2 / n); if (!bb.containsPoint(fq)) continue; const k9 = (Math.round(fq.x / 0.005) + 2048) + (Math.round(fq.y / 0.005) + 2048) * 4096 + (Math.round(fq.z / 0.005) + 2048) * 16777216; if (sk9.has(k9)) continue; sk9.add(k9); sp.push(fq.x, fq.y, fq.z);
+                const c9 = (Math.floor(fq.x / 0.03) + 512) + (Math.floor(fq.y / 0.03) + 512) * 1024 + (Math.floor(fq.z / 0.03) + 512) * 1048576; let cl9 = cell.get(c9); if (!cl9) cell.set(c9, cl9 = []); cl9.push(fq.x, fq.y, fq.z); } } };
+          for (const o of ob9) { o.traverse(add9); for (const h of (o.userData.fitHinges || [])) if (h && h.traverse) h.traverse(add9); }
+          if (sp.length) { const sb9 = new THREE.Box3(); for (let i = 0; i < sp.length; i += 3) sb9.expandByPoint(fq.set(sp[i], sp[i + 1], sp[i + 2])); sb9.expandByScalar(0.03);
+            const gO = (x, y, z) => { let d = 0.0009; if (x < sb9.min.x || x > sb9.max.x || y < sb9.min.y || y > sb9.max.y || z < sb9.min.z || z > sb9.max.z) return 0.018; const cx = Math.floor(x / 0.03), cy = Math.floor(y / 0.03), cz9 = Math.floor(z / 0.03);   // distance to the nearest sample, capped at 30 mm (samples kept in 30 mm cells: the plain scan of all samples cost the unicorn 100 ms)
+              for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (let c2 = -1; c2 <= 1; c2++) { const cl9 = cell.get((cx + a + 512) + (cy + b + 512) * 1024 + (cz9 + c2 + 512) * 1048576); if (!cl9) continue; for (let i = 0; i < cl9.length; i += 3) { const q = (cl9[i] - x) ** 2 + (cl9[i + 1] - y) ** 2 + (cl9[i + 2] - z) ** 2; if (q < d) d = q; } } return Math.sqrt(d) - 0.012; };
+            const cl = fitClipAdapt(sl9.geometry, sl9.matrixWorld.elements, gO); if (cl) so = [cl[0], cl[1], cl[0].length >= 9 ? fitCutLines(cl[2], 0.03) : []]; }
+          memo.sealOpen = so; }
+        if (so) { const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(so[0], 3)); ng.setAttribute('normal', new THREE.BufferAttribute(so[1], 3)); sl9.geometry.dispose(); sl9.geometry = ng; if (!so[0].length) sl9.visible = false;
+          if (!so[3]) { const hw9 = sl9.getWorldScale(new THREE.Vector3()).x || 1; so[3] = so[2].map(([closed, fl]) => { const pts = []; for (let i = 0; i < fl.length; i += 3) pts.push(new THREE.Vector3(fl[i], fl[i + 1], fl[i + 2])); const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), pts.length * 3, 0.0045 / hw9, 5, closed); return [tg.attributes.position.array, tg.attributes.normal.array, tg.index.array]; }); }   // the rolled edge is worked out once; a repeat build wraps the same arrays
+          for (const [p9, n9, i9] of so[3]) { const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(p9, 3)); tg.setAttribute('normal', new THREE.BufferAttribute(n9, 3)); tg.setIndex(new THREE.BufferAttribute(i9, 1)); const hem = new THREE.Mesh(tg, sl9.material); hem.userData.noOutline = true; hem.userData.fitSealHem = true; sl9.parent.add(hem); } } } }
     FIT_MEMO.set(memoKey, memo);
   }
   { // pose round (pz02): the peach-branch sash lies round the chest - it does not go aside with the branch; a branch that the tail / wing fit
@@ -5292,6 +5597,232 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
         stem.position.add(v.copy(to).sub(at)).sub(to).multiplyScalar(tb[1]).applyAxisAngle(Z, lean).applyAxisAngle(X, -tb[3]).add(to); stem.scale.multiplyScalar(tb[1]); stem.rotateOnWorldAxis(Z, lean); stem.rotateOnWorldAxis(X, -tb[3]);
         if (tb[4]) stem.position.add(v.set(to.x, 0, to.z).normalize().multiplyScalar(tb[4])); }
     }
+  }
+  if (window.__g10off !== true && ((GI.head && (GI.back || GI.face)) || (GI.back && GI.neck))) {   /* g10a: worn items keep clear of each other (hat x back item, hat x face strap, neck item x back strap) */
+    const gOff = String(window.__g10off || '');   // test switch: stages to skip
+    const gKey0 = c.id + '|' + hand + '|' + (displayPose ? 1 : 0) + '|', gKey = gKey0 + (gearIds || []).join('|'); let gm = G10_MEMO.get(gKey); if (!gm) G10_MEMO.set(gKey, gm = {});
+    const gv = new THREE.Vector3(), gM = new THREE.Matrix4(), gB1 = new THREE.Box3(), gB2 = new THREE.Box3(), gB3 = new THREE.Box3();
+    const gMeshes = (grp, all) => { const out = []; grp.traverse((m) => { if (!m.isMesh || !m.geometry.attributes.position || (!all && m.userData.isOutline)) return; for (let q = m; q && q !== grp.parent; q = q.parent) if (!q.visible) return; out.push(m); }); return out; };
+    const gStrap = (m) => { for (let q = m; q && q !== backG; q = q.parent) if (q.userData.fitStrap || q.userData.fitLoop !== undefined || q.userData.fitSash) return true; return false; };
+    let gReady = false; const gReadyUp = () => { if (!gReady) { root.updateMatrixWorld(true); gReady = true; } };
+    const gSig = (b) => '|' + Math.round(b.min.x * 2000) + ',' + Math.round(b.min.y * 2000) + ',' + Math.round(b.min.z * 2000) + ',' + Math.round(b.max.x * 2000) + ',' + Math.round(b.max.y * 2000) + ',' + Math.round(b.max.z * 2000);
+    const gPair = (k, f) => { let r = G10_MEMO.get(k); if (r === undefined) G10_MEMO.set(k, r = f()); return r; };   // the same two items on the same character in another outfit: nothing is searched again
+    const gGeo = (m, ng) => { const g0 = m.geometry; ng.type = g0.type; ng.parameters = g0.parameters; for (const ch of m.children) if (ch.isMesh && ch.geometry === g0) ch.geometry = ng; m.geometry = ng; };
+    const gCutGeo = (m, c9) => { const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(c9[0], 3)); ng.setAttribute('normal', new THREE.BufferAttribute(c9[1], 3)); gGeo(m, ng); if (!c9[0].length) m.visible = false; };
+    // ---- the head item seen from the skull centre (head units): frame, box, head poses, hull map
+    const NT = 120, NP = 240, hsC = new THREE.Matrix4(), hW = new THREE.Vector3(), hcW = new THREE.Vector3(); let hFr = false, HM = null, HMf = null, hB = null, hA = null;
+    const hFrame = () => { if (hFr) return; hFr = true; gReadyUp(); skull.getWorldPosition(hcW); hsC.copy(hs.matrixWorld).invert(); gv.copy(hcW).applyMatrix4(hsC); hsC.premultiply(gM.makeTranslation(-gv.x, -gv.y, -gv.z)); hW.setFromMatrixScale(hs.matrixWorld); };
+    const hBox = () => { if (hB) return hB; hFrame(); const b = [9, 9, 9, -9, -9, -9]; b.glass = false;   // exact box of the head item (+ 6 mm): what is outside it in every head pose cannot touch the item - no map is built
+      for (const m of gMeshes(headGear)) { const pa = m.geometry.attributes.position, n = pa.count, e = gM.multiplyMatrices(hsC, m.matrixWorld).elements; if (m.material && m.material.transparent) b.glass = true;
+        for (let i = 0; i < n; i++) { const px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i), x = e[0] * px + e[4] * py + e[8] * pz + e[12], y = e[1] * px + e[5] * py + e[9] * pz + e[13], z = e[2] * px + e[6] * py + e[10] * pz + e[14]; if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (z < b[2]) b[2] = z; if (x > b[3]) b[3] = x; if (y > b[4]) b[4] = y; if (z > b[5]) b[5] = z; } }
+      const c6 = 0.006 / (hW.x || 1); b[0] -= c6; b[1] -= c6; b[2] -= c6; b[3] += c6; b[4] += c6; b[5] += c6; b.rB = Math.sqrt(Math.max(b[0] * b[0], b[3] * b[3]) + Math.max(b[1] * b[1], b[4] * b[4]) + Math.max(b[2] * b[2], b[5] * b[5])); return (hB = b); };
+    const hPose = () => { if (hA) return hA; hFrame(); const ho9 = head.getWorldPosition(new THREE.Vector3());   // world -> head units in the build pose, the ready stance and the serve hold
+      return (hA = G10_POSE[hand === 'L' ? 'L' : 'R'].map(([yw, pt, rl]) => new THREE.Matrix4().copy(hsC).multiply(new THREE.Matrix4().makeTranslation(ho9.x, ho9.y, ho9.z)).multiply(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pt, yw, rl, 'YXZ')).invert()).multiply(new THREE.Matrix4().makeTranslation(-ho9.x, -ho9.y, -ho9.z)))); };
+    // cz / cy: only the part of the head item behind z = cz and below y = cy is mapped (what a back item can reach); no arguments: all of it
+    /* g11: radial tiles */ const clipTiles = (meshes, selected, poses) => {
+      const stride = NP / 8, tiles = new Uint8Array((NT / 8) * stride);
+      const box = new THREE.Box3(), transform = new THREE.Matrix4();
+      for (let mi = 0; mi < meshes.length; mi++) {
+        if (!selected[mi]) continue;
+        const mesh = meshes[mi], geometry = mesh.geometry;
+        if (!geometry.boundingBox) geometry.computeBoundingBox();
+        for (const pose of poses) {
+          box.copy(geometry.boundingBox).applyMatrix4(transform.multiplyMatrices(pose, mesh.matrixWorld));
+          const a = box.min, b = box.max;
+          if (box.isEmpty()) continue;
+          const minR = Math.hypot(Math.max(0, a.x, -b.x), Math.max(0, a.z, -b.z));
+          const maxR = Math.hypot(Math.max(-a.x, b.x), Math.max(-a.z, b.z));
+          const polar = [Math.atan2(minR,a.y), Math.atan2(maxR,a.y), Math.atan2(minR,b.y), Math.atan2(maxR,b.y)];
+          const row0 = Math.max(0, Math.floor(Math.min(...polar) * NT / Math.PI / 8) - 1);
+          const row1 = Math.min(NT / 8 - 1, Math.floor(Math.max(...polar) * NT / Math.PI / 8) + 1);
+          let col0 = 0, col1 = stride - 1;
+          if (minR > 1e-8) {
+            const center = Math.atan2(a.x + b.x, a.z + b.z);
+            const angles = [];
+            for (const x of [a.x,b.x]) for (const z of [a.z,b.z]) {
+              const d = Math.atan2(x,z) - center;
+              angles.push(center + Math.atan2(Math.sin(d),Math.cos(d)));
+            }
+            col0 = Math.floor((Math.min(...angles) / (2*Math.PI) + 0.5) * stride) - 1;
+            col1 = Math.floor((Math.max(...angles) / (2*Math.PI) + 0.5) * stride) + 1;
+          }
+          for (let row = row0; row <= row1; row++) for (let col = col0; col <= col1; col++)
+            tiles[row * stride + (col % stride + stride) % stride] = 1;
+        }
+      }
+      return tiles;
+    };
+    const hullMap = (cz, cy, tiles) => { if (HMf) return (HM = HMf); if (cz !== undefined && HM && HM.cz >= cz && HM.cy >= cy) return HM; if (cz !== undefined && HM) { cz = Math.max(cz, HM.cz); cy = Math.max(cy, HM.cy); } const cull = cz !== undefined; hFrame(); const NB = NT * NP, lo = new Float32Array(NB).fill(99), hi = new Float32Array(NB), ho = new Float32Array(NB), gl = new Float32Array(NB), TB = G10_TB;
+      if (!TB.st) { TB.st = new Float64Array(NT); TB.ct = new Float64Array(NT); TB.sp = new Float64Array(NP); TB.cp = new Float64Array(NP); for (let i = 0; i < NT; i++) { const t = (i + 0.5) * Math.PI / NT; TB.st[i] = Math.sin(t); TB.ct[i] = Math.cos(t); } for (let i = 0; i < NP; i++) { const p = ((i + 0.5) / NP - 0.5) * 2 * Math.PI; TB.sp[i] = Math.sin(p); TB.cp[i] = Math.cos(p); } }
+      const st = TB.st, ct = TB.ct, sp = TB.sp, cp = TB.cp, kT = NT / Math.PI, kP = NP / (2 * Math.PI), EB = 1.5, EPS = EB * Math.PI / NT, HB = 0.5 * Math.PI / NT, H2 = NP / 2; let rM = 0, h0 = NT, h1 = -1; const gc = new Uint8Array(288);   // EPS: a bin counts when its centre is within 1.5 bins of the triangle
+      // one triangle (head units; r = distance, a = row, f = column of each corner) into the bins it covers; a large one is split first (its box of bins would be mostly empty)
+      const ras = (x0, y0, z0, r0, a0, f0, x1, y1, z1, r1, a1, f1, x2, y2, z2, r2, a2, f2, tr, lv) => {
+        let t0 = Math.min(a0, a1, a2), t1 = Math.max(a0, a1, a2), pb = f1 - f0, pd = f2 - f0; if (pb > H2) pb -= NP; else if (pb < -H2) pb += NP; if (pd > H2) pd -= NP; else if (pd < -H2) pd += NP;
+        let p0 = f0 + Math.min(0, pb, pd), p1 = f0 + Math.max(0, pb, pd);
+        if (lv < 3 && (t1 - t0 > 12 || (p1 - p0) * st[Math.max(0, Math.min(NT - 1, (t0 + t1) >> 1))] > 12)) { const ux = (x0 + x1) / 2, uy = (y0 + y1) / 2, uz = (z0 + z1) / 2, vx = (x1 + x2) / 2, vy = (y1 + y2) / 2, vz = (z1 + z2) / 2, wx = (x2 + x0) / 2, wy = (y2 + y0) / 2, wz = (z2 + z0) / 2, ur = Math.sqrt(ux * ux + uy * uy + uz * uz), vr = Math.sqrt(vx * vx + vy * vy + vz * vz), wr = Math.sqrt(wx * wx + wy * wy + wz * wz);
+          const ua = ur > 1e-9 ? Math.acos(uy / ur) * kT : 0, va = vr > 1e-9 ? Math.acos(vy / vr) * kT : 0, wa = wr > 1e-9 ? Math.acos(wy / wr) * kT : 0, uf = Math.atan2(ux, uz) * kP + H2, vf = Math.atan2(vx, vz) * kP + H2, wf = Math.atan2(wx, wz) * kP + H2;
+          ras(x0, y0, z0, r0, a0, f0, ux, uy, uz, ur, ua, uf, wx, wy, wz, wr, wa, wf, tr, lv + 1); ras(ux, uy, uz, ur, ua, uf, x1, y1, z1, r1, a1, f1, vx, vy, vz, vr, va, vf, tr, lv + 1); ras(wx, wy, wz, wr, wa, wf, vx, vy, vz, vr, va, vf, x2, y2, z2, r2, a2, f2, tr, lv + 1); ras(ux, uy, uz, ur, ua, uf, vx, vy, vz, vr, va, vf, wx, wy, wz, wr, wa, wf, tr, lv + 1); return; }
+        let nx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0), ny = (z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0), nz = (x1 - x0) * (y2 - y0) - (y1 - y0) * (x2 - x0); const nl = Math.sqrt(nx * nx + ny * ny + nz * nz); if (nl < 1e-12) return;
+        let D = (nx * x0 + ny * y0 + nz * z0) / nl; nx /= nl; ny /= nl; nz /= nl; if (D < 0) { D = -D; nx = -nx; ny = -ny; nz = -nz; }   // plane of the triangle: n . p = D
+        let ex0 = y0 * z1 - z0 * y1, ey0 = z0 * x1 - x0 * z1, ez0 = x0 * y1 - y0 * x1, ex1 = y1 * z2 - z1 * y2, ey1 = z1 * x2 - x1 * z2, ez1 = x1 * y2 - y1 * x2, ex2 = y2 * z0 - z2 * y0, ey2 = z2 * x0 - x2 * z0, ez2 = x2 * y0 - y2 * x0;   // the three edge planes through the centre (unit normals pointing into the triangle)
+        const sg = ex0 * x2 + ey0 * y2 + ez0 * z2 < 0 ? -1 : 1, l0 = sg / (Math.sqrt(ex0 * ex0 + ey0 * ey0 + ez0 * ez0) || 1), l1 = sg / (Math.sqrt(ex1 * ex1 + ey1 * ey1 + ez1 * ez1) || 1), l2 = sg / (Math.sqrt(ex2 * ex2 + ey2 * ey2 + ez2 * ez2) || 1); ex0 *= l0; ey0 *= l0; ez0 *= l0; ex1 *= l1; ey1 *= l1; ez1 *= l1; ex2 *= l2; ey2 *= l2; ez2 *= l2;
+        const rmin = Math.min(r0, r1, r2), rmax = Math.max(r0, r1, r2); if (rmax < 1e-9) return;
+        const dph = ((p1 - p0) / kP) ** 2 / 8 * kT, i0 = Math.max(0, Math.min(NT - 1, Math.floor(t0))), i1 = Math.max(0, Math.min(NT - 1, Math.floor(t1))), tmN = ct[i0] > 0 ? Math.min(t0, dph * st[i0] * ct[i0]) : 0, tmS = ct[i1] < 0 ? Math.min(NT - t1, -dph * st[i1] * ct[i1]) : 0;   // margin in rows: the bulge of a long edge towards the nearer pole
+        let pole = 0, q0 = 0, q1 = -1; if (ey0 >= -EPS && ey1 >= -EPS && ey2 >= -EPS) { pole = 1; t0 = 0; p0 = 0; p1 = NP - 1; } else if (ey0 <= EPS && ey1 <= EPS && ey2 <= EPS) { pole = -1; t1 = NT; p0 = 0; p1 = NP - 1; }   // a pole inside the triangle: whole rows
+        else { const pm = EB / Math.min(st[Math.max(0, Math.min(NT - 1, Math.ceil(t0 - 0.5 - EB - tmN)))], st[Math.max(0, Math.min(NT - 1, Math.floor(t1 - 0.5 + EB + tmS)))]); p0 = Math.ceil(p0 - 0.5 - pm); p1 = Math.floor(p1 - 0.5 + pm); if (p1 - p0 >= NP - 1) { p0 = 0; p1 = NP - 1; } }
+        if (pole) { let pf = -1, n9 = 0; for (let v = 0; v < 3; v++) { const av = v === 0 ? a0 : v === 1 ? a1 : a2, fv = v === 0 ? f0 : v === 1 ? f1 : f2; if (pole > 0 ? av < 2.5 : av > NT - 2.5) continue; n9++; if (pf < 0) { pf = fv; q0 = q1 = pf; } else { let dq = fv - pf; if (dq > H2) dq -= NP; else if (dq < -H2) dq += NP; if (pf + dq < q0) q0 = pf + dq; if (pf + dq > q1) q1 = pf + dq; } } if (n9 < 2 || q1 - q0 > NP / 3) q1 = q0 - 1; }   // a fan triangle with its tip at the pole: away from the pole only its own sector
+        const ita = Math.max(0, Math.ceil(t0 - 0.5 - EB - tmN)), itb = Math.min(NT - 1, Math.floor(t1 - 0.5 + EB + tmS)), flat = D < 1e-4; if (ita < h0) h0 = ita; if (itb > h1) h1 = itb;
+        for (let it = ita; it <= itb; it++) { const sT = st[it], cT = ct[it], rq = it * NP, c0 = ey0 * cT + EPS, c1 = ey1 * cT + EPS, c2 = ey2 * cT + EPS, cn = ny * cT; let j0 = p0, j1 = p1; if (pole && q1 >= q0 && (pole > 0 ? it > 6 : it < NT - 7)) { const pm = EB / sT; j0 = Math.ceil(q0 - 0.5 - pm); j1 = Math.floor(q1 - 0.5 + pm); if (j1 - j0 >= NP - 1) { j0 = 0; j1 = NP - 1; } }
+          for (let jp = j0; jp <= j1; jp++) { const ip = jp < 0 ? jp + NP : jp >= NP ? jp - NP : jp;
+            if (tiles && !tiles[(it >> 3) * (NP / 8) + (ip >> 3)]) { jp += 7 - (ip & 7); continue; }
+            const x = sT * sp[ip], z = sT * cp[ip];
+            if (ex0 * x + ez0 * z + c0 < 0 || ex1 * x + ez1 * z + c1 < 0 || ex2 * x + ez2 * z + c2 < 0) continue;
+            let rl = rmin, rh = rmax; const nd = nx * x + nz * z + cn; if (!flat && nd > 1e-4) { const r = D / nd, dr = r * Math.sqrt(Math.max(0, 1 - nd * nd)) / nd * HB; rl = Math.max(rmin, Math.min(rmax, r - dr)); rh = Math.max(rmin, Math.min(rmax, r + dr)); }   // distance along the ray of the bin centre, +- its change across the bin
+            const q = rq + ip; if (tr) { lo[q] = 0; if (rh > gl[q]) gl[q] = rh; } else { if (rl < lo[q]) lo[q] = rl; if (rh > ho[q]) ho[q] = rh; } if (rh > hi[q]) hi[q] = rh; } } };
+      for (const m of gMeshes(headGear)) { const pa = m.geometry.attributes.position, ix = m.geometry.index, ia = ix ? ix.array : null, tr = !!(m.material && m.material.transparent), n = pa.count, V = new Float32Array(n * 3), TH = new Float32Array(n), PH = new Float32Array(n), RR = new Float32Array(n), e = gM.multiplyMatrices(hsC, m.matrixWorld).elements;
+        for (let i = 0; i < n; i++) { const px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i), x = e[0] * px + e[4] * py + e[8] * pz + e[12], y = e[1] * px + e[5] * py + e[9] * pz + e[13], z = e[2] * px + e[6] * py + e[10] * pz + e[14], r = Math.sqrt(x * x + y * y + z * z); V[i * 3] = x; V[i * 3 + 1] = y; V[i * 3 + 2] = z; RR[i] = r; if (r > rM) rM = r; TH[i] = r > 1e-9 ? Math.acos(y / r) * kT : 0; PH[i] = Math.atan2(x, z) * kP + H2; if (tr) gc[Math.min(11, TH[i] / 10 | 0) * 24 + Math.min(23, PH[i] / 10 | 0)] = 1; }
+        const nt = (ia ? ia.length : n) / 3;
+        for (let t = 0; t < nt; t++) { const a = ia ? ia[t * 3] : t * 3, b = ia ? ia[t * 3 + 1] : t * 3 + 1, d = ia ? ia[t * 3 + 2] : t * 3 + 2, x0 = V[a * 3], y0 = V[a * 3 + 1], z0 = V[a * 3 + 2], x1 = V[b * 3], y1 = V[b * 3 + 1], z1 = V[b * 3 + 2], x2 = V[d * 3], y2 = V[d * 3 + 1], z2 = V[d * 3 + 2];
+          if (cull && ((z0 > cz && z1 > cz && z2 > cz) || (y0 > cy && y1 > cy && y2 > cy))) continue;
+          ras(x0, y0, z0, RR[a], TH[a], PH[a], x1, y1, z1, RR[b], TH[b], PH[b], x2, y2, z2, RR[d], TH[d], PH[d], tr, 0); } }
+      let nG = 0; for (let q = 0; q < 288; q++) nG += gc[q];   // glass: in how many 15 deg cells of the sphere it has a vertex
+      const pane = nG > 0 && nG < 58; if (pane) for (let q = 0; q < NB; q++) if (gl[q] > ho[q]) ho[q] = gl[q];   // a small pane of glass (dive mask) covers what is under it; a bubble round the head does not
+      HM = { lo, hi, ho, hw: null, gl, pane, bubble: nG >= 58, rM, h0, h1, cz: cull ? cz : 99, cy: cull ? cy : 99, c6: 0.006 / (hW.x || 1) }; if (!cull) HMf = HM; return HM; };
+    const hwMap = () => { if (HM.hw) return HM.hw; const hw = new Float32Array(HM.ho);   // cover map for the face item: three bins of spread (a lens under the rim of a band is cut with it)
+      for (let pass = 0; pass < 3; pass++) { const o2 = new Float32Array(hw); for (let it = Math.max(1, HM.h0 - 3); it <= Math.min(NT - 2, HM.h1 + 3); it++) for (let ip = 0; ip < NP; ip++) { let d = 0; for (let dt = -1; dt <= 1; dt++) for (let dp = -1; dp <= 1; dp++) { const v = o2[(it + dt) * NP + (ip + dp + NP) % NP]; if (v > d) d = v; } hw[it * NP + ip] = d; } } return (HM.hw = hw); };
+    const hBin = (x, y, z, r) => Math.min(NT - 1, Math.floor(Math.acos(y / r) / Math.PI * NT)) * NP + Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 0.5) * NP) % NP;
+    // depth (head units) of a point in the head item (+ clearance)
+    const hDepth = (x, y, z) => { if (x < hB[0] || x > hB[3] || y < hB[1] || y > hB[4] || z < hB[2] || z > hB[5]) return 0; const r = Math.sqrt(x * x + y * y + z * z); if (r < 1e-6) return 1; const q = hBin(x, y, z, r), h9 = HM.hi[q]; return h9 > 0 && r < h9 + HM.c6 && r > HM.lo[q] - HM.c6 ? Math.min(r - HM.lo[q] + HM.c6, h9 + HM.c6 - r) : 0; };
+    // ---- G1: the back item against the head item
+    const g1Solve = (kids) => { gB3.copy(gB1); const hsz = gB3.getSize(gv), pad = 0.12 * Math.max(hsz.x, hsz.z) + 0.02; gB3.min.x -= pad; gB3.max.x += pad; gB3.min.z -= pad; gB3.max.z += pad; gB3.min.y -= 0.03; gB3.max.y += 0.02; if (!gB3.intersectsBox(gB2)) return null;
+      hBox(); const bInv = new THREE.Matrix4().copy(backG.matrixWorld).invert(), bS = gv.setFromMatrixScale(backG.matrixWorld).x || 1, A = hPose().map((m) => new THREE.Matrix4().multiplyMatrices(m, backG.matrixWorld));
+      const U = new THREE.Matrix4().copy(up.matrixWorld).invert().multiply(backG.matrixWorld).elements, eT = (x, y, z) => { const ux = U[0] * x + U[4] * y + U[8] * z + U[12], uy = U[1] * x + U[5] * y + U[9] * z + U[13], uz = U[2] * x + U[6] * y + U[10] * z + U[14]; return Math.sqrt((ux / (0.27 * tx)) ** 2 + ((uy - tc) / (0.27 * ty)) ** 2 + (uz / (0.27 * tz)) ** 2); };
+      const hcL = new THREE.Vector3().copy(hcW).applyMatrix4(bInv), R2 = (hB.rB * (hW.x || 1) + 0.15) / bS, R22 = R2 * R2, cx = hcL.x, cy = hcL.y, cz = hcL.z;
+      let cap = 4096, near = new Float32Array(cap), nn = 0; const push = (x, y, z) => { if (nn + 3 > cap) { const o = new Float32Array(cap *= 2); o.set(near); near = o; } near[nn++] = x; near[nn++] = y; near[nn++] = z; };
+      const dv = [], big = []; let e0 = 99, pvx = 0, pvy = 0, pvz = 0, nBig = 0;   // surface samples near the head item (vertices + the inside of large faces, 11 mm apart); pivot = the point that lies deepest on the torso
+      for (const k of kids) for (const m of gMeshes(k)) { const pa = m.geometry.attributes.position, ix = m.geometry.index, ia = ix ? ix.array : null, n = pa.count, V = new Float32Array(n * 3), e = gM.multiplyMatrices(bInv, m.matrixWorld).elements, sv = Math.max(1, Math.floor(n / 240)), sd = Math.max(1, Math.floor(n / 100));
+        for (let i = 0; i < n; i++) { const px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i), x = e[0] * px + e[4] * py + e[8] * pz + e[12], y = e[1] * px + e[5] * py + e[9] * pz + e[13], z = e[2] * px + e[6] * py + e[10] * pz + e[14]; V[i * 3] = x; V[i * 3 + 1] = y; V[i * 3 + 2] = z;
+          const t = eT(x, y, z); if (t < e0) { e0 = t; pvx = x; pvy = y; pvz = z; } if (i % sd === 0) dv.push(x, y, z); if (i % sv === 0 && (x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2 < R22) push(x, y, z); }
+        const nt = (ia ? ia.length : n) / 3, ts = Math.max(1, Math.floor(nt / 600));
+        for (let t = 0; t < nt; t += ts) { const a = (ia ? ia[t * 3] : t * 3) * 3, b = (ia ? ia[t * 3 + 1] : t * 3 + 1) * 3, d = (ia ? ia[t * 3 + 2] : t * 3 + 2) * 3, x0 = V[a], y0 = V[a + 1], z0 = V[a + 2], x1 = V[b], y1 = V[b + 1], z1 = V[b + 2], x2 = V[d], y2 = V[d + 1], z2 = V[d + 2];
+          const el = Math.sqrt(Math.max((x0 - x1) ** 2 + (y0 - y1) ** 2 + (z0 - z1) ** 2, (x1 - x2) ** 2 + (y1 - y2) ** 2 + (z1 - z2) ** 2, (x2 - x0) ** 2 + (y2 - y0) ** 2 + (z2 - z0) ** 2)); if (el * bS < 0.016) continue;
+          if (Math.sqrt(Math.min((x0 - cx) ** 2 + (y0 - cy) ** 2 + (z0 - cz) ** 2, (x1 - cx) ** 2 + (y1 - cy) ** 2 + (z1 - cz) ** 2, (x2 - cx) ** 2 + (y2 - cy) ** 2 + (z2 - cz) ** 2)) > R2 + el) continue; big.push(x0, y0, z0, x1, y1, z1, x2, y2, z2, el * bS); const k0 = Math.min(40, Math.ceil(el * bS / 0.011)); nBig += (k0 + 1) * (k0 + 2) / 2; } }
+      { const sp9 = 0.011 * Math.max(1, Math.sqrt(nBig / 12000));   // the inside of large faces: 11 mm apart, wider when that would be far more samples than are kept
+        for (let t = 0; t < big.length; t += 10) { const x0 = big[t], y0 = big[t + 1], z0 = big[t + 2], x1 = big[t + 3], y1 = big[t + 4], z1 = big[t + 5], x2 = big[t + 6], y2 = big[t + 7], z2 = big[t + 8], kk = Math.min(40, Math.ceil(big[t + 9] / sp9));
+          for (let u = 0; u <= kk; u++) for (let w = 0; w <= kk - u; w++) { if ((u === 0 || u === kk) && (w === 0 || w === kk - u)) continue; const fa = u / kk, fb = w / kk, fc = 1 - fa - fb, x = x0 * fa + x1 * fb + x2 * fc, y = y0 * fa + y1 * fb + y2 * fc, z = z0 * fa + z1 * fb + z2 * fc; if ((x - cx) ** 2 + (y - cy) ** 2 + (z - cz) ** 2 < R22) push(x, y, z); } } }
+      if (!nn) return null;
+      { const e = A[0].elements, mb = 0.1 / (hW.x || 1), fa9 = [], fb9 = [];   // kept: up to 1500 samples in and round the box of the head item (a thin neck guard is not stepped over), up to 300 of the rest
+        for (let i = 0; i < nn; i += 3) { const x = near[i], y = near[i + 1], z = near[i + 2], hx = e[0] * x + e[4] * y + e[8] * z + e[12], hy = e[1] * x + e[5] * y + e[9] * z + e[13], hz = e[2] * x + e[6] * y + e[10] * z + e[14]; (hx > hB[0] - mb && hx < hB[3] + mb && hy > hB[1] - mb && hy < hB[4] + mb && hz > hB[2] - mb && hz < hB[5] + mb ? fa9 : fb9).push(i); }
+        const sa = Math.max(1, Math.ceil(fa9.length / 1500)), sb = Math.max(1, Math.ceil(fb9.length / 300)), o = new Float32Array(nn); let w = 0; for (let j = 0; j < fa9.length; j += sa) { const i = fa9[j]; o[w++] = near[i]; o[w++] = near[i + 1]; o[w++] = near[i + 2]; } for (let j = 0; j < fb9.length; j += sb) { const i = fb9[j]; o[w++] = near[i]; o[w++] = near[i + 1]; o[w++] = near[i + 2]; } near = o; nn = w; }
+      { let hit = false; for (const Ak of A) { const e = Ak.elements; for (let i = 0; i < nn; i += 3) { const x = near[i], y = near[i + 1], z = near[i + 2], hx = e[0] * x + e[4] * y + e[8] * z + e[12], hy = e[1] * x + e[5] * y + e[9] * z + e[13], hz = e[2] * x + e[6] * y + e[10] * z + e[14]; if (hx >= hB[0] && hx <= hB[3] && hy >= hB[1] && hy <= hB[4] && hz >= hB[2] && hz <= hB[5]) { hit = true; break; } } if (hit) break; } if (!hit) return null; }   // nothing of the back item gets into the box of the head item: done, no map
+      { let zc = -9, yc = -9; for (const Ak of A) { const e = Ak.elements; for (let i = 0; i < nn; i += 3) { const x = near[i], y = near[i + 1], z = near[i + 2], hy = e[1] * x + e[5] * y + e[9] * z + e[13], hz = e[2] * x + e[6] * y + e[10] * z + e[14]; if (hy > yc) yc = hy; if (hz > zc) zc = hz; } } hullMap(zc + 0.05 / (hW.x || 1), yc + 0.08 / (hW.x || 1)); }
+      const B = new THREE.Matrix4(), viol = (Tm, stop) => { let v = 0, sxm = 0, nv = 0; for (const Ak of A) { const e = (Tm ? B.multiplyMatrices(Ak, Tm) : Ak).elements; for (let i = 0; i < nn; i += 3) { const x = near[i], y = near[i + 1], z = near[i + 2], d = hDepth(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); if (d > 0) { if (d > v) v = d; sxm += x - cx; nv++; if (stop) return [v, 0]; } } } return [v, nv ? sxm / nv : 0]; };
+      const v0 = viol(null, false); if (!(v0[0] > 0)) return null;
+      { const fr = [], bk = [], e = A[0].elements; for (let i = 0; i < nn; i += 3) { const x = near[i], y = near[i + 1], z = near[i + 2]; (hDepth(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]) > 0 ? fr : bk).push(x, y, z); } near.set(fr); near.set(bk, fr.length); }   // the samples that cross now are tried first: a candidate that does not help is dropped at once
+      let fx = 0, fy = 1, fz = 0, fl = 0; for (let i = 0; i < dv.length; i += 3) { const l = (dv[i] - pvx) ** 2 + (dv[i + 1] - pvy) ** 2 + (dv[i + 2] - pvz) ** 2; if (l > fl) { fl = l; fx = dv[i] - pvx; fy = dv[i + 1] - pvy; fz = dv[i + 2] - pvz; } }   // long axis: from the pivot to the furthest point
+      fl = Math.sqrt(fl); if (fl > 0) { fx /= fl; fy /= fl; fz /= fl; } let mnp = 0; for (let i = 0; i < dv.length; i += 3) { const pj = (dv[i] - pvx) * fx + (dv[i + 1] - pvy) * fy + (dv[i + 2] - pvz) * fz; if (pj < mnp) mnp = pj; } const long = fl * bS > 0.55 && mnp > -0.15 * fl && !HM.bubble, tilt0 = Math.acos(Math.max(-1, Math.min(1, fy)));
+      const side = Math.abs(v0[1]) < 0.02 ? 0 : Math.sign(v0[1]), cand = g10Cand(side !== 0), Tp = new THREE.Matrix4().makeTranslation(pvx, pvy, pvz), Tn = new THREE.Matrix4().makeTranslation(-pvx, -pvy, -pvz), Tm = new THREE.Matrix4(), R1 = new THREE.Matrix4(), R3 = new THREE.Matrix4();
+      const mk = (cd) => Tm.makeTranslation(0, -cd[3] / bS, -cd[4] / bS).multiply(Tp).multiply(gM.makeRotationZ(side ? -side * cd[2] : cd[2])).multiply(R1.makeRotationX(-cd[1])).multiply(R3.makeScale(cd[5], cd[5], cd[5])).multiply(Tn);
+      const tilt = (cd) => { const be = side ? -side * cd[2] : cd[2], y1 = fy * Math.cos(cd[1]) + fz * Math.sin(cd[1]); return Math.acos(Math.max(-1, Math.min(1, fx * Math.sin(be) + y1 * Math.cos(be)))); };   // angle of the long axis from upright after the move
+      const deep = (T9) => { const e = T9.elements; let mn = 99; for (let i = 0; i < dv.length; i += 3) { const x = dv[i], y = dv[i + 1], z = dv[i + 2], v = eT(e[0] * x + e[4] * y + e[8] * z + e[12], e[1] * x + e[5] * y + e[9] * z + e[13], e[2] * x + e[6] * y + e[10] * z + e[14]); if (v < mn) mn = v; } return mn; }, dOk = (T9) => deep(T9) > Math.min(e0, 1) - 0.03;
+      // three rounds: first the moves that leave the item standing (a long item: its axis no further from upright; any item: leant at most 5 deg back - it may turn on the back, sink and shrink, but not stick out), then more lean, then anything. Only a pole may stand off the back (peg).
+      const okc = (cd, rd) => { if (!long && cd[4] > 0.035) return false; if (rd > 1) return true; if (long) return tilt(cd) <= (rd ? Math.max(tilt0 + 0.3, 1.1) : Math.max(tilt0 + 0.08, 0.8)); return rd ? cd[1] <= 0.26 : cd[1] <= 0.08; };
+      let best = null, bc = null; for (let rd = 0; rd < 3 && !best; rd++) for (const cd of cand) { if (cd[0] === 0 || !okc(cd, rd) || (rd && okc(cd, rd - 1))) continue; if (viol(mk(cd), true)[0] > 0 || !dOk(Tm)) continue; best = Tm.toArray(); bc = cd; break; }
+      if (!best && !HM.bubble) { let bv = v0[0]; const stp = Math.ceil(cand.length / 96); for (let q = 0; q < cand.length; q += stp) { if (!okc(cand[q], 2)) continue; const vf = viol(mk(cand[q]), false)[0]; if (vf < bv - 1e-5 && dOk(Tm)) { bv = vf; best = Tm.toArray(); bc = cand[q]; } } }   // nothing clears it: the least crossing
+      const cut = !!(best && viol(Tm.fromArray(best), true)[0] > 0) || (!best && !HM.bubble);   // still inside the head item: that part goes under it (cut by G4)
+      return cut && !best ? { m: null, cut } : best ? { m: best, cut, cd: bc.concat([+tilt0.toFixed(2), +tilt(bc).toFixed(2)]), peg: long && bc[4] > 0.02 ? [pvx, pvy - bc[3] / bS, pvz, bc[4] / bS] : null } : null; };
+    if (GI.head && GI.back && !gOff.includes('1')) { let T = gm.back; const kids = backG.children.filter((o) => !(o.userData.fitStrap || o.userData.fitLoop !== undefined || o.userData.fitSash));
+      if (T === undefined) { T = null; if (kids.length) { gReadyUp(); gB1.setFromObject(headGear); gB2.makeEmpty(); for (const k of kids) gB2.expandByObject(k); if (!gB1.isEmpty() && !gB2.isEmpty()) T = gPair('B|' + gKey0 + GI.head + '|' + GI.back + gSig(gB1) + gSig(gB2), () => g1Solve(kids)); } gm.back = T; }
+      if (T && T.m) { gM.fromArray(T.m); for (const k of kids) { k.updateMatrix(); k.matrix.premultiply(gM); k.matrix.decompose(k.position, k.quaternion, k.scale); }
+        if (T.peg) { const pg = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, T.peg[3] + 0.02, 6), toon(0x3a2a1a)); pg.rotation.x = Math.PI / 2; pg.position.set(T.peg[0], T.peg[1], T.peg[2] - T.peg[3] / 2 + 0.01); pg.userData.noOutline = true; backG.add(pg); }   // the holder of a pole that stands off the back
+        backG.updateMatrixWorld(true); } }
+    // ---- G3: a strap of the back item over / under the neck item
+    const MT = 60, MP = 120, mBin = (x, y, z, r) => Math.min(MT - 1, Math.floor(Math.acos(y / r) / Math.PI * MT)) * MP + Math.floor((Math.atan2(x, z) / (2 * Math.PI) + 0.5) * MP) % MP;   // torso maps: 3 deg bins (about 1.5 cm on the chest)
+    const g3Solve = (sm9, nm) => { const uS = gv.setFromMatrixScale(up.matrixWorld).x || 1, N = new THREE.Matrix4().makeScale(1 / (0.27 * tx), 1 / (0.27 * ty), 1 / (0.27 * tz)).multiply(new THREE.Matrix4().makeTranslation(0, -tc, 0)).multiply(new THREE.Matrix4().copy(up.matrixWorld).invert()), eU = 1 / (0.27 * Math.min(tx, ty, tz) * uS), MB = MT * MP;
+      const nb = [9, 9, 9, -9, -9, -9], sb = [9, 9, 9, -9, -9, -9]; for (let i = 0; i < 8; i++) { gv.set(i & 1 ? gB2.max.x : gB2.min.x, i & 2 ? gB2.max.y : gB2.min.y, i & 4 ? gB2.max.z : gB2.min.z).applyMatrix4(N); if (gv.x < nb[0]) nb[0] = gv.x; if (gv.y < nb[1]) nb[1] = gv.y; if (gv.z < nb[2]) nb[2] = gv.z; if (gv.x > nb[3]) nb[3] = gv.x; if (gv.y > nb[4]) nb[4] = gv.y; if (gv.z > nb[5]) nb[5] = gv.z; } for (let i = 0; i < 3; i++) { nb[i] -= 0.02 * eU; nb[i + 3] += 0.02 * eU; }
+      // nearest / furthest surface per direction (torso frame) of the strap where it passes the box of the neck item, then of the neck item where a strap passes
+      const radMap = (meshes, mask) => { const lo = new Float32Array(MB).fill(99), hi = new Float32Array(MB); let t0 = MT, t1 = -1;
+        const put = (x, y, z) => { const r = Math.sqrt(x * x + y * y + z * z); if (r < 1e-6) return; const q = mBin(x, y, z, r), it = (q / MP) | 0; if (it < t0) t0 = it; if (it > t1) t1 = it; if (r < lo[q]) lo[q] = r; if (r > hi[q]) hi[q] = r; if (!mask) { if (x < sb[0]) sb[0] = x; if (y < sb[1]) sb[1] = y; if (z < sb[2]) sb[2] = z; if (x > sb[3]) sb[3] = x; if (y > sb[4]) sb[4] = y; if (z > sb[5]) sb[5] = z; } };
+        for (const m of meshes) { const pa = m.geometry.attributes.position, ix = m.geometry.index, ia = ix ? ix.array : null, n = pa.count, V = new Float32Array(n * 3), F = mask ? new Uint8Array(n) : null, dn9 = new Uint8Array(n), e = gM.multiplyMatrices(N, m.matrixWorld).elements; let nF = 0;
+          for (let i = 0; i < n; i++) { const px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i), x = e[0] * px + e[4] * py + e[8] * pz + e[12], y = e[1] * px + e[5] * py + e[9] * pz + e[13], z = e[2] * px + e[6] * py + e[10] * pz + e[14]; V[i * 3] = x; V[i * 3 + 1] = y; V[i * 3 + 2] = z;
+            if (mask && x > sb[0] && x < sb[3] && y > sb[1] && y < sb[4] && z > sb[2] && z < sb[5]) { const r = Math.sqrt(x * x + y * y + z * z); if (r > 1e-6 && mask[mBin(x, y, z, r)]) { F[i] = 1; nF++; } } }
+          const nt = (ia ? ia.length : n) / 3;
+          for (let t = 0; t < nt; t++) { const a = ia ? ia[t * 3] : t * 3, b = ia ? ia[t * 3 + 1] : t * 3 + 1, d = ia ? ia[t * 3 + 2] : t * 3 + 2, x0 = V[a * 3], y0 = V[a * 3 + 1], z0 = V[a * 3 + 2], x1 = V[b * 3], y1 = V[b * 3 + 1], z1 = V[b * 3 + 2], x2 = V[d * 3], y2 = V[d * 3 + 1], z2 = V[d * 3 + 2];
+            if (mask) { if (!(F[a] | F[b] | F[d])) { const mx = (x0 + x1 + x2) / 3, my = (y0 + y1 + y2) / 3, mz = (z0 + z1 + z2) / 3, r = Math.sqrt(mx * mx + my * my + mz * mz); if (!(mx > sb[0] && mx < sb[3] && my > sb[1] && my < sb[4] && mz > sb[2] && mz < sb[5]) || r < 1e-6 || !mask[mBin(mx, my, mz, r)]) continue; } }
+            else if ((x0 < nb[0] && x1 < nb[0] && x2 < nb[0]) || (x0 > nb[3] && x1 > nb[3] && x2 > nb[3]) || (y0 < nb[1] && y1 < nb[1] && y2 < nb[1]) || (y0 > nb[4] && y1 > nb[4] && y2 > nb[4]) || (z0 < nb[2] && z1 < nb[2] && z2 < nb[2]) || (z0 > nb[5] && z1 > nb[5] && z2 > nb[5])) continue;
+            const e2 = Math.max((x0 - x1) ** 2 + (y0 - y1) ** 2 + (z0 - z1) ** 2, (x1 - x2) ** 2 + (y1 - y2) ** 2 + (z1 - z2) ** 2, (x2 - x0) ** 2 + (y2 - y0) ** 2 + (z2 - z0) ** 2), r2 = Math.min(x0 * x0 + y0 * y0 + z0 * z0, x1 * x1 + y1 * y1 + z1 * z1, x2 * x2 + y2 * y2 + z2 * z2) + 1e-6, k = Math.max(1, Math.min(16, Math.ceil(Math.sqrt(e2 / r2) / 0.045)));
+            if (!dn9[a]) { dn9[a] = 1; put(x0, y0, z0); } if (!dn9[b]) { dn9[b] = 1; put(x1, y1, z1); } if (!dn9[d]) { dn9[d] = 1; put(x2, y2, z2); }
+            if (k > 1) for (let u = 0; u <= k; u++) for (let w = 0; w <= k - u; w++) { if ((u === 0 || u === k) && (w === 0 || w === k - u)) continue; const fa = u / k, fb = w / k, fc = 1 - fa - fb; put(x0 * fa + x1 * fb + x2 * fc, y0 * fa + y1 * fb + y2 * fc, z0 * fa + z1 * fb + z2 * fc); } } }
+        return { lo, hi, t0, t1 }; };
+      const SM = radMap(sm9.filter((m) => !m.userData.isOutline), null); if (SM.t1 < 0) return null;
+      const mask = new Uint8Array(MB); for (let it = SM.t0; it <= SM.t1; it++) for (let ip = 0; ip < MP; ip++) if (SM.hi[it * MP + ip] > 0) for (let dt = -2; dt <= 2; dt++) { const jt = it + dt; if (jt < 0 || jt >= MT) continue; for (let dp = -2; dp <= 2; dp++) mask[jt * MP + (ip + dp + MP) % MP] = 1; }
+      for (let i = 0; i < 3; i++) { sb[i] -= 0.6; sb[i + 3] += 0.6; }
+      const pend = (m) => { const g9 = m.geometry; if (!g9.boundingSphere) g9.computeBoundingSphere(); return g9.boundingSphere.radius * gv.setFromMatrixScale(m.matrixWorld).x <= 0.055; };   // a pendant: a small solid piece (bell, medal, gem, knot)
+      const NQ = radMap(nm.filter(pend), mask), NM = radMap(nm.filter((m) => !pend(m)), mask); for (let q = 0; q < MB; q++) { if (NQ.lo[q] < NM.lo[q]) NM.lo[q] = NQ.lo[q]; if (NQ.hi[q] > NM.hi[q]) NM.hi[q] = NQ.hi[q]; } if (NQ.t0 < NM.t0) NM.t0 = NQ.t0; if (NQ.t1 > NM.t1) NM.t1 = NQ.t1; if (NM.t1 < 0) return null;
+      // per direction: lift of the strap onto the top of the neck item + 3 mm (D, at most 7 cm: shoulders, nape, back), or the strap passes UNDER the item (C: everywhere on the chest - a strap on top of a towel end / pendant props the body up when it lies prone - and under a pendant that would lift it by more than 2.8 cm)
+      const D = new Float32Array(MB), D2 = new Float32Array(MB), C = new Uint8Array(MB), C2 = new Uint8Array(MB), r0 = Math.max(1, Math.max(NM.t0, SM.t0) - 4), r1 = Math.min(MT - 2, Math.min(NM.t1, SM.t1) + 4), CAP = 0.028 * eU, FZ = new Float32Array(MT); let any = false, anyC = false; for (let it = 0; it < MT; it++) FZ[it] = Math.sin((it + 0.5) * Math.PI / MT);   // FZ * cos(phi) = how far a direction points to the front (chest)
+      for (let q = Math.max(0, r0 - 1) * MP; q < Math.min(MT, r1 + 2) * MP; q++) if (NM.hi[q] > 0 && SM.hi[q] > 0 && SM.lo[q] < NM.hi[q] + 0.003 * eU && SM.hi[q] > NM.lo[q] - 0.02 * eU) { D[q] = Math.min(0.07 * eU, NM.hi[q] + 0.003 * eU - SM.lo[q]); const it = (q / MP) | 0, ip = q - it * MP; if (FZ[it] * Math.cos(((ip + 0.5) / MP - 0.5) * 2 * Math.PI) > 0.35 || (NQ.hi[q] > 0 && NQ.hi[q] + 0.003 * eU - SM.lo[q] > CAP && SM.hi[q] > NQ.lo[q] - 0.02 * eU)) { C[q] = 1; anyC = true; } }
+      const wideSeam = (c.id === 'bear' && GI.neck === 'ic_neck' && ['bc_back', 'po_back'].includes(GI.back))
+        || (c.id === 'koala' && ((GI.neck === 'n_bell' && ['kn_back', 'sm_back'].includes(GI.back)) || (GI.neck === 'n_towel' && GI.back === 'cb_back')))
+        || (c.id === 'unicorn' && GI.neck === 'n_medal' && GI.back === 'hu_back');
+      if (anyC) for (let pass = 0; pass < (wideSeam ? 3 : 2); pass++) { C2.set(C); for (let it = r0; it <= r1; it++) for (let ip = 0; ip < MP; ip++) { const q = it * MP + ip; if (C2[q] || (!wideSeam && !(NM.hi[q] > 0 && SM.hi[q] > 0))) continue; for (let dt = -1; dt <= 1 && !C[q]; dt++) for (let dp = -1; dp <= 1; dp++) if (C2[(it + dt) * MP + (ip + dp + MP) % MP]) { C[q] = 1; break; } } }   // the thin rim of a thick pendant belongs to it
+      for (let q = 0; q < MB; q++) { if (C[q]) D[q] = 0; else if (D[q] > 0) any = true; }
+      if (!any && !anyC) return null;
+      if (any) for (let pass = 0; pass < 3; pass++) { D2.set(D); for (let it = r0; it <= r1; it++) for (let ip = 0; ip < MP; ip++) { const q = it * MP + ip; if (C[q]) continue; let mx = 0, sm = 0; for (let dt = -1; dt <= 1; dt++) for (let dp = -1; dp <= 1; dp++) { const v = D2[(it + dt) * MP + (ip + dp + MP) % MP]; if (v > mx) mx = v; sm += v; } D[q] = pass < 1 ? mx : Math.max(D2[q], sm / 9); } }   // the strap rises before the item and comes down after it: 2 bins of spread, then a smooth ramp
+      const c2 = 0.002 * eU, gF = (x, y, z) => { const r = Math.sqrt(x * x + y * y + z * z); if (r < 1e-6) return 1; const q = mBin(x, y, z, r); return C[q] ? -1 : 1; };   // < 0: where the strap passes under the neck item (hidden by it)
+      const NW = new THREE.Matrix4(), NI = new THREE.Matrix4();
+      const res = sm9.map((m) => { const g0 = m.geometry, pa = g0.attributes.position, n = pa.count; NW.multiplyMatrices(N, m.matrixWorld); NI.copy(NW).invert(); let P9 = null, out = null, inC = false;
+        if (n < 300) { /* a coarse ribbon (sash) is split first: its long faces cannot ride over / end at a pendant */ const ix = g0.index, nt = (ix ? ix.count : n) / 3, LIM = (0.024 * eU) ** 2; let mv = false; P9 = [];
+          const V = (i) => { gv.fromBufferAttribute(pa, i).applyMatrix4(NW); return [gv.x, gv.y, gv.z]; }, mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], d2 = (a, b) => (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2;
+          const rec = (a, b, d, l) => { const ab = d2(a, b), bd = d2(b, d), da = d2(d, a), m2 = Math.max(ab, bd, da); if (l < 6 && m2 > LIM) { if (m2 === ab) { const q = mid(a, b); rec(a, q, d, l + 1); rec(q, b, d, l + 1); } else if (m2 === bd) { const q = mid(b, d); rec(a, b, q, l + 1); rec(a, q, d, l + 1); } else { const q = mid(d, a); rec(a, b, q, l + 1); rec(q, b, d, l + 1); } return; }
+            for (const v of [a, b, d]) { const r = Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), q = r > 1e-6 ? mBin(v[0], v[1], v[2], r) : -1, dd = q >= 0 ? D[q] : 0; if (dd > 0) mv = true; else if (q >= 0 && C[q] && gF(v[0], v[1], v[2]) < 0) inC = true; const f = dd > 0 ? (r + dd) / r : 1; gv.set(v[0] * f, v[1] * f, v[2] * f).applyMatrix4(NI); P9.push(gv.x, gv.y, gv.z); } };
+          for (let t = 0; t < nt; t++) rec(V(ix ? ix.getX(t * 3) : t * 3), V(ix ? ix.getX(t * 3 + 1) : t * 3 + 1), V(ix ? ix.getX(t * 3 + 2) : t * 3 + 2), 0); P9 = mv || inC ? new Float32Array(P9) : null; }
+        else for (let i = 0; i < n; i++) { gv.fromBufferAttribute(pa, i).applyMatrix4(NW); const r = gv.length(); if (r < 1e-6) continue; const q = mBin(gv.x, gv.y, gv.z, r), d = D[q]; if (!(d > 0)) { if (C[q] && gF(gv.x, gv.y, gv.z) < 0) inC = true; continue; } if (!out) { out = new Float32Array(n * 3); for (let k = 0; k < n; k++) { out[k * 3] = pa.getX(k); out[k * 3 + 1] = pa.getY(k); out[k * 3 + 2] = pa.getZ(k); } } gv.multiplyScalar((r + d) / r).applyMatrix4(NI); out[i * 3] = gv.x; out[i * 3 + 1] = gv.y; out[i * 3 + 2] = gv.z; }
+        if (inC) { let tg = g0; if (P9) { tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(P9, 3)); tg.computeVertexNormals(); } else if (out) { tg = g0.clone(); tg.attributes.position.array.set(out); tg.computeVertexNormals(); }
+          const r = fitClipTris(tg, NW.elements, gF, 2); if (tg !== g0) tg.dispose(); if (r) return ['c', r[0], r[1]]; }
+        if (P9) { const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(P9, 3)); tg.computeVertexNormals(); const r = ['c', P9, tg.attributes.normal.array]; tg.dispose(); return r; }
+        if (out) { const tg = g0.clone(); tg.attributes.position.array.set(out); tg.computeVertexNormals(); const r = ['d', out, new Float32Array(tg.attributes.normal.array)]; tg.dispose(); return r; }
+        return null; });
+      return res.some((x) => x) ? res : null; };
+    if (GI.back && GI.neck && !gOff.includes('3')) { const gCape = ['ry_back', 'hr_back', 'wz_back'].includes(GI.back), sm9 = gMeshes(backG, true).filter((m) => gStrap(m) || (m.geometry.type === 'TorusGeometry' && m.geometry.parameters && m.geometry.parameters.radius === 0.155) || (gCape && m.geometry.type === 'SphereGeometry' && m.geometry.parameters && m.geometry.parameters.radius === 0.03 && m.parent === backG)); let sl = gm.strap;   // the clasp ring (and clasp) of a cape lies round the neck like a strap
+      if (sl === undefined) { sl = null; const nm = gMeshes(neckG);
+        if (sm9.length && nm.length) { gReadyUp(); gB1.makeEmpty(); for (const s9 of sm9) gB1.expandByObject(s9); gB1.expandByScalar(0.01); gB2.setFromObject(neckG);
+          if (!gB1.isEmpty() && !gB2.isEmpty() && gB1.intersectsBox(gB2)) sl = gPair('S|' + gKey0 + GI.back + '|' + GI.neck + gSig(gB1) + gSig(gB2), () => g3Solve(sm9, nm)); }
+        gm.strap = sl; }
+      if (sl) sl.forEach((r, i) => { const m = sm9[i]; if (!r || !m) return; const g0 = m.geometry;
+        if (r[0] === 'c') { gCutGeo(m, [r[1], r[2]]); return; }
+        if (g0.attributes.position.count * 3 !== r[1].length) return; const ng = new THREE.BufferGeometry(); ng.setIndex(g0.index); for (const k in g0.attributes) ng.setAttribute(k, k === 'position' ? new THREE.BufferAttribute(r[1], 3) : k === 'normal' ? new THREE.BufferAttribute(r[2], 3) : g0.attributes[k]); if (!g0.attributes.normal) ng.setAttribute('normal', new THREE.BufferAttribute(r[2], 3)); if (g0.userData) ng.userData = g0.userData; gGeo(m, ng); }); }
+    // ---- G4: what the back item still has inside the head item is cut away at its surface: under a sealed helmet everything (cape collar, pack top, straps:
+    // nothing is worn inside a sealed helmet), under other head items the straps only (a strap goes under the knot of a bandana / the pad of a head guard)
+    if (GI.head && GI.back && !gOff.includes('4')) { const bm = gMeshes(backG, true); let bc = gm.bcut;
+      if (bc === undefined) { bc = null;
+        if (bm.length) { gReadyUp(); hBox(); const A = hPose();   // which meshes get into the box of the head item in one of the head poses (glass: all of the back item, else its straps)
+          const all4 = !!(gm.back && gm.back.cut); let zc4 = -9, yc4 = -9; if (hB.glass || all4) { gB3.setFromObject(headGear); const hsz = gB3.getSize(gv), pad = 0.12 * Math.max(hsz.x, hsz.z) + 0.02; gB3.min.x -= pad; gB3.max.x += pad; gB3.min.z -= pad; gB3.max.z += pad; gB3.min.y -= 0.03; zc4 = yc4 = 90; }
+          const cnd = bm.map((m) => { if (hB.glass || (all4 && !gStrap(m))) return gB2.setFromObject(m).intersectsBox(gB3); if (!gStrap(m)) return false; let any9 = false; const pa = m.geometry.attributes.position, n = pa.count; for (const Ak of A) { const e = gM.multiplyMatrices(Ak, m.matrixWorld).elements; for (let i = 0; i < n; i++) { const px = pa.getX(i), py = pa.getY(i), pz = pa.getZ(i), x = e[0] * px + e[4] * py + e[8] * pz + e[12], y = e[1] * px + e[5] * py + e[9] * pz + e[13], z = e[2] * px + e[6] * py + e[10] * pz + e[14]; if (x >= hB[0] && x <= hB[3] && y >= hB[1] && y <= hB[4] && z >= hB[2] && z <= hB[5]) { any9 = true; if (y > yc4) yc4 = y; if (z > zc4) zc4 = z; } } } return any9; });
+          if (cnd.some((x) => x)) { gB1.setFromObject(headGear); gB2.setFromObject(backG);
+            bc = gPair('C|' + gKey0 + GI.head + '|' + GI.back + '|' + (gm.strap ? GI.neck : '') + (all4 ? '|a' : '') + gSig(gB1) + gSig(gB2), () => { hullMap(zc4 + 0.02 / (hW.x || 1), yc4 + 0.02 / (hW.x || 1), clipTiles(bm, cnd, A)); const mg = HM.c6, Aw = A.map((m) => m.elements);
+              const gK = (x, y, z) => { let g = 1; for (const e of Aw) { const hx = e[0] * x + e[4] * y + e[8] * z + e[12], hy = e[1] * x + e[5] * y + e[9] * z + e[13], hz = e[2] * x + e[6] * y + e[10] * z + e[14], r = Math.sqrt(hx * hx + hy * hy + hz * hz); if (r < 1e-6 || r > HM.rM + mg) continue; const o = HM.hi[hBin(hx, hy, hz, r)]; if (o > 0 && r - mg - o < g) g = r - mg - o; } return g; };
+              // a piece with large faces (wing, blade) that G1 could not clear is split to 3 cm first: the cut follows the surface of the head item
+              const gSplit = (g0, e) => { const pa = g0.attributes.position, na = g0.attributes.normal, ix = g0.index, nt = (ix ? ix.count : pa.count) / 3, P9 = [], N9 = [];
+                const V = (i) => [pa.getX(i), pa.getY(i), pa.getZ(i), na ? na.getX(i) : 0, na ? na.getY(i) : 0, na ? na.getZ(i) : 1], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, (a[3] + b[3]) / 2, (a[4] + b[4]) / 2, (a[5] + b[5]) / 2];
+                const d2 = (a, b) => { const x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return (e[0] * x + e[4] * y + e[8] * z) ** 2 + (e[1] * x + e[5] * y + e[9] * z) ** 2 + (e[2] * x + e[6] * y + e[10] * z) ** 2; };
+                const rec = (a, b, d, l) => { const ab = d2(a, b), bd = d2(b, d), da = d2(d, a), m2 = Math.max(ab, bd, da); if (l < 8 && m2 > 0.0009) { if (m2 === ab) { const q = mid(a, b); rec(a, q, d, l + 1); rec(q, b, d, l + 1); } else if (m2 === bd) { const q = mid(b, d); rec(a, b, q, l + 1); rec(a, q, d, l + 1); } else { const q = mid(d, a); rec(a, b, q, l + 1); rec(q, b, d, l + 1); } return; } for (const v of [a, b, d]) { P9.push(v[0], v[1], v[2]); N9.push(v[3], v[4], v[5]); } };
+                for (let t = 0; t < nt; t++) rec(V(ix ? ix.getX(t * 3) : t * 3), V(ix ? ix.getX(t * 3 + 1) : t * 3 + 1), V(ix ? ix.getX(t * 3 + 2) : t * 3 + 2), 0); const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P9), 3)); ng.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(N9), 3)); return ng; };
+              const r = bm.map((m, i) => { if (!cnd[i] || (!HM.bubble && !all4 && !gStrap(m))) return null; const sp9 = all4 && !HM.bubble && !gStrap(m) && m.geometry.attributes.position.count < 400, src = sp9 ? gSplit(m.geometry, m.matrixWorld.elements) : m.geometry, c9 = fitClipTris(src, m.matrixWorld.elements, gK, 2); if (sp9) src.dispose(); return c9 ? [c9[0], c9[1]] : null; }); return r.some((x) => x) ? r : null; }); } }
+        gm.bcut = bc; }
+      if (bc) bc.forEach((c9, i) => { if (c9 && bm[i]) gCutGeo(bm[i], c9); }); }
+    // ---- G2: the face item under the head item
+    if (GI.head && GI.face && !gOff.includes('2')) { const fm = gMeshes(faceG, true); let cuts = gm.face;
+      if (cuts === undefined) { cuts = null; gReadyUp(); gB1.setFromObject(headGear); gB2.setFromObject(faceG);
+        if (!gB1.isEmpty() && !gB2.isEmpty() && gB1.intersectsBox(gB2)) cuts = gPair('F|' + gKey0 + GI.head + '|' + GI.face + gSig(gB1) + gSig(gB2), () => { hullMap(); const hw = hwMap(), mg = 0.02 / (hW.x || 1); let cu = null;
+          const gC = (x, y, z) => { const r = Math.sqrt(x * x + y * y + z * z); if (r < 1e-6) return 1; const o = hw[hBin(x, y, z, r)]; return o > 0 ? (z < 0.6 * r ? -1 : r - mg - o) : 1; };   // beside / behind / above the face (more than 53 deg off straight ahead) everything that lies in the direction of the head item goes: a strap is never worn on top of a hat   // < 0: under the head item or within 2 cm of its outer surface (the thickness of a strap: no slivers stay on the hat) - cut
+          let nIn = 0, nAll = 0; if (HM.pane) for (const m of fm) { if (m.userData.isOutline) continue; const pa = m.geometry.attributes.position, st = Math.max(1, Math.floor(pa.count / 80)); gM.multiplyMatrices(hsC, m.matrixWorld); for (let i = 0; i < pa.count; i += st) { gv.fromBufferAttribute(pa, i).applyMatrix4(gM); const r = gv.length(); nAll++; if (r > 1e-6 && HM.gl[hBin(gv.x, gv.y, gv.z, r)] > 0) nIn++; } }
+          if (nIn > 0.2 * nAll) cu = 'hide';   // the head item has its own pane of glass before the eyes (dive mask): eyewear is not worn with it
+          else { cu = fm.map((m) => { gM.multiplyMatrices(hsC, m.matrixWorld); const r = fitClipTris(m.geometry, gM.elements, gC, 2); return r ? [r[0], r[1]] : null; }); if (!cu.some((x) => x)) cu = null; }
+          return cu; });
+        gm.face = cuts; }
+      if (cuts === 'hide') { for (const m of fm) m.visible = false; }
+      else if (cuts) cuts.forEach((c9, i) => { if (c9 && fm[i]) gCutGeo(fm[i], c9); }); }
   }
   for (const gg of [headGear, faceG, neckG, backG]) mergeStaticGroup(gg);
   root.traverse((m) => { if (m.isMesh && !m.userData.isOutline && !(m.material && m.material.transparent)) m.castShadow = true; });
