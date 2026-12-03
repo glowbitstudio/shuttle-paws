@@ -19,12 +19,159 @@ const PUBLIC = new Set(['index.html', 'style.css', 'game.js', 'sim.js', 'venue_a
 const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
 
 // ------------------------------------------------------------------ persistence
+const DATABASE_URL = process.env.DATABASE_URL || '';
+const DB_SAVE_DELAY_MS = 2000;
+const DB_RETRY_DELAY_MS = 5000;
+const validState = (value) => value && typeof value === 'object' && value.players && typeof value.players === 'object' && !Array.isArray(value.players);
 let data = { players: {} };
-try { data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch (e) { /* first run */ }
+let dataFileValid = false;
+try {
+  const parsed = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+  if (!validState(parsed)) throw new Error('data.json has an invalid state shape');
+  data = parsed;
+  dataFileValid = true;
+} catch (e) { /* first run or an absent data file */ }
 let saveTimer = null;
-function save() {
+let dbPool = null;
+let dbStatus = DATABASE_URL ? 'starting' : 'file';
+let dbInitialLoadFailed = false;
+let dbRetryTimer = null;
+let dbWriteChain = Promise.resolve();
+let dirtyRevision = 0;
+let persistedRevision = 0;
+const dbIsLocal = /@(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?(?:\/|$)/i.test(DATABASE_URL);
+const PgPool = DATABASE_URL ? require('pg').Pool : null;
+
+function persistenceError(prefix, e) {
+  const msg = String(e && e.message || e).replace(DATABASE_URL, '[DATABASE_URL]');
+  console.error('[persistence] ' + prefix + ': ' + msg);
+}
+function writeDataFile() {
+  return fs.promises.mkdir(path.dirname(DATA_FILE), { recursive: true })
+    .then(() => fs.promises.writeFile(DATA_FILE, JSON.stringify(data)));
+}
+function scheduleDbRetry() {
+  if (!DATABASE_URL || dbRetryTimer || dbStatus === 'closed') return;
+  dbRetryTimer = setTimeout(() => {
+    dbRetryTimer = null;
+    loadDatabase().catch((e) => { persistenceError('retry failed', e); dbStatus = 'failed'; scheduleDbRetry(); });
+  }, DB_RETRY_DELAY_MS);
+  dbRetryTimer.unref?.();
+}
+function scheduleDbFlush() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => fs.writeFile(DATA_FILE, JSON.stringify(data), () => {}), 500);
+  saveTimer = setTimeout(() => { saveTimer = null; void flushDatabase(); }, DB_SAVE_DELAY_MS);
+  saveTimer.unref?.();
+}
+function save() {
+  dirtyRevision++;
+  if (!DATABASE_URL) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      writeDataFile().catch((e) => persistenceError('file save failed', e));
+    }, 500);
+    saveTimer.unref?.();
+  } else if (dbStatus === 'ready') {
+    scheduleDbFlush();
+  }
+}
+async function loadDatabase() {
+  if (!DATABASE_URL || !dbPool) return;
+  await dbPool.query(`CREATE TABLE IF NOT EXISTS pawminton_state (
+    id integer PRIMARY KEY CHECK (id = 1),
+    version bigint NOT NULL,
+    state jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  const result = await dbPool.query('SELECT version, state FROM pawminton_state WHERE id = 1');
+  const hadLocalChanges = dirtyRevision !== persistedRevision;
+  if (result.rowCount) {
+    const row = result.rows[0];
+    if (!validState(row.state)) throw new Error('database state has an invalid shape');
+    if (dbInitialLoadFailed) {
+      if (hadLocalChanges || dataFileValid) {
+        try { await writeDataFile(); console.error('[persistence] startup DB failure fallback saved before loading existing database state'); }
+        catch (e) { persistenceError('startup DB failure fallback save failed', e); }
+      }
+      data = row.state;
+      persistedRevision = dirtyRevision;
+      console.error('[persistence] startup DB failure recovered; existing database state wins and local fallback is retained');
+    } else if (!hadLocalChanges) {
+      data = row.state;
+      persistedRevision = dirtyRevision;
+    } else {
+      console.error('[persistence] database recovered with local changes pending; preserving in-memory state for the next save');
+    }
+    dbInitialLoadFailed = false;
+    dbStatus = 'ready';
+    console.log('[persistence] PostgreSQL loaded; players:', Object.keys(data.players).length, 'version:', String(row.version));
+  } else {
+    if (!validState(data)) throw new Error('local state has an invalid shape');
+    await dbPool.query(
+      `INSERT INTO pawminton_state (id, version, state) VALUES (1, $1, $2::jsonb)`,
+      [1, JSON.stringify(data)]
+    );
+    persistedRevision = dirtyRevision;
+    dbStatus = 'ready';
+    console.log('[persistence] PostgreSQL initialized from data.json; players:', Object.keys(data.players).length);
+  }
+  if (dirtyRevision > persistedRevision) scheduleDbFlush();
+}
+async function initDatabase() {
+  if (!DATABASE_URL) return;
+  dbPool = new PgPool({
+    connectionString: DATABASE_URL,
+    ssl: dbIsLocal ? false : { rejectUnauthorized: false },
+    max: 2,
+    connectionTimeoutMillis: 2500,
+    statement_timeout: 10000,
+  });
+  try {
+    await loadDatabase();
+  } catch (e) {
+    dbStatus = 'failed';
+    dbInitialLoadFailed = true;
+    persistenceError('database load failed; serving local state and retrying', e);
+    scheduleDbRetry();
+  }
+}
+function flushDatabase() {
+  if (!DATABASE_URL || !dbPool || dbStatus !== 'ready' || dirtyRevision <= persistedRevision) return dbWriteChain;
+  const revision = dirtyRevision;
+  const snapshot = JSON.stringify(data);
+  dbWriteChain = dbWriteChain.then(async () => {
+    if (dbStatus !== 'ready') return;
+    await dbPool.query(
+      `INSERT INTO pawminton_state (id, version, state) VALUES (1, $1, $2::jsonb)
+       ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version, state = EXCLUDED.state, updated_at = now()`,
+      [revision, snapshot]
+    );
+    persistedRevision = Math.max(persistedRevision, revision);
+    console.log('[persistence] PostgreSQL save ok; version:', revision);
+  }).catch((e) => {
+    if (dbStatus !== 'closed') {
+      dbStatus = 'failed';
+      persistenceError('database save failed; keeping in-memory state and retrying', e);
+      scheduleDbRetry();
+    }
+  });
+  return dbWriteChain;
+}
+async function flushPersistence() {
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  if (!DATABASE_URL) {
+    await writeDataFile();
+    return;
+  }
+  await dbWriteChain;
+  if (dbStatus === 'ready' && dirtyRevision > persistedRevision) await flushDatabase();
+  await dbWriteChain;
+  if (dbStatus !== 'ready' && dirtyRevision > persistedRevision) {
+    await writeDataFile();
+    console.error('[persistence] database unavailable at shutdown; wrote a local fallback data.json');
+  }
 }
 
 // ------------------------------------------------------------------ http
@@ -571,4 +718,23 @@ wss.on('connection', (ws) => {
   });
 });
 
-server.listen(PORT, reviewWallet ? '127.0.0.1' : undefined, () => console.log(`Pawminton server: http://localhost:${PORT}`));
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log('[persistence] ' + signal + ' received; flushing state');
+  try { await flushPersistence(); } catch (e) { persistenceError('shutdown flush failed', e); }
+  if (dbRetryTimer) clearTimeout(dbRetryTimer);
+  if (dbPool) { dbStatus = 'closed'; try { await dbPool.end(); } catch (e) { persistenceError('database close failed', e); } }
+  for (const ws of wss.clients) try { ws.terminate(); } catch (e) { /* already closed */ }
+  if (!server.listening) { process.exit(0); return; }
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 5000).unref?.();
+}
+process.once('SIGTERM', () => { void shutdown('SIGTERM'); });
+process.once('SIGINT', () => { void shutdown('SIGINT'); });
+async function startServer() {
+  await initDatabase();
+  server.listen(PORT, reviewWallet ? '127.0.0.1' : undefined, () => console.log(`Pawminton server: http://localhost:${PORT}`));
+}
+startServer().catch((e) => { persistenceError('startup failed', e); process.exitCode = 1; });
