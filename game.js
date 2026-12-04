@@ -2586,7 +2586,7 @@ const serveNow = () => (window.__realNow ? window.__realNow() : performance.now(
 const servePrepMs = 2, SERVE_JOBS = new WeakMap(), serveStats = { slices: 0, worst: 0, sync: 0, syncWorst: 0 };   // planning budget per frame (ms)
 let serveDeadline = Infinity, servePrepAt = -1e9;
 const serveTick = () => serveDeadline !== Infinity && serveNow() > serveDeadline;
-function serveKey(a, yaw) { return [a.char, a.hand, ...(a.gear || []).slice().sort()].join('|') + (yaw === serveYawSide ? '' : '|yaw' + yaw); }
+function serveKey(a, yaw) { return [a.char, a.hand, ...(a.gear || []).slice().sort()].join('|') + (a.boss ? '|boss:' + a.boss.id + ':' + a.boss.tier : '') + (yaw === serveYawSide ? '' : '|yaw' + yaw); }
 function serveWork(mdl) { return [mdl.arm, mdl.armEl, mdl.wrist, mdl.free, mdl.freeEl, mdl.rig.chest, mdl.head]; }
 function serveStanceEnter(mdl, turn, work, stand) {   // stand: at the height the body really stands at in the hold (planning); else root on y = 0 as the address search always had it
   const r = mdl.rig, N = mdl.serveStanceN || (mdl.serveStanceN = [mdl.root, mdl.body, r.hips, r.chest, mdl.head, mdl.arm, mdl.armEl, mdl.wrist, mdl.free, mdl.freeEl, mdl.freeWr, ...r.legs.flatMap(l => [l.thigh, l.knee, l.ankle])]);
@@ -9674,13 +9674,14 @@ const BOSS_TN = ['I', 'II', 'III'], BOSS_TIER_COL = [0x4f8fe8, 0xa46bf0, 0xffc94
 const BOSS_LINE = { giant: ['Tay dài, đập nặng', 'chậm, không lao người: bỏ nhỏ sát lưới'], spring: ['Quả nào cũng bật lên đập', 'mau cạn sức: kéo dài pha cầu'], blur: ['Nhanh như chớp', 'đánh nhẹ, hay hỏng: phông cao sâu'],
   cannon: ['Đập như pháo', 'ngắm lệch: trả cầu an toàn'], wall: ['Gần như không đánh hỏng', 'không đập, chậm chân: kéo hai góc'], glass: ['Đầu trận cực nhanh và mạnh', 'mau mệt: trụ qua mấy điểm đầu'] };
 const BOSS_GATE_TEXT = ['Chưa cần trang bị đặc biệt.', 'Nên có bộ Hiếm +10 hoặc bộ Sử thi +5. Thiếu đồ thì gần như không có cửa thắng.', 'Nên có bộ Sử thi +10 hoặc bộ Huyền thoại +5. Thấp hơn thì gần như không có cửa thắng.'];
-const BOSS_LOOK = {
-  giant:  { coat: { body: 0x71845f, belly: 0xb7c29a, earIn: 0x8fa074 }, kit: 0x4c6638 },
-  spring: { coat: { body: 0xd3a93c, belly: 0xf4e3a2, earIn: 0xfff4c8 }, kit: 0xa8482f },
-  blur:   { coat: { body: 0x4650c4, belly: 0xd3d9ff, earIn: 0xb9c2ff }, kit: 0x8a5cf0 },
-  cannon: { coat: { body: 0x9a3528, belly: 0xf0d6ae, earIn: 0x2b2b2b }, kit: 0x2b2f45 },
-  wall:   { coat: { body: 0xc77252, belly: 0xead9c2, earIn: 0x5a3326, earCol: 0x5a3326 }, kit: 0xd8d2c4 },
-  glass:  { coat: { body: 0xbfe4f2, belly: 0xf3fbff, earIn: 0x8fd0ea }, kit: 0x7fcfe8 },
+const BOSS_GLASS_ALPHA = 0.86;   // Thuỷ Tinh Nứt's coat: 1 = opaque ice with a rim; below 1 = really translucent (see STATUS: sorting)
+const BOSS_LOOK = {   // stage 2: the coat (species colours) and the kit colour of each boss; everything else is bossDress
+  giant:  { coat: { body: 0x6f5a38, belly: 0xe8d8a6, earIn: 0xd9c48e }, kit: 0x6f5a38 },
+  spring: { coat: { body: 0xf5a31f, belly: 0xffdc8f, earIn: 0xffffff }, kit: 0xd8352b },
+  blur:   { coat: { body: 0x3b40e6, belly: 0xffffff, earIn: 0xffffff, earCol: 0x24214f }, kit: 0x8b4be8 },
+  cannon: { coat: { body: 0xe4572a, belly: 0xfbe6c2, earIn: 0x3a2420 }, kit: 0x2a2d4a },
+  wall:   { coat: { body: 0xd9522c, belly: 0xfff1dc, earIn: 0x5a3326, earCol: 0x5a3326 }, kit: 0xb9432f },
+  glass:  { coat: { body: 0xdaf1fb, belly: 0xffffff, earIn: 0xc9a8ff }, kit: 0x79dcd8 },
 };
 const bossById = (id) => S.BOSSES.find((b) => b.id === id) || null;
 const bossInfo = () => (wallet && wallet.boss) || null;
@@ -9689,106 +9690,311 @@ const roomScreen = () => (Net.room && Net.room.mode === 'boss' ? 'bossroom' : 'r
 let lastViewBoss = false;                                   // the last match shown was a boss fight (where "back" leads)
 const netBack = () => (Net.room ? roomScreen() : lastViewBoss ? 'boss' : 'online');
 
-// ---- the boss model. a: an athlete (or a slot) with .char, .hand, .boss (the descriptor) and .scale
+// ---- the boss model (stage 2: its own look). a: an athlete (or a slot) with .char, .hand, .boss (the descriptor) and .scale
+// buildCharacter of the species with the boss's coat, scaled as a whole (PLAYER_SCALE x a.scale) - untouched, so the fit memo and
+// every normal character stay as they are. bossDress then reshapes THIS model only: proportions (leg length, shoulder width,
+// head size, racket size), recolours, and plain shapes hung on its body parts; bossBake fuses those shapes into a few meshes
+// (one per body part and colour) with one outline shell each. Looks only: nothing here is read by the simulation.
 function buildBoss(a, baseScale, displayPose, ownScale) {
   const b = a.boss, L = BOSS_LOOK[b.id] || {}, B = bossById(b.id);
   const c = Object.assign({}, charById(a.char), L.coat);                     // the species keeps its shape and face, the coat is the boss's own
   const k = ownScale !== undefined ? ownScale : (a.scale || b.scale || 1);
   const model = buildCharacter(c, L.kit || (B ? B.col : 0x6b8cff), (baseScale || PLAYER_SCALE) * k, a.hand || 'R', [], !!displayPose);
-  try { bossDress(model, b.id, b.tier || 1); } catch (e) { console.warn('boss dress', b.id, e); }
-  model.bossScale = k;
+  try { bossDress(model, b.id, b.tier || 1); bossBake(model); } catch (e) { console.warn('boss dress', b.id, e); }
+  model.bossScale = k; model.bossId = b.id;
   return model;
 }
-// plain shapes on the finished model: they hang on the body parts (torso group, skull, shoulders, forearm, legs) and follow them
+// fuse the loose boss shapes: per (static parent, material) one mesh, plus one outline shell (the game's inverted hull: scaled
+// about each shape's own centre; rings and coils are pushed out along their normals instead)
+function bossBake(mdl) {
+  const groups = new Map(), rel = new THREE.Matrix4(), OT = 0.013;
+  const cat = (arrs) => { let n = 0; for (const x of arrs) n += x.length; const out = new Float32Array(n); let o = 0; for (const x of arrs) { out.set(x, o); o += x.length; } return out; };
+  mdl.root.traverse((o) => {
+    if (!o.isMesh || !o.userData.bossPart || o.userData.bossKeep || o.children.length) return;
+    let tgt = o.parent; while (tgt && tgt.userData.bossGroup) tgt = tgt.parent;
+    const key = tgt.uuid + '|' + o.material.uuid; let g = groups.get(key); if (!g) groups.set(key, g = { tgt, mat: o.material, list: [] }); g.list.push(o);
+  });
+  for (const g of groups.values()) {
+    const P = [], N = [], OP = []; let shadow = false;
+    for (const m of g.list) {
+      m.updateMatrix(); rel.copy(m.matrix); for (let p = m.parent; p !== g.tgt; p = p.parent) { p.updateMatrix(); rel.premultiply(p.matrix); }
+      const src = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      if (m.userData.bossOL) {
+        const og = src.clone(), p = og.attributes.position, nn = og.attributes.normal, sc = rel.getMaxScaleOnAxis() || 1;
+        if (/Torus|Tube/.test(m.geometry.type)) { const t = OT / sc; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + nn.getX(i) * t, p.getY(i) + nn.getY(i) * t, p.getZ(i) + nn.getZ(i) * t); }
+        else { og.computeBoundingSphere(); const c = og.boundingSphere.center, k = 1 + clamp(OT / (og.boundingSphere.radius * sc), 0.03, 0.4); for (let i = 0; i < p.count; i++) p.setXYZ(i, c.x + (p.getX(i) - c.x) * k, c.y + (p.getY(i) - c.y) * k, c.z + (p.getZ(i) - c.z) * k); }
+        og.applyMatrix4(rel); OP.push(og.attributes.position.array); og.dispose();
+      }
+      src.applyMatrix4(rel); P.push(src.attributes.position.array); N.push(src.attributes.normal.array); src.dispose();
+      shadow = shadow || m.castShadow; m.geometry.dispose(); m.parent.remove(m);
+    }
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(cat(P), 3)); geo.setAttribute('normal', new THREE.BufferAttribute(cat(N), 3));
+    const mesh = new THREE.Mesh(geo, g.mat); mesh.castShadow = shadow; mesh.userData.noOutline = true; mesh.userData.bossPart = true; g.tgt.add(mesh);
+    if (g.tgt.userData.bossTick && !g.tgt.userData.bossTicked) { g.tgt.userData.bossTicked = true; mesh.onBeforeRender = g.tgt.userData.bossTick; }   // one cheap per-frame hook of that group
+    if (OP.length) { const og = new THREE.BufferGeometry(); og.setAttribute('position', new THREE.BufferAttribute(cat(OP), 3)); const ol = new THREE.Mesh(og, OUTLINE); ol.userData.noOutline = true; ol.userData.isOutline = true; ol.userData.ownGeo = true; ol.userData.bossPart = true; mesh.add(ol); }
+  }
+  const dead = []; mdl.root.traverse((o) => { if (o.userData.bossGroup) dead.push(o); }); for (const o of dead) if (o.parent) o.parent.remove(o);
+}
+// the look of one boss, put on the finished model
 function bossDress(mdl, id, tier) {
-  const T = mdl.gear.torso, up = T.parent, tc = T.position.y, tx = T.scale.x, ty = T.scale.y, tz = T.scale.z, R = 0.27;
-  const hs = mdl.skull.parent, sq = mdl.skull.scale, HR = 0.34, V3 = THREE.Vector3;
-  const put = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.userData.noOutline = true; m.userData.bossPart = true; parent.add(m); return m; };
-  // a point on the torso ellipsoid (th from straight up, ph from straight ahead), k = how far out, and the outward direction there
-  const surf = (th, ph, k = 1) => { const sx = Math.sin(th) * Math.sin(ph), sy = Math.cos(th), sz = Math.sin(th) * Math.cos(ph);
-    return { x: R * tx * sx * k, y: tc + R * ty * sy * k, z: R * tz * sz * k, n: new V3(sx / tx, sy / ty, sz / tz).normalize() }; };
-  const onTorso = (geo, mat, th, ph, k) => { const p = surf(th, ph, k), m = put(up, geo, mat, p.x, p.y, p.z); m.quaternion.setFromUnitVectors(new V3(0, 0, 1), p.n); return m; };
-  const ring = (parent, r, tube, mat, x, y, z) => { const m = put(parent, new THREE.TorusGeometry(r, tube, 6, 18), mat, x, y, z); m.rotation.x = Math.PI / 2; return m; };
-  const A = mdl.arm.position, F = mdl.free.position;       // shoulders (in the torso group)
+  const T = mdl.gear.torso, up = T.parent, upH = mdl.gear.shorts.parent, tc = T.position.y, tx = T.scale.x, ty = T.scale.y, tz = T.scale.z, R = 0.27;
+  const hs = mdl.skull.parent, sq = mdl.skull.scale, HR = 0.34, V3 = THREE.Vector3, PI = Math.PI, side = -mdl.h, rig = mdl.rig;   // side: the free hand's side
+  const Z1 = new V3(0, 0, 1), Y1 = new V3(0, 1, 0), coat = (BOSS_LOOK[id] || {}).coat || {};
+  const put = (parent, geo, mat, x, y, z, ol) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.userData.noOutline = true; m.userData.bossPart = true; m.userData.bossOL = ol !== false && !mat.transparent; parent.add(m); return m; };
+  const grp = (parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); g.userData.bossGroup = true; parent.add(g); return g; };
+  // an ellipsoid around (0, cy, 0): the point and the outward direction at (th from straight up, ph from straight ahead), k = how far out
+  const ell = (cy, a, b, c) => (th, ph, k = 1) => { const sx = Math.sin(th) * Math.sin(ph), sy = Math.cos(th), sz = Math.sin(th) * Math.cos(ph); return { x: a * sx * k, y: cy + b * sy * k, z: c * sz * k, n: new V3(sx / a, sy / b, sz / c).normalize() }; };
+  const on = (parent, E, geo, mat, th, ph, k, ol) => { const p = E(th, ph, k), m = put(parent, geo, mat, p.x, p.y, p.z, ol); m.quaternion.setFromUnitVectors(Z1, p.n); return m; };
+  const torsoE = ell(tc, R * tx, R * ty, R * tz), skullE = ell(0, HR * sq.x, HR * sq.y, HR * sq.z);
+  const ring = (parent, r, tube, mat, x, y, z, ol) => { const m = put(parent, new THREE.TorusGeometry(r, tube, 6, 18), mat, x, y, z, ol); m.rotation.x = PI / 2; return m; };
+  const near = (a, b) => Math.abs((a >> 16 & 255) - (b >> 16 & 255)) < 3 && Math.abs((a >> 8 & 255) - (b >> 8 & 255)) < 3 && Math.abs((a & 255) - (b & 255)) < 3;   // a colour read back from a material is off by one per channel
+  const recolor = (root, from, to, types) => root.traverse((o) => { if (o.isMesh && !o.userData.isOutline && !o.userData.bossPart && o.material && o.material.isMeshToonMaterial && near(o.material.color.getHex(), from) && (!types || types.includes(o.geometry.type))) o.material = to; });
+  const bare = (g, types) => { for (const m of g.children) if (m.isMesh && types.includes(m.geometry.type)) m.visible = false; };
+  const noBadge = () => { for (const o of up.children) if (o.isMesh && (o.geometry.type === 'PlaneGeometry' || o.geometry.type === 'CircleGeometry')) o.visible = false; };   // jersey number and chest badge
+  const facet = (g) => { const n = g.toNonIndexed(); n.computeVertexNormals(); g.dispose(); return n; };
+  const rimMat = (base, rim, k, pw, alpha) => { const m = new THREE.MeshToonMaterial({ color: base, gradientMap: toonGrad, transparent: alpha < 1, opacity: alpha });
+    m.onBeforeCompile = (sh) => { sh.uniforms.bossRim = { value: new THREE.Color(rim) }; sh.fragmentShader = 'uniform vec3 bossRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += bossRim * (' + k.toFixed(2) + ' * pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), ' + pw.toFixed(2) + '));'); };
+    m.customProgramCacheKey = () => 'bossRim' + k + '_' + pw; return m; };
+  const lean = (n, k) => new THREE.Quaternion().setFromUnitVectors(Y1, n.clone().add(new V3(0, k, 0)).normalize());   // "up" for something growing out of a surface
+  const tailRoot = () => upH.children.find((o) => o.isGroup && o.position.z < -0.05 && o.children.length && o.children[0].isGroup) || null;
+  const coil = (parent, len, r, tube, turns, mat) => { const pts = [], n = Math.max(4, Math.round(turns * 12)); for (let i = 0; i <= n; i++) { const a = i / 12 * PI * 2; pts.push(new V3(Math.cos(a) * r, -len * i / n, Math.sin(a) * r)); } return put(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, tube, 6, false), mat, 0, 0, 0); };
+  // the racket in the paw (children of the wrist group, in the order buildCharacter adds them): frame shape and colours, size.
+  // returns at(a, out): a point on the frame line, a = angle from the far end of the head
+  const racket = (o) => {
+    const W = mdl.wrist, [grip, butt, col2, shaft, throat, frame, paint, strings] = W.children.filter((m) => m.isMesh);
+    if (!frame || frame.geometry.type !== 'TorusGeometry' || !strings || strings.geometry.type !== 'CircleGeometry') return null;
+    const sx = o.sx || 0.8, sy = o.sy || 1.12;
+    if (o.tube || o.facet) { const old = frame.geometry, g = new THREE.TorusGeometry(0.15, o.tube || 0.016, o.facet ? 4 : 8, o.facet ? 12 : 32); frame.geometry = o.facet ? facet(g) : g; for (const c of frame.children) if (c.userData.isOutline) c.geometry = frame.geometry; old.dispose(); }
+    frame.scale.set(sx, sy, 1); if (o.frame !== undefined) frame.material = toon(o.frame);
+    if (o.paint === null) paint.visible = false; else { paint.scale.set(sx * 1.05, sy * 1.035, 1.12); if (o.paint !== undefined) paint.material = toon(o.paint); }
+    strings.scale.set(sx, sy, 1); if (o.strings !== undefined) strings.material.color.setHex(o.strings);
+    if (o.shaft !== undefined) shaft.material = toon(o.shaft); if (o.shaftK) shaft.scale.set(o.shaftK, 1, o.shaftK);
+    if (o.throat !== undefined) throat.material = toon(o.throat); if (o.grip !== undefined) grip.material = toon(o.grip);
+    if (o.collar !== undefined) col2.material = toon(o.collar); if (o.butt !== undefined) butt.material = toon(o.butt);
+    if (o.scale) W.scale.setScalar(o.scale);
+    return { W, sx, sy, at: (a, out = 1) => [Math.sin(a) * 0.15 * sx * out, -0.71 - Math.cos(a) * 0.15 * sy * out] };
+  };
+  const arcOn = (rk, a, len, tube, mat) => { const g = new THREE.TorusGeometry(0.15, tube, 6, 5, len); g.rotateZ(-PI / 2 - a - len / 2); const m = put(rk.W, g, mat, 0, -0.71, 0, false); m.scale.set(rk.sx, rk.sy, 1.06); return m; };   // a band on the frame around angle a
+  let studE = torsoE, studTh = 0.5, studK = 1.03;
   switch (id) {
-    case 'giant': {   // moss patches, shoulder stones, a mossy cap with a sprout
-      const moss = toon(0x3f9a5a), moss2 = toon(0x67b56b), rock = toon(0x8d9399), rock2 = toon(0x6f757c);
-      [[0.85, 0.55, 0.085], [1.3, -0.75, 0.07], [0.7, 2.5, 0.095], [1.2, 3.5, 0.08], [1.05, -2.3, 0.07], [1.45, 0.2, 0.06]].forEach(([th, ph, r], i) => { onTorso(new THREE.SphereGeometry(r, 9, 7), i % 2 ? moss : moss2, th, ph, 0.99).scale.set(1.3, 1.05, 0.42); });
-      for (const sh of [mdl.arm, mdl.free]) { const s = Math.sign(sh.position.x) || 1;   // stones on the upper arms (the big head hides anything put on top of the shoulders)
-        put(sh, new THREE.DodecahedronGeometry(0.07 + tier * 0.006, 0), rock, s * 0.03, -0.035, 0).rotation.set(0.4, s * 0.7, 0.2);
-        put(sh, new THREE.DodecahedronGeometry(0.042, 0), rock2, s * 0.045, -0.105, 0.02).rotation.set(1.1, s, 0.5); }
-      for (const [x, y, z, r] of [[-0.15, 0.0, 0.03, 0.085], [0.16, -0.02, -0.02, 0.075], [0, 0.03, -0.17, 0.095]]) put(hs, new THREE.DodecahedronGeometry(r, 0), x ? rock : rock2, x, HR * sq.y * 0.93 + y, z).rotation.set(x * 3, 0.5, 0.3);   // a crown of rocks around the moss cap
-      const cap = put(hs, new THREE.SphereGeometry(0.24, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), moss, 0, HR * sq.y * 0.8, -0.02); cap.scale.set(sq.x, 0.62, sq.z);
-      put(hs, new THREE.CylinderGeometry(0.012, 0.016, 0.12, 6), toon(0x6a4f33), 0.03, HR * sq.y * 0.8 + 0.14, -0.02).rotation.z = -0.2;
-      for (const s of [-1, 1]) put(hs, new THREE.SphereGeometry(0.045, 8, 6), moss2, 0.045 + s * 0.045, HR * sq.y * 0.8 + 0.2, -0.02).scale.set(1.3, 0.45, 0.8);
-      for (const [y, r] of [[0.1, 0.07], [-0.03, 0.058]].slice(0, tier >= 2 ? 2 : 1)) put(up, new THREE.DodecahedronGeometry(r, 0), rock2, 0, tc + y, -R * tz * 0.98).rotation.set(y * 9, 0.6, 0.3);
-      if (tier >= 3) for (const s of [-1, 1]) put(up, new THREE.DodecahedronGeometry(0.06, 0), rock, s * 0.13, tc - 0.02, -R * tz * 0.9).rotation.set(0.3, s, 0.8);
-      break; }
-    case 'spring': {   // coil springs on the legs and the free forearm, a wind-up key on the back, a spring antenna
-      const steel = toon(0xc9ced6), brass = toon(0xe0b23a), red = toon(0xd9483b);
-      for (const leg of mdl.rig.legs) {
-        for (let i = 0; i < 3; i++) ring(leg.knee, 0.07, 0.013, steel, 0, -leg.L2 * (0.18 + i * 0.28), 0).rotation.z = 0.2;
-        for (let i = 0; i < 2; i++) ring(leg.thigh, 0.094, 0.013, steel, 0, -leg.L1 * (0.5 + i * 0.36), 0).rotation.z = -0.2;
+    case 'giant': {   // a hulk of fur, stone and moss: small head on a broad upper body, big stone shoulder pads, heavy arms and fists, a mossy stone racket
+      const moss = toon(0x74b83e), moss2 = toon(0x5f9f34), rock = toon(0xa3a39d), rock2 = toon(0x80817d), fur = toon(coat.body), cream = toon(0xe8d8a6), capM = toon(0xf0883a), stem = toon(0xf6eed6), leaf = toon(0x4fb83f);
+      const shroom = (parent, x, y, z, s, q) => { const g = grp(parent, x, y, z); g.scale.setScalar(s); if (q) g.quaternion.copy(q);
+        put(g, new THREE.CylinderGeometry(0.024, 0.03, 0.08, 8), stem, 0, 0.04, 0); put(g, new THREE.SphereGeometry(0.07, 10, 6, 0, PI * 2, 0, PI / 2), capM, 0, 0.065, 0).scale.y = 0.8;
+        for (const [dx, dz] of [[0.03, 0.03], [-0.035, 0.01], [0.005, -0.04]]) put(g, new THREE.SphereGeometry(0.014, 6, 4), stem, dx, 0.108, dz, false); return g; };
+      // moss lies in a few large flat patches without outlines of their own, so it reads as one soft cover
+      const patch = (parent, E, th, ph, r, k, mat) => { on(parent, E, new THREE.SphereGeometry(r, 9, 5), mat, th, ph, k, false).scale.set(1.35, 1, 0.3); };
+      noBadge(); recolor(mdl.root, mdl.gear.shorts.material.color.getHex(), toon(0x2f4a2a));
+      mdl.head.scale.setScalar(0.84); mdl.head.position.y -= HR * sq.y * hs.scale.x * 0.16 * 0.75;   // a smaller head on a bigger body
+      // a broad chest and back under one smooth moss mantle, scalloped along the hem; a moss patch with a mushroom on the belly
+      const MX = tx * 1.34, MY = ty * 1.07, MZ = tz * 1.2, mE = ell(tc, R * MX, R * MY, R * MZ);
+      put(up, new THREE.SphereGeometry(R, 20, 9, 0, PI * 2, 0, 1.42), moss, 0, tc, 0).scale.set(MX, MY, MZ);
+      for (let i = 0; i < 7; i++) patch(up, mE, 1.44, (i + 0.5) / 7 * PI * 2, 0.13, 0.985, moss);
+      for (const [th, ph, r] of [[0.95, 0.75, 0.1], [1.15, -0.5, 0.085], [0.9, PI + 0.4, 0.12], [1.2, PI - 0.7, 0.09]]) patch(up, mE, th, ph * side, r, 1.0, moss2);
+      on(up, torsoE, new THREE.SphereGeometry(0.12, 10, 6), moss, 2.0, 0.1 * side, 1.0, false).scale.set(1.35, 0.75, 0.35);
+      { const p = torsoE(1.95, 0.4 * side, 1.08); shroom(up, p.x, p.y, p.z, 1.1, lean(p.n, 1.2)); }
+      // shoulders moved out onto the broad chest; each carries a stone pad topped with moss. The pad sits on the torso at the joint and
+      // turns half-way with the arm, so a raised arm comes out of its side instead of cutting through the stone
+      const SX = R * MX * 0.93;
+      for (const sh of [mdl.arm, mdl.free]) { const s = Math.sign(sh.position.x) || 1; sh.position.x = s * SX;
+        const pad = new THREE.Group(); pad.position.copy(sh.position); up.add(pad);
+        put(pad, new THREE.DodecahedronGeometry(0.2 + tier * 0.008, 0), rock, s * 0.05, 0.035, -0.01).scale.set(1.1, 0.8, 1.1);
+        put(pad, new THREE.DodecahedronGeometry(0.1, 0), rock2, s * 0.17, -0.06, 0.05).rotation.set(0.5, s, 0.3);
+        put(pad, new THREE.DodecahedronGeometry(0.085, 0), rock2, s * 0.03, -0.05, -0.16).rotation.set(1, 0.3, s);
+        put(pad, new THREE.SphereGeometry(0.17, 12, 6, 0, PI * 2, 0, PI / 2), moss, s * 0.05, 0.1, -0.01).scale.set(1.1, 0.5, 1.08);
+        if (s === side || tier >= 2) shroom(pad, s * 0.09, 0.17, 0.03, s === side ? 1.5 : 1.1, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -s * 0.25)));
+        const q0 = new THREE.Quaternion(); pad.userData.bossTick = () => { pad.quaternion.copy(q0).slerp(sh.quaternion, 0.5); };
       }
-      for (let i = 0; i < 3; i++) ring(mdl.freeEl, 0.056, 0.011, steel, 0, -0.03 - i * 0.038, 0).rotation.z = 0.25;
-      const zb = -R * tz, key = new THREE.Group(); key.position.set(0, tc + 0.03, zb * 0.92); up.add(key);
-      put(key, new THREE.CylinderGeometry(0.018, 0.018, 0.13, 8), brass, 0, 0, -0.06).rotation.x = Math.PI / 2;
-      for (const s of [-1, 1]) put(key, new THREE.TorusGeometry(0.05, 0.016, 6, 16), brass, s * 0.052, 0, -0.14);
-      if (tier >= 2) put(key, new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14), steel, 0, 0, -0.005).rotation.x = Math.PI / 2;
-      const topY = HR * sq.y * 0.96;
-      for (let i = 0; i < 3 + (tier >= 3 ? 1 : 0); i++) ring(hs, 0.034, 0.009, steel, 0, topY + 0.02 + i * 0.03, -0.04).rotation.z = 0.25;
-      put(hs, new THREE.SphereGeometry(0.036, 10, 8), red, 0, topY + 0.05 + (3 + (tier >= 3 ? 1 : 0)) * 0.03, -0.04);
-      break; }
-    case 'blur': {   // after-image streaks behind the body: plain geometry, no particles
-      const s1 = toon(0x9fb7ff, { transparent: true, opacity: 0.62 }), s2 = toon(0xd3d9ff, { transparent: true, opacity: 0.42 });
-      const bar = (parent, mat, x, y, z, w, hh, len) => { const m = put(parent, new THREE.BoxGeometry(w, hh, len), mat, x, y, z - len / 2); m.castShadow = false; return m; };
-      for (const s of [-1, 1]) {
-        bar(up, s1, s * R * tx * 0.9, tc + 0.13, -0.08, 0.03, 0.05, 0.34);
-        bar(up, s2, s * R * tx * 0.62, tc - 0.04, -0.14, 0.026, 0.04, 0.44);
-        bar(hs, s1, s * HR * sq.x * 0.72, 0.1, -0.2, 0.03, 0.045, 0.36);
-        if (tier >= 2) bar(up, s2, s * R * tx * 1.02, tc + 0.02, -0.02, 0.022, 0.03, 0.26);
+      // heavy arms: thick fur, a smooth moss sleeve on each forearm, big fists; the free arm hangs longer. Thick legs.
+      mdl.free.scale.setScalar(1.18);
+      for (const [sh, el] of [[mdl.arm, mdl.armEl], [mdl.free, mdl.freeEl]]) {
+        put(sh, new THREE.SphereGeometry(0.105, 10, 8), fur, 0, -0.01, 0); put(sh, new THREE.CapsuleGeometry(0.085, 0.07, 4, 10), fur, 0, -0.09, 0);
+        put(el, new THREE.SphereGeometry(0.088, 10, 8), fur, 0, 0, 0); put(el, new THREE.CapsuleGeometry(0.1, 0.045, 4, 12), moss, 0, -0.07, 0);
+        put(el, new THREE.SphereGeometry(0.115, 12, 8), fur, 0, -0.165, 0).scale.set(1.05, 0.95, 1.1);
       }
-      bar(up, s1, 0, tc + 0.05, -R * tz * 0.8, 0.05, 0.03, 0.3 + tier * 0.04);
-      for (const leg of mdl.rig.legs) bar(leg.thigh, s2, 0, -leg.L1 * 0.5, -0.05, 0.022, 0.03, 0.2);
-      const fin = put(hs, new THREE.ConeGeometry(0.07, 0.3, 4), toon(0x8a5cf0), 0, HR * sq.y * 0.7, -HR * sq.z * 0.62); fin.rotation.x = -1.95; fin.scale.z = 0.35;
+      for (const leg of rig.legs) { put(leg.thigh, new THREE.CapsuleGeometry(0.1, Math.max(0.01, leg.L1 - 0.06), 4, 10), fur, 0, -leg.L1 / 2, -0.005); put(leg.knee, new THREE.CapsuleGeometry(0.092, Math.max(0.01, leg.L2 - 0.05), 4, 10), fur, 0, -leg.L2 / 2, -0.01); }
+      // head: a smooth moss cap with a soft fringe, a big sprout, a big mushroom
+      const capE = ell(0, HR * sq.x * 1.04, HR * sq.y * 1.04, HR * sq.z * 1.04);
+      put(hs, new THREE.SphereGeometry(HR * 1.04, 16, 6, 0, PI * 2, 0, 0.95), moss, 0, 0, -0.015).scale.set(sq.x, sq.y, sq.z);
+      for (let i = 0; i < 6; i++) patch(hs, capE, 0.93, (i + 0.5) / 6 * PI * 2, 0.11, 0.985, moss);
+      { const sp = grp(hs, 0.02, HR * sq.y * 1.02, -0.02); sp.scale.setScalar(1.6); put(sp, new THREE.CylinderGeometry(0.014, 0.02, 0.16, 6), leaf, 0, 0.08, 0);
+        for (const s of [-1, 1]) { const lf = put(sp, new THREE.SphereGeometry(0.075, 8, 6), leaf, s * 0.075, 0.185, 0); lf.scale.set(1.15, 0.28, 0.7); lf.rotation.z = s * 0.45; } }
+      { const p = capE(0.62, -1.15 * side, 1.0); shroom(hs, p.x, p.y, p.z, 1.7, lean(p.n, 0.6)); }
+      if (tier >= 3) { const p = capE(0.7, 2.4, 1.0); shroom(hs, p.x, p.y, p.z, 1.3, lean(p.n, 0.6)); }
+      // bare mossy feet with pale toes
+      for (const leg of rig.legs) { recolor(leg.ankle, 0xffffff, fur);
+        put(leg.ankle, new THREE.SphereGeometry(0.085, 8, 6), moss, 0, 0.04, 0.05, false).scale.set(1.25, 0.5, 1.35);
+        for (const t of [-1, 0, 1]) put(leg.ankle, new THREE.SphereGeometry(0.045, 7, 5), cream, t * 0.065, -0.045, 0.17 - Math.abs(t) * 0.015).scale.set(1, 0.8, 1.1); }
+      for (const [y, r] of [[0.1, 0.08], [-0.03, 0.065]].slice(0, tier >= 2 ? 2 : 1)) put(up, new THREE.DodecahedronGeometry(r, 0), rock2, 0, tc + y, -R * MZ * 1.0).rotation.set(y * 9, 0.6, 0.3);
+      // the racket: a thick mossy frame set with stones, a pale wooden shaft
+      const rk = racket({ tube: 0.03, sx: 0.92, sy: 1.1, frame: 0x5a9f36, paint: null, strings: 0xfff0c8, shaft: 0xe8d8a6, shaftK: 2, throat: 0x80817d, grip: 0x5a9f36, collar: 0x80817d, butt: 0x4f8a30, scale: 1.25 });
+      if (rk) { for (const a of [0.8, 2.35, 3.95, 5.5]) { const [x, y] = rk.at(a); put(rk.W, new THREE.DodecahedronGeometry(0.058, 0), a > 2 && a < 4 ? rock2 : rock, x, y, 0).rotation.set(0.4, a, -a); }
+        for (const a of [0, 1.57, 3.14, 4.71]) { const [x, y] = rk.at(a), m = put(rk.W, new THREE.SphereGeometry(0.045, 7, 5), moss, x, y, 0, false); m.scale.set(1.5, 0.85, 0.95); m.rotation.z = -a; } }
+      studE = mE; studTh = 0.98; studK = 1.02;
       break; }
-    case 'cannon': {   // one oversized brace on the racket arm, an armoured shoulder, a stub chimney
-      const iron = toon(0x3a3f4a), iron2 = toon(0x23262e), gold = toon(0xe0a030);
-      put(mdl.armEl, new THREE.CylinderGeometry(0.074, 0.086, 0.115, 14), iron, 0, -0.072, 0);
-      for (const y of [-0.016, -0.128]) ring(mdl.armEl, 0.084, 0.013, gold, 0, y, 0);
-      const pad = put(mdl.arm, new THREE.SphereGeometry(0.105 + tier * 0.006, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), iron, 0, 0.012, 0); pad.scale.set(1.05, 0.9, 1.1);
-      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; put(mdl.arm, new THREE.SphereGeometry(0.014, 6, 5), gold, Math.sin(a) * 0.088, 0.03, Math.cos(a) * 0.092); }
-      if (tier >= 3) for (const s of [-1, 1]) put(mdl.arm, new THREE.ConeGeometry(0.024, 0.07, 6), gold, 0, 0.115, s * 0.05);
-      const top = HR * sq.y * 0.92;
-      put(hs, new THREE.CylinderGeometry(0.05, 0.058, 0.11, 10), iron2, 0, top + 0.03, -0.06);
-      ring(hs, 0.056, 0.012, gold, 0, top + 0.085, -0.06);
-      { const belt = put(up, new THREE.TorusGeometry(R * 0.98, 0.022, 6, 24), iron2, 0, tc + 0.02, 0); belt.rotation.set(Math.PI / 2, 0.75 * mdl.h, 0); belt.scale.set(tx * 1.03, tz * 1.03, ty); }
+    case 'spring': {   // a clockwork frog on coil-spring legs: goggles, a crown with a spring antenna, a wind-up key
+      const steel = toon(0xcfd4dc), steel2 = toon(0x8f97a6), gold = toon(0xf2c230), red = toon(0xd8352b), frame = toon(0x4a3a35), skin = toon(coat.body), white = toon(0xffffff);
+      recolor(up, 0xff9d3c, white, ['TorusGeometry', 'CylinderGeometry']);   // collar, hem and wristbands: white trim on the red kit
+      // legs: more than twice as long, a coil spring instead of thigh and shin (the leg IK reads the new lengths)
+      const D = 0.3;
+      for (const leg of rig.legs) { leg.L1 += D / 2; leg.L2 += D / 2; leg.knee.position.y = -leg.L1; leg.ankle.position.y = -leg.L2;
+        bare(leg.thigh, ['CapsuleGeometry']); bare(leg.knee, ['CapsuleGeometry', 'SphereGeometry']);
+        coil(leg.thigh, leg.L1 - 0.05, 0.084, 0.022, 2.25, steel).position.y = -0.05; coil(leg.knee, leg.L2 - 0.05, 0.076, 0.022, 2.25, steel);
+        put(leg.thigh, new THREE.CylinderGeometry(0.095, 0.095, 0.022, 14), steel2, 0, -0.045, 0); put(leg.knee, new THREE.SphereGeometry(0.05, 8, 6), steel2, 0, 0, 0); put(leg.ankle, new THREE.CylinderGeometry(0.085, 0.085, 0.022, 14), steel2, 0, 0.065, -0.01);
+        recolor(leg.ankle, 0xffffff, skin); for (const t of [-1, 0, 1]) put(leg.ankle, new THREE.SphereGeometry(0.05, 8, 6), skin, t * 0.075, -0.04, 0.15 - Math.abs(t) * 0.02).scale.set(1, 0.75, 1.1); }
+      rig.hipY += D; rig.hips.position.y = rig.hipY; for (const leg of rig.legs) SPAnim.legIK(mdl, leg, new V3(leg.hx, rig.ankleY, 0.03), 0, 0);
+      // goggles around the raised eyes, the strap round the back of the head
+      const fx = sq.x / 1.08, fy = sq.y / 0.95, fz = sq.z / 0.98, ex = 0.215 * fx, ey = 0.25 * fy, ez = 0.24 * fz;
+      for (const s of [-1, 1]) { const g = grp(hs, s * ex, ey - 0.005, ez + 0.04); g.rotation.set(-0.12, s * 0.2, 0);
+        put(g, new THREE.TorusGeometry(0.138, 0.026, 6, 22), frame, 0, 0, 0); put(g, new THREE.TorusGeometry(0.112, 0.009, 5, 22), white, 0, 0, 0.016, false); }
+      put(hs, new THREE.BoxGeometry(Math.max(0.03, ex * 2 - 0.3), 0.055, 0.03), frame, 0, ey - 0.005, ez + 0.03);
+      { const yS = HR * sq.y * 0.3, f = Math.sqrt(1 - 0.3 * 0.3) * 1.045, st = put(hs, new THREE.TorusGeometry(0.3, 0.024, 6, 22, PI * 2 - 2.1), red, 0, yS, 0); st.rotation.set(PI / 2, 0, PI / 2 + 1.05); st.scale.set(HR * sq.x * f / 0.3, HR * sq.z * f / 0.3, 1.25); }
+      // crown with a red stone, a spring antenna with a red ball
+      { const cr = grp(hs, 0, HR * sq.y - 0.015, -0.03), nA = 3 + (tier >= 3 ? 1 : 0);
+        put(cr, new THREE.CylinderGeometry(0.1, 0.085, 0.06, 12), gold, 0, 0.03, 0); ring(cr, 0.094, 0.012, red, 0, 0.008, 0);
+        for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2; put(cr, new THREE.ConeGeometry(0.028, 0.065, 6), gold, Math.sin(a) * 0.082, 0.09, Math.cos(a) * 0.082); put(cr, new THREE.SphereGeometry(0.014, 6, 4), gold, Math.sin(a) * 0.082, 0.128, Math.cos(a) * 0.082, false); }
+        put(cr, new THREE.OctahedronGeometry(0.03, 0), red, 0, 0.035, 0.094).scale.set(0.8, 1.1, 0.5);
+        coil(cr, -0.03 * nA, 0.026, 0.009, nA, steel).position.y = 0.07; put(cr, new THREE.SphereGeometry(0.042, 10, 8), red, 0, 0.07 + 0.03 * nA + 0.035, 0); }
+      for (const sh of [mdl.arm, mdl.free]) { put(sh, new THREE.SphereGeometry(0.088, 10, 6, 0, PI * 2, 0, PI * 0.5), gold, 0, 0.005, 0); put(sh, new THREE.SphereGeometry(0.03, 8, 6), gold, 0, 0.09, 0); }
+      { const key = grp(up, 0, tc + 0.03, -R * tz * 0.92);   // the wind-up key on the back
+        put(key, new THREE.CylinderGeometry(0.018, 0.018, 0.13, 8), gold, 0, 0, -0.06).rotation.x = PI / 2;
+        for (const s of [-1, 1]) put(key, new THREE.TorusGeometry(0.05, 0.016, 6, 16), gold, s * 0.052, 0, -0.14);
+        if (tier >= 2) put(key, new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14), steel2, 0, 0, -0.005).rotation.x = PI / 2; }
+      racket({ frame: 0xd8352b, paint: 0xffffff, throat: 0xf2c230, collar: 0xffffff });
       break; }
-    case 'wall': {   // a broad chest plate of bricks with many painted eyes; a smaller one on the back; battlements on the head
-      const brick = toon(0xb5523a), mortar = toon(0xe8dccb), white = basic(0xffffff), dark = basic(0x23202e);
-      const plate = (front, w, hh, eyes) => { const g = new THREE.Group(); g.position.set(0, tc + 0.015, (front ? 1 : -1) * R * tz * 0.84); if (!front) g.rotation.y = Math.PI; up.add(g);
-        put(g, new THREE.BoxGeometry(w, hh, 0.07), brick, 0, 0, 0);
-        for (const y of [-hh / 6, hh / 6]) put(g, new THREE.BoxGeometry(w * 1.005, 0.008, 0.074), mortar, 0, y, 0).castShadow = false;
-        for (let row = 0; row < 3; row++) for (let k = 0; k < 2; k++) put(g, new THREE.BoxGeometry(0.008, hh / 3, 0.074), mortar, (k - 0.5 + (row % 2 ? 0.25 : -0.25)) * w * 0.5, (row - 1) * hh / 3, 0).castShadow = false;
-        eyes.forEach(([ex, ey, r], i) => { const e = put(g, new THREE.CircleGeometry(r, 14), white, ex * w, ey * hh, 0.0375); e.castShadow = false; e.scale.y = 0.82;
-          const p = put(g, new THREE.CircleGeometry(r * 0.5, 10), dark, ex * w + ((i * 7) % 5 - 2) * r * 0.12, ey * hh + ((i * 3) % 3 - 1) * r * 0.1, 0.0385); p.castShadow = false; }); };
-      const E = [[-0.32, 0.3, 0.036], [0.02, 0.33, 0.03], [0.33, 0.27, 0.038], [-0.17, 0.0, 0.032], [0.2, -0.02, 0.036], [-0.34, -0.3, 0.03], [0.0, -0.31, 0.038], [0.34, -0.31, 0.028], [-0.02, 0.05, 0.022], [0.4, 0.02, 0.022], [-0.42, 0.02, 0.02]];
-      plate(true, R * tx * 1.62, 0.31, E.slice(0, 7 + tier * 2 - 2));
-      plate(false, R * tx * 1.2, 0.22, [[-0.28, 0.2, 0.034], [0.26, 0.18, 0.03], [0.0, -0.2, 0.036]].slice(0, 2 + (tier >= 2 ? 1 : 0)));
-      for (let i = -1; i <= 1; i++) put(hs, new THREE.BoxGeometry(0.1, 0.075, 0.1), brick, i * 0.13, HR * sq.y * (i ? 0.84 : 0.93) + 0.02, -0.03);
+    case 'blur': {   // a slim blue fox in dark sleeves: a long scarf streaming to one side, a big brush tail, faint after-images at speed
+      const navy = toon(0x25224f), purple = toon(0x9b5cf5), white = toon(0xffffff);
+      recolor(mdl.root, 0x4a3428, navy); recolor(mdl.root, 0x3b2a24, navy);
+      for (const leg of rig.legs) { recolor(leg.ankle, 0xffffff, navy); ring(leg.ankle, 0.082, 0.02, purple, 0, 0.045, -0.015); }
+      { const sc = put(up, new THREE.TorusGeometry(0.225, 0.052, 7, 20), purple, 0, tc + 0.165, 0.0); sc.rotation.x = PI / 2; sc.scale.set(tx / 0.88, tz / 0.82 * 0.9, 1.0); }
+      for (const [y, r] of [[-0.02, 0.268], [-0.1, 0.258]]) { const b = put(up, new THREE.TorusGeometry(r, 0.014, 5, 24), y < -0.05 ? navy : white, 0, tc + y, 0, false); b.rotation.set(PI / 2, 0.5 * side, 0); b.scale.set(tx * 1.01, tz * 1.01, ty); }
+      // the scarf tails: two ribbons flowing out to the free-hand side (static shapes, a slow sway of the whole group)
+      const flow = new THREE.Group(); flow.position.set(side * 0.16, tc + 0.17, -0.12); flow.userData.bossKeep = true; up.add(flow);
+      const strip = (fn, w0, w1, col) => { const n = 11, Q = [], pos = [], nor = [];
+        for (let i = 0; i < n; i++) { const u = i / (n - 1), c = fn(u), t = fn(Math.min(1, u + 0.02)).sub(fn(Math.max(0, u - 0.02))).normalize(), tw = 0.55 * Math.sin(i * 0.9 + w0 * 20), sd = new V3(0, Math.cos(tw), Math.sin(tw)), w = (w0 + (w1 - w0) * u) / 2; Q.push([c.clone().addScaledVector(sd, w), c.clone().addScaledVector(sd, -w), new V3().crossVectors(t, sd).normalize()]); }
+        for (let i = 0; i < n - 1; i++) { const [a, b, na] = Q[i], [c, d, nb] = Q[i + 1]; for (const [p, q] of [[a, na], [b, na], [c, nb], [b, na], [d, nb], [c, nb]]) { pos.push(p.x, p.y, p.z); nor.push(q.x, q.y, q.z); } }
+        const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        const m = new THREE.Mesh(g, toon(col, { side: THREE.DoubleSide })); m.castShadow = true; m.userData.noOutline = true; m.userData.bossPart = true; m.userData.bossKeep = true; flow.add(m); return m; };
+      const len = 0.95 + tier * 0.06;
+      const ribA = strip((u) => new V3(side * u * len, 0.02 + 0.17 * u + 0.05 * Math.sin(u * 7), -0.04 - 0.34 * u + 0.04 * Math.sin(u * 5)), 0.2, 0.05, 0x9b5cf5);
+      strip((u) => new V3(side * u * len * 0.66, -0.06 - 0.03 * u + 0.04 * Math.sin(u * 6 + 1), -0.1 - 0.3 * u), 0.15, 0.03, 0x7a42dc);
+      { const tr = tailRoot(); if (tr) { tr.scale.setScalar(1.85); tr.rotation.y = -side * 1.15; tr.position.x += side * 0.08; } }   // a bigger brush, swept out to the side where it shows
+      // after-images: two faint low-poly shells of head and body that trail behind only while the boss is running
+      mdl.root.updateMatrixWorld(true);
+      const inv = new THREE.Matrix4().copy(mdl.body.matrixWorld).invert(), M4 = (a, b) => new THREE.Matrix4().multiplyMatrices(a, b);
+      const shell = () => { const P = []; for (const [g0, mw] of [[new THREE.SphereGeometry(HR, 12, 8), mdl.skull.matrixWorld], [new THREE.SphereGeometry(R, 10, 8), T.matrixWorld], [new THREE.ConeGeometry(0.11, 0.3, 5), M4(hs.matrixWorld, new THREE.Matrix4().makeTranslation(-0.2, 0.36, 0))], [new THREE.ConeGeometry(0.11, 0.3, 5), M4(hs.matrixWorld, new THREE.Matrix4().makeTranslation(0.2, 0.36, 0))]]) { const g = g0.toNonIndexed(); g.applyMatrix4(M4(inv, mw)); for (const v of g.attributes.position.array) P.push(v); g.dispose(); g0.dispose(); }
+        const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); return out; };
+      const ghosts = [0.2, 0.11].map((op) => { const g = new THREE.Mesh(shell(), basic(0xa9bcff, { transparent: true, opacity: op, depthWrite: false }));
+        g.scale.copy(mdl.body.scale); g.visible = false; g.userData.noOutline = true; g.userData.bossPart = true; g.userData.bossKeep = true; g.userData.op = op; g.renderOrder = 2; mdl.root.add(g); return g; });
+      const st = { p: new V3(), v: new V3(), t: 0 }, tmp = new V3(), qi = new THREE.Quaternion();
+      ribA.onBeforeRender = () => { const now = performance.now() / 1000, dt = now - st.t, rp = mdl.root.position; st.t = now;
+        flow.rotation.x = Math.sin(now * 5.3) * 0.05; flow.rotation.y = Math.sin(now * 3.1) * 0.07;
+        if (dt > 0.2 || dt <= 0) st.v.set(0, 0, 0); else { tmp.copy(rp).sub(st.p).divideScalar(dt); st.v.lerp(tmp, 0.3); } st.p.copy(rp);
+        const k = clamp((st.v.length() - 1.6) / 2.4, 0, 1); qi.copy(mdl.root.quaternion).invert();
+        ghosts.forEach((g, i) => { g.visible = k > 0.03; if (!g.visible) return; g.material.opacity = g.userData.op * k; g.position.copy(st.v).multiplyScalar(-0.085 * (i + 1)).applyQuaternion(qi); }); };
       break; }
-    case 'glass': {   // cracked-glass facets: shards on the shoulders, the back and the head, crack lines across the chest
-      const glass = lambert(0x58c8f0, { flatShading: true, transparent: true, opacity: 0.92 }), glass2 = lambert(0x2f9fd8, { flatShading: true, transparent: true, opacity: 0.9 }), crack = toon(0x1f4f66);
-      const shard = (parent, mat, x, y, z, r, rx, rz) => { const m = put(parent, new THREE.OctahedronGeometry(r * 1.35, 0), mat, x, y, z); m.scale.set(0.5, 1.6, 0.5); m.rotation.set(rx, 0, rz); return m; };
-      for (const sh of [mdl.arm, mdl.free]) { const s = Math.sign(sh.position.x) || 1; shard(sh, glass, s * 0.035, 0.0, -0.01, 0.07, 0, -s * 0.95); shard(sh, glass2, s * 0.03, -0.085, -0.03, 0.05, -0.4, -s * 1.25); }   // on the upper arms, pointing out
-      for (const [y, r, rx] of [[0.14, 0.09, -0.9], [0.0, 0.075, -1.2], [-0.12, 0.06, -1.5]].slice(0, 2 + (tier >= 2 ? 1 : 0))) shard(up, y > 0.1 ? glass : glass2, 0, tc + y, -R * tz * 0.95, r, rx, 0);
-      for (const [x, r, rz] of [[-0.11, 0.06, 0.45], [0, 0.085, 0], [0.11, 0.06, -0.45]].slice(tier >= 3 ? 0 : 1, tier >= 3 ? 3 : 2).concat(tier === 2 ? [[-0.11, 0.06, 0.45]] : [])) shard(hs, glass, x, HR * sq.y * 0.9 + r, -0.07, r, -0.25, rz);
-      [[0.75, -0.35, 0.5], [0.98, -0.12, -0.6], [1.16, -0.32, 0.55], [1.02, 0.22, 0.4], [1.3, 0.1, -0.5]].forEach(([th, ph, rot]) => { const m = onTorso(new THREE.BoxGeometry(0.022, 0.13, 0.008), crack, th, ph, 1.015); m.rotateZ(rot); m.castShadow = false; });
+    case 'cannon': {   // one arm is a cannon barrel with an oversized racket in its muzzle; a targeting eyepiece over one eye
+      const red = toon(0xc7362f), red2 = toon(0x9e2a27), gold = toon(0xf2b632), iron = toon(0x4a3a44), dark = toon(0x2a2030), brown = toon(0x5a3a2a);
+      const s = Math.sign(mdl.arm.position.x) || 1, el = mdl.armEl, bar = grp(el, s * 0.035, 0, 0); mdl.arm.position.x += s * 0.06;   // the barrel arm sits further out: the hanging barrel clears the body
+      put(bar, new THREE.CylinderGeometry(0.112, 0.128, 0.36, 16), red, 0, -0.14, 0);
+      ring(bar, 0.128, 0.026, gold, 0, -0.318, 0); put(bar, new THREE.CylinderGeometry(0.11, 0.11, 0.012, 16), dark, 0, -0.324, 0, false);
+      ring(bar, 0.118, 0.03, iron, 0, 0.01, 0); for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; put(bar, new THREE.SphereGeometry(0.022, 6, 5), gold, Math.sin(a) * 0.142, 0.01, Math.cos(a) * 0.142, false); }
+      ring(bar, 0.122, 0.012, gold, 0, -0.13, 0, false); ring(bar, 0.126, 0.012, gold, 0, -0.23, 0, false);
+      put(bar, new THREE.SphereGeometry(0.108, 12, 8, 0, PI * 2, 0, PI / 2), red2, 0, 0.035, 0).scale.y = 0.7;   // rounded breech
+      for (const leg of rig.legs) recolor(leg.ankle, 0xffffff, toon(0x2a2d4a), ['SphereGeometry']);
+      put(mdl.arm, new THREE.CapsuleGeometry(0.066, 0.07, 4, 10), red2, 0, -0.085, 0);
+      put(mdl.arm, new THREE.SphereGeometry(0.105 + tier * 0.006, 12, 8, 0, PI * 2, 0, PI * 0.62), iron, 0, 0.012, 0).scale.set(1.05, 0.9, 1.1);
+      for (let i = 0; i < 5; i++) { const a = i / 5 * PI * 2; put(mdl.arm, new THREE.SphereGeometry(0.016, 6, 5), gold, Math.sin(a) * 0.09, 0.03, Math.cos(a) * 0.094, false); }
+      if (tier >= 3) for (const z of [-1, 1]) put(mdl.arm, new THREE.ConeGeometry(0.024, 0.07, 6), gold, 0, 0.115, z * 0.05);
+      // the eyepiece on the free-hand side, its strap over the top of the head, a stub chimney
+      const eP = skullE(PI / 2 - 0.06, side * 0.42, 1.0), ep = grp(hs, eP.x, eP.y + 0.012, eP.z); ep.quaternion.setFromUnitVectors(Z1, eP.n);
+      put(ep, new THREE.CylinderGeometry(0.092, 0.1, 0.05, 16), gold, 0, 0, 0.032).rotation.x = PI / 2;
+      put(ep, new THREE.CylinderGeometry(0.07, 0.07, 0.012, 16), dark, 0, 0, 0.06, false).rotation.x = PI / 2;
+      for (const r of [0, PI / 2]) put(ep, new THREE.BoxGeometry(0.12, 0.012, 0.008), gold, 0, 0, 0.068, false).rotation.z = r;
+      put(ep, new THREE.TorusGeometry(0.035, 0.007, 4, 14), gold, 0, 0, 0.068, false);
+      for (const a of [0.5, 2.6]) put(ep, new THREE.CylinderGeometry(0.02, 0.02, 0.05, 8), gold, Math.cos(a) * 0.108 * side, Math.sin(a) * 0.108, 0.03);
+      { const e = eP.n.clone(), u = new V3(-side * 0.75, 0.66, 0); u.addScaledVector(e, -u.dot(e)).normalize(); const sg = grp(hs, 0, 0, 0); sg.scale.set(sq.x, sq.y, sq.z);
+        put(sg, new THREE.TorusGeometry(HR * 1.02, 0.016, 5, 26, PI * 1.3), brown, 0, 0, 0).quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(e, u, new V3().crossVectors(e, u))); }
+      { const top = HR * sq.y * 0.93; put(hs, new THREE.CylinderGeometry(0.055, 0.066, 0.1, 10), brown, -side * 0.04, top + 0.03, -0.05); put(hs, new THREE.CylinderGeometry(0.076, 0.076, 0.03, 10), gold, -side * 0.04, top + 0.09, -0.05); }
+      on(up, torsoE, new THREE.BoxGeometry(0.085, 0.065, 0.03), gold, 1.5, 0, 1.07); on(up, torsoE, new THREE.BoxGeometry(0.045, 0.03, 0.034), brown, 1.5, 0, 1.075, false);   // the buckle on the sash
+      const rk = racket({ tube: 0.022, sx: 0.95, sy: 1.15, frame: 0xf2b632, paint: null, shaft: 0xf2b632, shaftK: 1.6, throat: 0x4a3a44, collar: 0x4a3a44, scale: 1.4 });
+      if (rk) for (let i = 0; i < 8; i++) arcOn(rk, i / 8 * PI * 2 + 0.2, 0.24, 0.0235, iron);
+      break; }
+    case 'wall': {   // a very wide padded jacket laid in bricks, eyes peering out of it, and a huge wide racket with eyes on its frame
+      const brick = toon(0xb9432f), mortar = toon(0xf0dfc0), white = toon(0xffffff), dark = toon(0x2a1c1c), fur = toon(coat.body), ringM = toon(0x5a3326), leaf = toon(0x6fbf4a);
+      recolor(mdl.root, 0x6fbf5b, mortar); noBadge();
+      const JX = tx * 1.72, JY = ty * 1.06, JZ = tz * 1.3, th0 = 0.34, th1 = 2.12, jE = ell(tc, R * JX, R * JY, R * JZ);
+      put(up, new THREE.SphereGeometry(R, 22, 10, 0, PI * 2, th0, th1 - th0), brick, 0, tc, 0).scale.set(JX, JY, JZ);
+      const hoop = (th, tube, ol) => { const m = put(up, new THREE.TorusGeometry(R * Math.sin(th) * 1.004, tube, 4, 26), mortar, 0, tc + R * JY * Math.cos(th), 0, ol); m.rotation.x = PI / 2; m.scale.set(JX, JZ, 1); return m; };
+      const rows = [th0 + 0.03, 0.95, 1.36, 1.76, th1];
+      hoop(rows[0], 0.03); hoop(th1, 0.022); for (const th of rows.slice(1, 4)) hoop(th, 0.008, false);
+      for (let r = 0; r < 4; r++) { const a = rows[r], b = rows[r + 1], n = r === 0 ? 6 : 8, hgt = R * JY * (b - a) * 0.98;
+        on(up, jE, new THREE.BoxGeometry(0.06, hgt * 1.04, 0.024), mortar, (a + b) / 2, 0, 1.0, false);   // the front placket
+        for (let i = 0; i < n; i++) { const ph = (i + (r % 2 ? 0.5 : 0)) / n * PI * 2; if (Math.abs(Math.atan2(Math.sin(ph), Math.cos(ph))) < 0.15) continue; on(up, jE, new THREE.BoxGeometry(0.014, hgt, 0.022), mortar, (a + b) / 2, ph, 1.0, false); } }
+      for (const th of [0.72, 1.16, 1.58]) on(up, jE, new THREE.BoxGeometry(0.15, 0.045, 0.04), mortar, th, 0, 1.01);
+      const eye = (parent, E, th, ph, r, i) => { const p = E(th, ph, 1.0), g = grp(parent, p.x, p.y, p.z); g.quaternion.setFromUnitVectors(Z1, p.n); put(g, new THREE.SphereGeometry(r, 8, 6), white, 0, 0, 0).scale.set(1, 0.92, 0.5);
+        put(g, new THREE.SphereGeometry(r * 0.5, 6, 4), dark, ((i * 7) % 5 - 2) * r * 0.13, ((i * 3) % 3 - 1) * r * 0.12, r * 0.36, false).scale.z = 0.5; };
+      const pair = (E, th, ph, r, i) => { const d = r * 1.02 / (R * JX * Math.sin(th)); eye(up, E, th, ph - d, r, i); eye(up, E, th, ph + d, r * 0.92, i); };
+      [[1.16, 0.4, 0.05], [1.56, -0.45, 0.05], [1.16, -0.85, 0.044], [1.94, 0.5, 0.042], [1.56, 0.95, 0.044], [0.68, 0.75, 0.04], [0.68, -0.7, 0.04], [1.94, -0.7, 0.04], [1.16, 1.25, 0.04]].slice(0, 3 + tier * 2).forEach(([th, ph, r], i) => pair(jE, th, ph, r, i));
+      [[0.9, PI - 0.5, 0.046], [1.3, PI + 0.45, 0.05], [1.7, PI - 0.2, 0.046]].slice(0, tier).forEach(([th, ph, r], i) => pair(jE, th, ph, r, i + 3));
+      // the arms sit out on the wide jacket, in padded striped sleeves
+      for (const sh of [mdl.arm, mdl.free]) { const s = Math.sign(sh.position.x) || 1; sh.position.x = s * (R * JX * Math.sqrt(Math.max(0.2, 1 - Math.pow((sh.position.y - tc) / (R * JY), 2))) - 0.035);
+        put(sh, new THREE.SphereGeometry(0.11, 12, 8), brick, 0, -0.005, 0); put(sh, new THREE.CapsuleGeometry(0.084, 0.06, 4, 10), brick, 0, -0.09, 0);
+        for (const y of [-0.05, -0.115]) ring(sh, 0.086, 0.017, mortar, 0, y, 0, false); }
+      { const tg = grp(upH, side * 0.2, 0.3, -R * tz * 0.9); tg.rotation.set(0.25, -side * 0.95, 0);   // the ringed tail, out to one side
+        [[0, 0.11, fur], [0.11, 0.14, ringM], [0.235, 0.16, fur], [0.365, 0.145, ringM], [0.47, 0.105, fur]].forEach(([d, r, m]) => put(tg, new THREE.SphereGeometry(r, 10, 8), m, 0, 0, -d)); }
+      for (const [dx, rz] of [[0, 0.5], [0.07, -0.3]]) { const lf = put(hs, new THREE.SphereGeometry(0.06, 8, 6), leaf, side * (HR * sq.x * 0.72 + dx), HR * sq.y * 0.86 + dx * 0.4, 0.1); lf.scale.set(1.25, 0.3, 0.6); lf.rotation.z = side * rz; }
+      const rk = racket({ tube: 0.024, sx: 1.5, sy: 1.12, frame: 0xb9432f, paint: null, shaft: 0xb9432f, shaftK: 2, throat: 0xb9432f, collar: 0xf0dfc0, grip: 0xf0dfc0, butt: 0xb9432f, scale: 1.3 });
+      if (rk) { for (const a of [0.95, 2.2, 4.08, 5.33]) arcOn(rk, a, 0.3, 0.0255, mortar);
+        [[0, 0.036], [-0.52, 0.03], [0.52, 0.03], [-1.57, 0.03], [1.57, 0.03]].slice(0, 3 + (tier >= 2 ? 2 : 0)).forEach(([a, r], i) => { const [x, y] = rk.at(a, 1.02); put(rk.W, new THREE.SphereGeometry(r * 1.7, 9, 7), mortar, x, y, 0).scale.set(1.15, 0.9, 0.75);
+          for (const z of [-1, 1]) for (const d of (a === 0 ? [-1, 1] : [0])) { put(rk.W, new THREE.SphereGeometry(r, 8, 6), white, x + d * r * 0.95, y, z * r * 0.95, false).scale.z = 0.55; put(rk.W, new THREE.SphereGeometry(r * 0.5, 7, 5), dark, x + d * r * 0.95 + ((i * 3) % 3 - 1) * r * 0.15, y - r * 0.12, z * r * 1.32, false).scale.z = 0.5; } }); }
+      studE = jE; studTh = 0.5; studK = 1.03;
+      break; }
+    case 'glass': {   // an icy body run through with glowing cracks; mane, tail and racket cut from crystal
+      const ice = toon(0xaeeaff), cy = basic(0xd6fcff), mg = basic(0xffdcf5), purple = toon(0x8a5be0), halo = (c) => basic(c, { transparent: true, opacity: 0.5, depthWrite: false }), PAL = [0xff9fd6, 0x9fd8ff, 0xc5a3ff, 0xffe18a, 0x9ef0b8];
+      recolor(mdl.root, mdl.gear.shorts.material.color.getHex(), toon(0x7448c8)); for (const leg of rig.legs) recolor(leg.ankle, 0xffffff, purple);
+      for (const o of up.children) if (o.isMesh && o.geometry.type === 'CircleGeometry') o.visible = false;   // the chest badge
+      cy.userData.halo = halo(0x22d8ff); mg.userData.halo = halo(0xff3fcc);
+      // the coat: tinted ice with a bright rim where the surface turns away from the eye (BOSS_GLASS_ALPHA < 1 = really translucent)
+      const gm = rimMat(0x9fd3f0, 0xffffff, 0.95, 2.0, BOSS_GLASS_ALPHA); recolor(mdl.root, coat.body, gm);
+      if (BOSS_GLASS_ALPHA < 1) mdl.root.traverse((o) => { if (o.isMesh && o.material === gm) for (const c of o.children) if (c.userData.isOutline) c.visible = false; });   // no dark shell behind a see-through part: the bright rim is its edge
+      // a crystal horn in place of the stock one
+      { const horn = []; hs.traverse((o) => { if (o.isMesh && !o.userData.isOutline && !o.userData.bossPart && o.material.isMeshToonMaterial && ((o.geometry.type === 'ConeGeometry' && near(o.material.color.getHex(), 0xffd23f)) || (o.geometry.type === 'TorusGeometry' && near(o.material.color.getHex(), 0xffb84d)))) horn.push(o); });
+        for (const o of horn) { o.visible = false; if (o.geometry.type !== 'ConeGeometry') continue; const c = put(hs, facet(new THREE.ConeGeometry(0.1, 0.52, 5)), rimMat(0xffd23f, 0xfffbe0, 0.9, 1.6, 1), o.position.x, o.position.y, o.position.z); c.quaternion.copy(o.quaternion); c.translateY(0.04);
+          for (const [y, rz, m2] of [[0.0, 0.7, mg], [-0.12, -0.6, cy]]) { const k = put(hs, new THREE.BoxGeometry(0.014, 0.1, 0.014), m2, o.position.x, o.position.y, o.position.z, false); k.quaternion.copy(o.quaternion); k.translateY(y); k.translateZ(0.062 - y * 0.16); k.rotateZ(rz); k.castShadow = false; } } }
+      // cracks: flat glowing strips laid on the surface (plain unlit colour, nothing animated)
+      const crack = (parent, E, pts, w, mat) => { for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1], p = E(a[0], a[1], 1.012), q = E(b[0], b[1], 1.012), mid = E((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1.016), lo = E((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1.009), t = new V3(q.x - p.x, q.y - p.y, q.z - p.z), len = t.length(); t.normalize();
+        const bb = new V3().crossVectors(mid.n, t).normalize(), t2 = new V3().crossVectors(bb, mid.n), ww = w * (1 - i * 0.1), qq = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(t2, bb, mid.n));
+        const m = put(parent, new THREE.BoxGeometry(len + ww * 0.7, ww * 0.8, 0.006), mat, mid.x, mid.y, mid.z, false); m.quaternion.copy(qq); m.castShadow = false;   // the hot core
+        const h = put(parent, new THREE.BoxGeometry(len + ww * 2.4, ww * 3.2, 0.004), mat.userData.halo, lo.x, lo.y, lo.z, false); h.quaternion.copy(qq); h.castShadow = false; } };   // its glow: a wider see-through strip under it
+      crack(up, torsoE, [[0.55, -0.5], [0.8, -0.3], [0.98, -0.48], [1.25, -0.25], [1.45, -0.42], [1.75, -0.2]], 0.02, cy); crack(up, torsoE, [[0.98, -0.48], [1.05, -0.8], [1.25, -0.95]], 0.015, cy);
+      crack(up, torsoE, [[0.7, 0.55], [0.95, 0.35], [1.2, 0.5], [1.42, 0.25]], 0.02, mg); crack(up, torsoE, [[1.2, 0.5], [1.3, 0.85], [1.55, 0.75]], 0.015, mg);
+      if (tier >= 2) { crack(up, torsoE, [[1.5, 0.08], [1.7, 0.35], [1.95, 0.2]], 0.018, cy); crack(up, torsoE, [[0.8, PI - 0.4], [1.1, PI - 0.1], [1.35, PI - 0.35], [1.6, PI]], 0.02, mg); }
+      if (tier >= 3) { crack(up, torsoE, [[0.75, 0.05], [1.0, -0.08], [1.2, 0.1]], 0.016, mg); crack(up, torsoE, [[0.9, PI + 0.5], [1.2, PI + 0.3], [1.5, PI + 0.55]], 0.02, cy); }
+      crack(hs, skullE, [[0.5, 0.42], [0.75, 0.72], [1.0, 0.95], [1.25, 1.12], [1.5, 1.0]], 0.02, cy); crack(hs, skullE, [[0.75, 0.72], [0.72, 1.15], [0.9, 1.45]], 0.015, cy);
+      crack(hs, skullE, [[1.0, -0.98], [1.22, -1.14], [1.45, -0.98], [1.7, -1.08]], 0.018, mg);
+      if (tier >= 2) crack(hs, skullE, [[1.7, 0.75], [1.9, 0.5], [2.1, 0.62]], 0.016, mg);
+      const zig = (parent, y0, r, mat) => { for (let i = 0; i < 3; i++) { const x = i % 2 ? 0.012 : -0.012, rz = i % 2 ? 0.6 : -0.6, m = put(parent, new THREE.BoxGeometry(0.01, 0.052, 0.006), mat, x, y0 - i * 0.036, r + 0.002, false); m.rotation.z = rz; m.castShadow = false;
+        const h = put(parent, new THREE.BoxGeometry(0.034, 0.066, 0.004), mat.userData.halo, x, y0 - i * 0.036, r - 0.001, false); h.rotation.z = rz; h.castShadow = false; } };
+      rig.legs.forEach((leg, i) => { zig(leg.thigh, -leg.L1 * 0.3, 0.076, i ? cy : mg); zig(leg.knee, -leg.L2 * 0.25, 0.057, i ? mg : cy); });
+      zig(mdl.freeEl, -0.035, 0.044, cy); zig(mdl.armEl, -0.035, 0.044, mg);
+      // mane and tail: every soft lock becomes a crystal of the same colour in the same place
+      const shard = (parent, col, x, y, z, r, q) => { const m = put(parent, new THREE.OctahedronGeometry(r, 0), toon(col), x, y, z); m.scale.set(0.62, 1.5, 0.62); if (q) m.quaternion.copy(q); return m; };
+      const locks = []; hs.traverse((o) => { if (o.isMesh && o !== mdl.skull && !o.userData.isOutline && !o.userData.bossPart && o.geometry.type === 'SphereGeometry' && o.material.isMeshToonMaterial && PAL.some((c) => near(c, o.material.color.getHex()))) locks.push(o); });
+      for (const o of locks) { o.visible = false; const p = o.position, out = new V3(p.x, p.y * 0.6 + 0.1, p.z - 0.05).normalize(); shard(o.parent, o.material.color.getHex(), p.x + out.x * 0.03, p.y + out.y * 0.03, p.z + out.z * 0.03, o.geometry.parameters.radius * 1.7, new THREE.Quaternion().setFromUnitVectors(Y1, out)); }
+      { const tr = tailRoot(); if (tr) { const tm = []; tr.traverse((o) => { if (o.isMesh && !o.userData.isOutline) tm.push(o); }); for (const o of tm) { o.visible = false; shard(o.parent, o.material.color.getHex(), 0, o.position.y, 0, Math.max(o.scale.x, o.scale.z) * 1.9, null).scale.set(0.85, 1.35, 0.62); } tr.scale.setScalar(1.25); } }
+      for (const sh of [mdl.arm, mdl.free]) { const s = Math.sign(sh.position.x) || 1; shard(sh, 0xaeeaff, s * 0.045, 0.035, -0.01, 0.055, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, -s * 0.8))); if (tier >= 2) shard(sh, 0xc5a3ff, s * 0.02, 0.05, -0.05, 0.04, new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.6, 0, -s * 0.4))); }
+      for (const [y, r, rx] of [[0.12, 0.075, -0.9], [0.0, 0.06, -1.2], [-0.11, 0.05, -1.5]].slice(0, 1 + tier)) shard(up, y > 0.1 ? 0xaeeaff : 0x9fd8ff, 0, tc + y, -R * tz * 0.97, r, new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, 0)));
+      // the racket: a faceted crystal frame with a crack in it
+      const rk = racket({ tube: 0.025, facet: true, sx: 0.84, sy: 1.14, frame: 0xaeeaff, paint: null, strings: 0xe8fbff, shaft: 0xaeeaff, shaftK: 1.5, throat: 0xc5a3ff, collar: 0x8a5be0, grip: 0x8a5be0, butt: 0x8a5be0, scale: 1.22 });
+      if (rk) { put(rk.W, new THREE.OctahedronGeometry(0.04, 0), ice, 0, 0.04, 0).scale.set(0.8, 1.3, 0.8);
+        for (const [a, r] of [[0, 0.04], [-0.75, 0.03], [0.75, 0.03]]) { const [x, y] = rk.at(a, 1.12), m = put(rk.W, new THREE.OctahedronGeometry(r, 0), a ? toon(0xc5a3ff) : ice, x, y, 0); m.scale.set(0.6, 1.5, 0.6); m.rotation.z = -a; }
+        arcOn(rk, 1.9, 0.5, 0.027, mg); arcOn(rk, 4.6, 0.35, 0.027, cy); }
       break; }
   }
-  // the tier: one to three studs in the tier's colour on the collar
+  // the tier: one to three studs in the tier's colour on the chest
   const stud = toon(BOSS_TIER_COL[tier - 1] || 0xffffff);
-  for (let i = 0; i < tier; i++) onTorso(new THREE.OctahedronGeometry(0.026, 0), stud, 0.5, (i - (tier - 1) / 2) * 0.34, 1.03);
+  for (let i = 0; i < tier; i++) on(up, studE, new THREE.OctahedronGeometry(0.028, 0), stud, studTh, (i - (tier - 1) / 2) * 0.3, studK);
 }
 // boss gear has no 3D builders yet: until the fit pipeline delivers them, a worn boss piece that would need a shape of its own
 // (racket, head, back) is not drawn at all - no fallback shape that could pierce a body; shirt / shorts / shoes only take the
@@ -9827,18 +10033,20 @@ function bossSourceHtml(item) {
 }
 document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-boss-nav]'); if (!b) return; bossSel = bossById(b.dataset.bossNav) ? b.dataset.bossNav : null; navigate('boss'); });
 
-// ---- boss portraits (cached data URLs, rendered with the little portrait renderer): upper body, three-quarter view
+// ---- boss portraits (cached data URLs, rendered with the little portrait renderer from the real boss model): the whole figure in
+// the display pose, three-quarter view; framed on the body (the racket may run out of the picture)
 const bossFaceCache = new Map(), bossFaceQueue = [];
 function renderBossFace(key) {
   const [id, t] = key.split(':'), slot = S.bossSlot(id, +t, false); if (!slot) return '';
   if (!portraitR) renderPortrait('cat');
-  const mdl = buildBoss(slot, 1, false, 1);
+  const mdl = buildBoss(slot, 1, true, 1);
   scene.remove(mdl.root); portraitScene.add(mdl.root);
-  mdl.wrist.visible = false; mdl.root.rotation.y = 0.42; mdl.root.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(mdl.head).union(new THREE.Box3().setFromObject(mdl.gear.torso.parent));
+  mdl.root.rotation.y = 0.42; mdl.root.updateMatrixWorld(true);
+  const box = new THREE.Box3(), inRacket = (o) => { for (let p = o; p; p = p.parent) if (p === mdl.wrist || p.userData.bossKeep) return true; return false; };
+  mdl.root.traverse((o) => { if (!o.isMesh || !o.visible || o.userData.isOutline || inRacket(o)) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); });
   const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y) * 0.5;
-  const dist = r * 1.08 / Math.tan(THREE.MathUtils.degToRad(12));
-  portraitCam.position.set(c.x + dist * 0.1, c.y + dist * 0.1, c.z + dist); portraitCam.lookAt(c);
+  const dist = r * 1.04 / Math.tan(THREE.MathUtils.degToRad(12));
+  portraitCam.position.set(c.x + dist * 0.1, c.y + dist * 0.08, c.z + dist); portraitCam.lookAt(c);
   portraitR.render(portraitScene, portraitCam);
   const url = portraitR.domElement.toDataURL('image/png');
   portraitScene.remove(mdl.root); disposeTree(mdl.root);
@@ -9999,7 +10207,7 @@ function bossRewardHtml(grant) {
   if (grant.guard) return `<div class="boss-res guard">${icon('lock')}<span>${esc(BOSS_GUARD_TEXT[grant.guard] || grant.why || 'Trận này không có thưởng.')}</span></div>`;
   const gb = grant.boss; if (!gb) return '';
   const B = bossById(gb.id), d = gb.drop, out = [], TNm = BOSS_TN[gb.tier - 1];
-  out.push(`<div class="boss-res head"><b>${gb.win ? 'Hạ' : 'Thua'} ${esc(B ? B.name : 'boss')} cấp ${TNm}</b><small>${[gb.daily ? 'Boss hôm nay' : '', gb.win ? (gb.first ? 'thắng lần đầu hôm nay' : 'thắng lại: 25% thưởng') : 'thưởng an ủi', gb.slots === 2 ? 'thưởng chia đều cho 2 ô' : ''].filter(Boolean).join(' · ')}</small></div>`);
+  out.push(`<div class="boss-res head" style="--bc:${hex6(B ? B.col : 0x6b8cff)}"><span class="bp">${bossFaceImg(gb.id, gb.tier)}</span><b>${gb.win ? 'Hạ' : 'Thua'} ${esc(B ? B.name : 'boss')} cấp ${TNm}</b><small>${[gb.daily ? 'Boss hôm nay' : '', gb.win ? (gb.first ? 'thắng lần đầu hôm nay' : 'thắng lại: 25% thưởng') : 'thưởng an ủi', gb.slots === 2 ? 'thưởng chia đều cho 2 ô' : ''].filter(Boolean).join(' · ')}</small></div>`);
   if (d) {
     const it = d.item ? S.gearById(d.item) : null, title = d.roll === 'full' ? 'Rương boss' : 'Rương nhỏ (thắng lại)';
     if (it && d.kind === 'shards') { const st = wallet ? shardState(it) : { have: d.have, need: d.craft, own: d.owned, lv: 0, maxed: false };
