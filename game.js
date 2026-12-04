@@ -9908,7 +9908,7 @@ function renderBoss() {
   if (!bossSel) {   // ---- the six cards
     $('bossTitle').textContent = 'Đấu Boss';
     const T = bossById(bi.today), rl = bi.rollsLeft || [0, 0, 0];
-    body.innerHTML = off + `<div class="boss-today"><span class="bp">${bossFaceImg(bi.today, 1)}</span><div><b>Boss hôm nay: ${esc(T ? T.name : '')}</b><small>Thắng lần đầu mỗi cấp: vàng, XP và mảnh ×${bi.rules.dayBonus}, thêm ${bi.rules.gems.join(' / ')} kim cương cho cấp I / II / III.</small></div></div>` +
+    body.innerHTML = off + `<div class="boss-today"><span class="bp">${bossFaceImg(bi.today, 1)}</span><div><b>Boss hôm nay: ${esc(T ? T.name : '')}</b><small>Hôm nay, lần đầu bạn thắng boss này ở mỗi cấp sẽ được gấp ${bi.rules.dayBonus} lần vàng, kinh nghiệm và mảnh đồ. Còn được thêm kim cương: ${bi.rules.gems[0]} viên ở cấp I, ${bi.rules.gems[1]} viên ở cấp II, ${bi.rules.gems[2]} viên ở cấp III.</small></div></div>` +
       `<p class="boss-left">Hôm nay bạn còn nhận được ${cashIcon('gold')}<b>${fullN(bi.goldLeft)}</b> vàng từ boss. Số rương boss còn mở được: <b>${rl[0]}</b> rương cấp I, <b>${rl[1]}</b> rương cấp II, <b>${rl[2]}</b> rương cấp III.</p>` +
       `<div class="boss-grid">${S.BOSSES.map((B) => {
         const won = bi.wins[B.id] || 0, today = bi.today === B.id, items = wallet.items || [], L = BOSS_LINE[B.id] || ['', ''];
@@ -9916,7 +9916,7 @@ function renderBoss() {
         const prog = [1, 2, 3].map((t) => { const ps = bossPieces(B.id, t); return `<em class="r${ps[0].rar}">${ps.filter((g) => items.includes(g.id)).length}/6</em>`; }).join('');
         const shards = S.GEAR.filter((g) => g.boss === B.id).reduce((a, g) => a + ((wallet.sh || {})[g.id] || 0), 0);
         return `<button type="button" class="boss-card${today ? ' today' : ''}" data-boss="${B.id}" style="--bc:${hex6(B.col)}"><span class="bp">${bossFaceImg(B.id, Math.max(1, Math.min(3, won + 1)))}</span>` +
-          `<span class="bi"><b>${esc(B.name)}</b>${today ? `<em class="boss-badge">Boss hôm nay · ×${bi.rules.dayBonus}</em>` : ''}<small class="bl"><b>Mạnh:</b> ${esc(L[0])} · <b>Yếu:</b> ${esc(L[1])}</small>` +
+          `<span class="bi"><b>${esc(B.name)}</b>${today ? `<em class="boss-badge">Boss hôm nay · ×${bi.rules.dayBonus}</em>` : ''}<small class="bl"><b>Điểm mạnh:</b> ${esc(L[0].toLowerCase())}<br><b>Điểm yếu:</b> ${esc(L[1].split(': ')[0])}<br><b>Cách thắng:</b> ${esc(L[1].split(': ')[1] || '')}</small>` +
           `<span class="boss-tiers">${tiers}</span><small class="boss-prog">Bộ: ${prog}${shards ? ` · ${shards} mảnh` : ''}</small></span></button>`;
       }).join('')}</div>` +
       `<div class="card boss-join"><b>Vào phòng boss của bạn bè</b><div class="name-row"><input id="bossJoinCode" maxlength="6" placeholder="Mã phòng (VD: K3F9Q)"><button class="pill solid" id="bossJoinBtn">Vào</button></div></div>` +
