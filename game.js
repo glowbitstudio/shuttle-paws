@@ -162,6 +162,7 @@ function drainGearIcons() {
   if (gearIconQueue.length) setTimeout(drainGearIcons, 0);
 }
 const gearIconImg = (id) => {
+  { const bi = bossGearIcon(id); if (bi) return bi; }   // boss mode (apply-boss-client.py): no model to photograph yet
   const key = id + '@' + profile.char, u = gearIconCache.get(key);
   if (u === undefined && !gearIconQueue.includes(key)) { gearIconQueue.push(key); if (gearIconQueue.length === 1) setTimeout(drainGearIcons, 0); }
   return `<img class="gi-ic" data-gi="${key}" alt="" src="${u || BLANK_IMG}">`;
@@ -3028,6 +3029,7 @@ const g10Cand = (sided) => { const k9 = sided ? 'c1' : 'c0'; if (G10_TB[k9]) ret
     out.push([a * 3 + (sided ? (b > 0 ? b * 1.2 : -b * 0.8) : Math.abs(b) * 1.2) + dn * 2.5 + bk * 5 + (1 - k) * 2.5, a, b, dn, bk, k]);
   out.sort((p, q) => p[0] - q[0]); return (G10_TB[k9] = out); };
 function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false) {
+  gearIds = bossWorn(gearIds);   // boss mode (apply-boss-client.py): a worn boss piece without a shape of its own is not drawn
   const GL = {}, GI = {}; { const set = S.gearSet(gearIds); for (const k in set) { GL[k] = set[k].col; GI[k] = set[k].id; } }   // worn gear: colour and item id per slot
   const h = hand === 'L' ? 1 : -1;   // racket side: +x = left hand, -x = right hand (model faces +z)
   const P = Object.assign({ size: 1, torso: [1, 1.08, 0.88], head: 1.18, sq: [1.08, 0.95, 0.98], lift: 0, headY: 0, snout: 'cat', eye: 'big', foot: 1 }, SHAPES[c.id] || {});
@@ -6076,14 +6078,14 @@ let paused = false;
 function makeView(start) {
   const doubles = start.mode === '2v2';
   return {
-    opts: { mode: start.mode, points: start.points, games: start.games || 1, venue: start.venue }, doubles, games: [0, 0], gameNo: 1, halfW: doubles ? S.DBL_W : S.HALF_W,
-    athletes: start.slots.map((s, i) => ({
-      i, team: doubles ? (i < 2 ? 0 : 1) : (i < 1 ? 0 : 1), name: s.name, char: s.char, hand: s.hand, ctrl: s.ctrl, st: S.charStats(s.char, s.gear), gear: s.gear || [],
+    opts: { mode: start.mode, points: start.points, games: start.games || 1, venue: start.venue }, boss: (lastViewBoss = !!start.boss, start.boss || null), doubles, games: [0, 0], gameNo: 1, halfW: doubles ? S.DBL_W : S.HALF_W,
+    athletes: start.slots.map((s, i) => S.bossApply({
+      i, team: S.slotTeam(s, i, start.mode), name: s.boss ? s.name + ' ' + BOSS_TN[(s.boss.tier || 1) - 1] : s.name, char: s.char, hand: s.hand, ctrl: s.ctrl, st: S.slotStats(s), gear: s.gear || [],
       assist: s.ctrl === 'human' ? 1 : 0,                                            // the server plays every human with the same hit help
       diff: s.ctrl === 'bot' && Number.isInteger(s.diff) ? s.diff : undefined,       // server bots: difficulty (newer servers send it)
       x: 0, z: 0, jumpY: 0, vx: 0, vz: 0, swingT: -1, swingHigh: true, diveT: -1, recoverT: 0, diveDx: 0, diveDz: 0, mood: 0, emote: 0, splitT: 0,
       stats: {},
-    })),
+    }, s.boss)),
     shuttle: { p: { x: 0, y: 1, z: 0 }, v: { x: 0, y: 0, z: 0 }, live: false, held: true, netted: false, landed: false, last: -1, lastTeam: -1, pred: null },
     score: [0, 0], state: 'serve', stateT: 0, serverIdx: 0, wind: { x: 0, z: 0 }, events: [], rally: 0,
   };
@@ -6097,16 +6099,16 @@ function beginSession(kind, m, me, extra) {
   setVenue(m.opts.venue);
   const mates = new Set(m.athletes.filter((a) => a.team === session.myTeam).map((a) => a.i));
   session.models = m.athletes.map((a) => {
-    const model = buildCharacter(charById(a.char), mates.has(a.i) ? 0xff7a59 : 0x6b8cff, PLAYER_SCALE, a.hand, a.gear);
+    const model = a.boss ? buildBoss(a) : buildCharacter(charById(a.char), mates.has(a.i) ? 0xff7a59 : 0x6b8cff, PLAYER_SCALE, a.hand, a.gear);
     serveWarmStance(model);   // A8: serve clouds and grids, once per match character (serve4. + legs and racket, in the serve stance)
-    const shadow = blob(0.95);
+    const shadow = blob(0.95 * (a.scale || 1));
     let tag = null;
     if (kind !== 'local' || m.doubles) {
       tag = nameSprite(a.i === me ? 'Bạn' : a.name, mates.has(a.i) ? '#ff7a59' : '#6b8cff');
-      model.root.add(tag); tag.position.y = 1.95;
+      model.root.add(tag); tag.position.y = 1.95 * (a.scale || 1);
     }
     model.root.rotation.y = a.team === 0 ? Math.PI : 0;   // start already facing the net (the model used to start facing the camera and turn round during the first second)
-    return { model, shadow, tag, emoteSprite: null, emoteShown: 0, yaw: a.team === 0 ? Math.PI : 0 };
+    return { model, shadow, tag, sk: a.scale || 1, emoteSprite: null, emoteShown: 0, yaw: a.team === 0 ? Math.PI : 0 };
   });
   shuttleMesh = buildShuttle(); shuttleShadow = blob(0.4);
   session.officials = settings.gfx >= 1 ? buildOfficials() : null;   // umpire + scoreboard are scenery: left out at the low graphics level
@@ -6526,7 +6528,7 @@ function upgradePanel(item, wallet) {
   const powerRow = (label, value) => `<div><dt>${label}</dt><dd>${value.toLocaleString('vi-VN')}</dd></div>`;
   const totals = `<div class="upgrade-power"><h3 class="power-title">Sức mạnh tổng</h3><dl>${powerRow('Bộ đang mặc',power)}${wearing ? '' : powerRow('Nếu mặc món này ở +' + level,equippedPower(level))}${maxed ? '' : powerRow(wearing ? 'Sau khi nâng lên +' + (level+1) : 'Nếu mặc sau khi nâng lên +' + (level+1),equippedPower(level+1))}</dl></div>`;
   const price = S.ITEM_SHARD_PRICE[item.rar], goldPrice = (S.ITEM_SHARD_GOLD || [])[item.rar] || 0;
-  const sources = `<div class="up-sources"><b>Cách kiếm mảnh</b> <span class="help-link" data-help="shards" role="button" tabindex="0">Mảnh dùng để làm gì?</span><p>Chỉ mảnh của chính ${esc(item.name)} mới nâng được món này. Mở rương để tìm, hoặc mua thẳng 10 mảnh.</p>${maxed ? '' : `<div class="up-buy"><b>Mua 10 mảnh ${esc(item.name)}</b>${cashLine()}<div class="pay-opts">${goldPrice ? payCell(`<button class="pill buy" id="buyItemShardsGold" ${wallet.gold >= goldPrice ? '' : 'disabled'}><i class="coin" role="img" aria-label="vàng"></i>${fmtN(goldPrice)}</button>`, 'gold', goldPrice) : ''}${payCell(`<button class="pill buy gemb" id="buyItemShards" ${wallet.gems >= price ? '' : 'disabled'}><i class="gem" role="img" aria-label="kim cương"></i>${fmtN(price)}</button>`, 'gems', price)}</div></div>`}</div>`;
+  const sources = item.boss ? bossSourceHtml(item) : `<div class="up-sources"><b>Cách kiếm mảnh</b> <span class="help-link" data-help="shards" role="button" tabindex="0">Mảnh dùng để làm gì?</span><p>Chỉ mảnh của chính ${esc(item.name)} mới nâng được món này. Mở rương để tìm, hoặc mua thẳng 10 mảnh.</p>${maxed ? '' : `<div class="up-buy"><b>Mua 10 mảnh ${esc(item.name)}</b>${cashLine()}<div class="pay-opts">${goldPrice ? payCell(`<button class="pill buy" id="buyItemShardsGold" ${wallet.gold >= goldPrice ? '' : 'disabled'}><i class="coin" role="img" aria-label="vàng"></i>${fmtN(goldPrice)}</button>`, 'gold', goldPrice) : ''}${payCell(`<button class="pill buy gemb" id="buyItemShards" ${wallet.gems >= price ? '' : 'disabled'}><i class="gem" role="img" aria-label="kim cương"></i>${fmtN(price)}</button>`, 'gems', price)}</div></div>`}</div>`;
   if (maxed) return `<section class="wd-up"><div class="up-level"><b>+${level}</b><span>Đã đạt tối đa</span></div>${totals}${sources}</section>`;
   const have = (wallet.sh || {})[item.id] || 0;
   const need = S.upgradeCost(level, item.rar, have).need, missing = Math.max(0, need - have);
@@ -6537,7 +6539,7 @@ function upgradePanel(item, wallet) {
     <div class="up-material">${itemShardIcon(item)}<div><b>Mảnh ${esc(item.name)}</b><small>Đang có ${have}</small></div><strong>Cần ${need}</strong></div>
     <p>${missing ? `<b>Thiếu ${missing} mảnh ${esc(item.name)}.</b>` : 'Đủ mảnh để nâng.'}</p>
     <button class="pill buy" id="wdUp" ${missing ? 'disabled' : ''}>Nâng lên +${level+1}</button>
-    ${missing ? `<button class="pill" id="wdGetShards">Đến rương tìm mảnh</button>` : ''}
+    ${missing && !item.boss ? `<button class="pill" id="wdGetShards">Đến rương tìm mảnh</button>` : ''}
     ${sources}</section>`;
 }
 let upgrading = false;
@@ -6645,7 +6647,7 @@ function renderGear() {
       const diff = {}; for (const k of Object.keys(STAT_NAMES)) { const d = (pick.mods[k] || 0) - (cur.mods[k] || 0); if (Math.abs(d) > 1e-9) diff[k] = `<em class="${d>0?'up':'dn'}">${STAT_NAMES[k]} ${cur.mods[k] || 0} → ${pick.mods[k] || 0}</em>`; }
       cmp = `<div class="wd-cmp"><small>So với <b>${esc(cur.name)}</b> đang mặc:</small><div class="mods">${Object.values(diff).join('') || '<em>Như nhau</em>'}</div></div>`;
     } else if (!isWorn) cmp = '<div class="wd-cmp"><small>Ô này đang trống — mặc vào là được cộng nguyên chỉ số của món.</small></div>';
-    $('wdDetail').innerHTML = `<div class="wd-card r${pick.rar}"><div class="wd-big">${gearIconImg(pick.id)}</div><div class="gi"><b>${esc(pick.name)}${pick.lv ? ' +' + pick.lv : ''}</b><span class="rar">${S.GEAR_RARITY[pick.rar]}</span>` +
+    $('wdDetail').innerHTML = `<div class="wd-card r${pick.rar}"><div class="wd-big">${gearIconImg(pick.id)}</div><div class="gi"><b>${esc(pick.name)}${pick.lv ? ' +' + pick.lv : ''}</b><span class="rar">${S.GEAR_RARITY[pick.rar]}</span>${bossShapeTag(pick)}` +
       `<div class="mods">${gearModChips(pick.mods)}</div><small>${esc(pick.desc)}</small></div></div>${cmp}` +
       lentLine + `<button class="cta ${isWorn ? 'off' : 'wear'}" id="wdAct" data-act="${isWorn ? 'off' : 'on'}">${isWorn ? 'Tháo ra' : 'Mặc cho ' + esc(c.name)}</button>`;
     $('wdAct').onclick = () => { Sound.boop(); if (isWorn) takeOff(pick); else wearItems([pick]); gearTry = null; };
@@ -6674,7 +6676,7 @@ function renderShop() {
       : 'Bấm một món để mặc thử. Mua xong game hỏi bạn mặc cho nhân vật nào. Món thuộc <b>bộ đồ</b> không bán lẻ: gom mảnh để ghép, hoặc mua cả bộ.'; }
   { const hd = document.querySelector('#s-shop header'); if (hd && hd.offsetHeight) document.documentElement.style.setProperty('--shopH', (hd.offsetHeight - 1) + 'px'); }
   $('gearTabs').innerHTML = [['daily', 'Hôm nay'], ['chests', 'Rương'], ['sets', 'Bộ đồ']].concat(S.GEAR_SLOTS).map(([k, n]) => `<button data-slot="${k}" class="${k === gearSlot ? 'on' : ''}">${n}</button>`).join('');
-  $('gearList').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>' : S.GEAR.filter((it) => it.slot === gearSlot).map((it) => {
+  $('gearList').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>' : S.GEAR.filter((it) => it.slot === gearSlot && !it.boss).map((it) => {
     const own = items.includes(it.id), on = set[it.slot] && set[it.slot].id === it.id;
     const cc = ((wallet && wallet.rules && wallet.rules.craftShards) || S.CRAFT_SHARDS || [30, 40, 50, 60])[it.rar], sh = wallet ? (wallet.sh || {})[it.id] || 0 : 0;
     const st = shardState(it), open = shopBuy === it.id && !st.maxed;
@@ -6689,7 +6691,7 @@ function renderShop() {
   $('gearTabs').querySelectorAll('button').forEach((b) => { b.onclick = () => { gearSlot = b.dataset.slot; gearTry = null; gearTrySet = null; shopBuy = null; Sound.boop(); showPreview(true); renderShop(); }; });
   if (gearSlot === 'daily') { renderDaily(c, shown); return; }
   if (gearSlot === 'chests') {   // chests: a random item you do not own yet
-    const gems = wallet ? wallet.gems || 0 : 0, tot = S.GEAR.length, have = items.length, gr = (wallet && wallet.gemRules) || {}, crR = ((wallet && wallet.rules) || {}).craft || [20, 60, 150];
+    const gems = wallet ? wallet.gems || 0 : 0, tot = S.GEAR.filter((g) => !g.boss).length, have = items.filter((id) => { const g = S.gearById(id); return g && !g.boss; }).length, gr = (wallet && wallet.gemRules) || {}, crR = ((wallet && wallet.rules) || {}).craft || [20, 60, 150];
     const gemSources = [];
     if (gr.online > 0) gemSources.push(`thắng online +${gr.online} (${gr.onlineWinsADay} trận thắng đầu ngày với người chơi khác)`);
     if (gr.champ > 0) gemSources.push(`vô địch Giải đấu +${gr.champ} (mỗi ngày một lần)`);
@@ -6724,7 +6726,7 @@ function renderShop() {
     return;
   }
   if (gearSlot === 'sets') {   // outfit sets: try a whole set on, buy the missing pieces in one go
-    $('gearList').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>' : S.GEAR_SETS.map((st) => {
+    $('gearList').innerHTML = !wallet ? '<p class="tiny">Đang kết nối máy chủ… Cửa hàng cần có mạng.</p>' : S.GEAR_SETS.filter((st) => !st.boss).map((st) => {
       const ps = S.GEAR.filter((g) => g.set === st.id), own = ps.filter((g) => items.includes(g.id)).length, cost = Math.ceil((((wallet.rules || {}).setGems) || [60, 150, 320])[ps[0].rar] * (ps.length - own) / 6), myGems = wallet.gems || 0;
       const goldCost = Math.ceil((((wallet.rules || {}).setGold) || [])[ps[0].rar] * (ps.length - own) / 6) || 0;
       return `<div class="gear-item set-row r${ps[0].rar}${gearTrySet === st.id ? ' try' : ''}" data-set="${st.id}"><div class="gi"><b>Bộ ${esc(st.name)}</b><span class="rar">${S.GEAR_RARITY[ps[0].rar]} · có ${own}/${ps.length}</span>` +
@@ -6828,7 +6830,7 @@ function gotPop(o) {
   const head = o.set
     ? `<div class="set-ics got-set">${list.map((g) => `<span class="ic has">${gearIconImg(g.id)}</span>`).join('')}</div><b>Bộ ${esc(o.set.name)}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${list.length} món</span>` +
       `<p class="got-set-line">${STAT_NAMES[o.set.stat]}: ${S.setTiers(o.set.id).map((t) => 'mặc ' + t[0] + ' món +' + t[1]).join(' · ')}</p>`
-    : `<div class="cp-ic">${gearIconImg(it.id)}</div><b>${esc(it.name)}${lv(it) ? ' +' + lv(it) : ''}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${slotNames[it.slot]}</span><div class="mods">${gearModChips(S.gearAtLv(it, lv(it)).mods)}</div>`;
+    : `<div class="cp-ic">${gearIconImg(it.id)}</div><b>${esc(it.name)}${lv(it) ? ' +' + lv(it) : ''}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${slotNames[it.slot]}</span>${bossShapeTag(it)}<div class="mods">${gearModChips(S.gearAtLv(it, lv(it)).mods)}</div>`;
   // which character gets it: the one in use unless the player picks another face in the dialog; the button names the character
   let target = profile.char; const many = manyChars();
   el.innerHTML = `<div class="cp-card got-card"><small>${esc(o.title)}</small>${head}${o.cost ? `<p class="got-cost">${o.cost}</p>` : ''}` +
@@ -7063,11 +7065,11 @@ function bagRow(it, st, gearTab) {
   if (gearTab) acts.push(worn ? '<button class="pill off" data-act="wear">Tháo</button>' : '<button class="pill wear" data-act="wear">Mặc</button>');
   if (!st.maxed) {
     if (st.ready) acts.push(st.own ? `<button class="pill buy" data-act="up">Nâng lên +${st.lv + 1}</button>` : `<button class="pill buy shd" data-act="craft">Ghép món</button>`);
-    acts.push(`<button class="pill${st.ready ? '' : ' buy gemb'}" data-act="shards" aria-expanded="${open}">${st.ready ? 'Mua thêm mảnh' : 'Mua mảnh'}</button>`);
+    if (it.boss) acts.push(`<button class="pill" data-boss-nav="${it.boss}">Kiếm ở Đấu Boss</button>`); else acts.push(`<button class="pill${st.ready ? '' : ' buy gemb'}" data-act="shards" aria-expanded="${open}">${st.ready ? 'Mua thêm mảnh' : 'Mua mảnh'}</button>`);
   }
   return `<div class="bag-row r${it.rar}${st.ready ? ' ready' : ''}${open ? ' open' : ''}${gearTab && worn ? ' mine' : other ? ' lent' : ''}" data-item="${it.id}">` +
     `<span class="ic">${gearTab ? gearIconImg(it.id) + (st.lv ? `<strong class="wd-lv">+${st.lv}</strong>` : '') + (worn ? whoFace(profile.char, 'me') : other ? whoFace(other) : '') : itemShardIcon(it)}</span>` +
-    `<div class="bag-main"><div class="bag-name"><b>${esc(it.name)}${st.own && st.lv ? ' +' + st.lv : ''}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${slotName}</span>` +
+    `<div class="bag-main"><div class="bag-name"><b>${esc(it.name)}${st.own && st.lv ? ' +' + st.lv : ''}</b><span class="rar">${S.GEAR_RARITY[it.rar]} · ${slotName}</span>${bossShapeTag(it)}` +
     (gearTab ? '' : `<span class="bag-has${st.own ? ' own' : ''}">${st.own ? 'Đã có món' : 'Chưa có món'}</span>`) +
     (!gearTab ? '' : worn ? `<em class="bag-worn">${esc(charById(profile.char).name)} đang mặc</em>` : other ? `<em class="bag-worn other">${esc(charById(other).name)} đang mặc</em>` : '<span class="bag-free">Chưa ai mặc</span>') + `</div>` +
     (gearTab ? `<div class="mods">${gearModChips(S.gearAtLv(it, st.lv).mods)}</div>` : '') +
@@ -7116,7 +7118,7 @@ function renderBag() {
   filters.querySelectorAll('button').forEach((b) => { b.onclick = () => { const v = b.dataset.v; if (b.dataset.f === 'slot') bagSlot = v; else if (b.dataset.f === 'rar') bagRar = +v; else if (b.dataset.f === 'who') bagWear = v; else bagShardF = v; bagBuy = null; Sound.boop(); renderBag(); }; });
   list.innerHTML = rows.length ? `<p class="tiny bag-note">${note}</p><div class="bag-list">${rows.map((it) => bagRow(it, stOf(it), bagTab === 'gear')).join('')}</div>` : `<div class="wd-none bag-empty">${empty}</div>`;
   list.onclick = (ev) => {
-    const b = ev.target.closest('button'); if (!b || b.disabled) return;
+    const b = ev.target.closest('button'); if (!b || b.disabled || b.dataset.bossNav) return;
     if (b.dataset.nav) { navigate('shop', false, b.dataset.nav === 'chests' ? 'chests' : b.dataset.nav === 'daily' ? 'daily' : undefined); return; }
     const row = b.closest('.bag-row'), it = row && S.gearById(row.dataset.item); if (!it) return;
     Sound.boop();
@@ -7176,11 +7178,13 @@ function renderMatchRewards() {
   } else {
     parts.push('<b>Thưởng trận này</b><p>' + (Net.ok && !session.rewardDisconnected ? 'Đang tính phần thưởng…' : 'Chưa nhận được xác nhận thưởng từ máy chủ.') + '</p>');
   }
+  if (grant && (grant.boss || grant.guard)) parts.push(bossRewardHtml(grant));
   el.innerHTML = parts.join('');
+  bossRewardAfter(grant);
 }
 function onWallet(msg) {
   store.set('sp.level', msg.level || 1);
-  wallet = { gold: msg.gold, owned: msg.owned, prices: msg.prices, login: msg.login, quests: msg.quests, localLeft: msg.localLeft, localXpLeft: msg.localXpLeft || 0, pity: msg.pity || {}, wish: msg.wish || null, items: msg.items || [], equip: msg.equip || {}, outfits: msg.outfits || null, level: msg.level || 1, xp: msg.xp || 0, levelAt: msg.levelAt || 0, levelNext: msg.levelNext || 40, gems: msg.gems || 0, shards: msg.shards || 0, sh: msg.sh || {}, lv: msg.lv || {}, daily: msg.daily ? Object.assign({ at: Date.now() }, msg.daily) : null, rules: msg.rules || {}, chests: msg.chests || [], gemRules: msg.gemRules || {}, free: msg.freeChests || {}, levelRewards: msg.levelRewards || [] };
+  wallet = { gold: msg.gold, owned: msg.owned, prices: msg.prices, login: msg.login, quests: msg.quests, localLeft: msg.localLeft, localXpLeft: msg.localXpLeft || 0, pity: msg.pity || {}, wish: msg.wish || null, items: msg.items || [], equip: msg.equip || {}, outfits: msg.outfits || null, level: msg.level || 1, xp: msg.xp || 0, levelAt: msg.levelAt || 0, levelNext: msg.levelNext || 40, gems: msg.gems || 0, shards: msg.shards || 0, sh: msg.sh || {}, lv: msg.lv || {}, daily: msg.daily ? Object.assign({ at: Date.now() }, msg.daily) : null, rules: msg.rules || {}, chests: msg.chests || [], gemRules: msg.gemRules || {}, free: msg.freeChests || {}, levelRewards: msg.levelRewards || [], boss: msg.boss || null };
   document.querySelectorAll('.gemN').forEach((b) => { b.textContent = fmtN(wallet.gems); }); document.querySelectorAll('.goldN').forEach((b) => { b.textContent = fmtN(wallet.gold); }); document.querySelectorAll('.shardN').forEach((b) => { b.textContent = fmtN(wallet.shards); });
   wallet.levelReceipts = msg.levelReceipts || [];
   if (msg.note) {
@@ -7229,6 +7233,7 @@ function renderWallet() {
   $('homeGold').textContent = wallet ? fmtN(wallet.gold) : '…'; paintCash();
   { const n = shardReadyCount(), dot = $('bagDot'); if (dot) { dot.textContent = n; dot.classList.toggle('hidden', !n); } }
   if (screen === 'bag') renderBag();
+  bossHomeLine(); if (screen === 'boss' && !session) renderBoss(); if (screen === 'bossroom' && !session) renderBossRoom();
   const n = wallet ? (wallet.login.can ? 1 : 0) + wallet.quests.filter((q) => q.prog >= q.goal && !q.claimed).length : 0;
   $('rewardDot').textContent = n; $('rewardDot').classList.toggle('hidden', !n); $('rewardsBtn').classList.toggle('can', !!n);
   if (screen === 'rewards') renderRewards();
@@ -7404,10 +7409,10 @@ function finishMatch(res) {
     P.matches++; if (won) { P.wins++; P.streak++; P.bestStreak = Math.max(P.bestStreak, P.streak); } else P.streak = 0;
     P.perfect += st.perfect || 0; P.smash += st.smash || 0; P.diveSaves += st.diveSaves || 0; P.hits += st.hits || 0;
     P.longest = Math.max(P.longest, res.longest || 0);
-    if (session.kind === 'online') { P.onlinePlayed++; if (won) P.onlineWins++; }
-    history.unshift({ won, s: [res.score[L], res.score[1 - L]], mode: m.opts.mode, kind: session.kind, diff: session.localOpts ? session.localOpts.diff : -1, venue: m.opts.venue, opp: m.athletes.filter((a) => a.team !== L).map((a) => a.name).join(' & '), t: Date.now() });
+    if (session.kind === 'online' && !m.boss) { P.onlinePlayed++; if (won) P.onlineWins++; }
+    history.unshift({ won, s: [res.score[L], res.score[1 - L]], mode: m.opts.mode, kind: m.boss ? 'boss' : session.kind, diff: session.localOpts ? session.localOpts.diff : -1, venue: m.opts.venue, opp: m.athletes.filter((a) => a.team !== L).map((a) => a.name).join(' & '), t: Date.now() });
     history.length = Math.min(history.length, 25);
-    const ctx = { won, st, champ, games: m.opts.games || 1, longest: res.longest || 0, kind: session.kind, diff: session.localOpts ? session.localOpts.diff : -1, mode: m.opts.mode, oppScore: res.score[1 - L], maxDeficit: session.maxDeficit };
+    const ctx = { won, st, champ, games: m.opts.games || 1, longest: res.longest || 0, kind: m.boss ? 'boss' : session.kind, diff: session.localOpts ? session.localOpts.diff : -1, mode: m.opts.mode, oppScore: res.score[1 - L], maxDeficit: session.maxDeficit };
     const fresh = [];
     for (const a of ACH) if (!achieved[a.id] && a.test(ctx)) { achieved[a.id] = Date.now(); fresh.push(a); }
     saveAll();
@@ -7431,8 +7436,8 @@ $('toMenu').onclick = () => {
   const kind = session && session.kind, wasTour = !!(session && session.tourRound !== undefined);
   $('over').classList.add('hidden');
   endSession();
-  if (kind === 'online') { Net.send({ t: 'exitMatch' }); go(Net.room ? 'room' : 'online'); }
-  else if (kind === 'watch') { Net.send({ t: 'unspectate' }); go(Net.room ? 'room' : 'online'); }
+  if (kind === 'online') { Net.send({ t: 'exitMatch' }); go(netBack()); }
+  else if (kind === 'watch') { Net.send({ t: 'unspectate' }); go(netBack()); }
   else go(wasTour ? 'tour' : 'home');
 };
 
@@ -7451,7 +7456,7 @@ $('quit').onclick = () => {
   const kind = session && session.kind;
   paused = false; $('pause').classList.add('hidden');
   endSession();
-  if (kind === 'online') { Net.send({ t: 'leaveMatch' }); go(Net.room ? 'room' : 'online'); } else go('home');
+  if (kind === 'online') { Net.send({ t: 'leaveMatch' }); go(netBack()); } else go('home');
 };
 $('stopWatch').onclick = () => { Net.send({ t: 'unspectate' }); endSession(); go('online'); };
 
@@ -7461,6 +7466,7 @@ $('stopWatch').onclick = () => { Net.send({ t: 'unspectate' }); endSession(); go
 const matchClipsEnabled = new URLSearchParams(location.search).get('matchClips') !== '0';
 // Selection uses court-facing coordinates, not the old swing's racket-alignment yaw.
 function selectMatchStroke(a, h, e) {
+  if (a.scale && a.scale !== 1) e = Object.assign({}, e, { y: e.y / a.scale });   // boss mode (apply-boss-client.py)
   const facing = a.team === 0 ? Math.PI : 0;
   const lateral = (e.x - a.x) * Math.cos(facing) - (e.z - a.z) * Math.sin(facing);
   const bh = lateral * h < -0.08, suffix = bh ? 'Bh' : 'Fh';
@@ -7495,13 +7501,14 @@ function humanShotAt(a, y, iy, pw) {
 }
 // Every shot botChooseShot can return for this bot at this contact height (its choice is random until the hit).
 function botShotOptions(b, y, diffs) {
-  const d = diffs[b.diff], az = Math.abs(b.z), out = [];
+  const d = b.d || diffs[b.diff], az = Math.abs(b.z), out = [], fl = b.flags || {};
   const add = (s) => { if (!out.includes(s)) out.push(s); };
-  if (y > 1.58 && az < 5.6 && b.sta >= 0.15 && d.smash > 0) { add('smash'); if (d.smash * Math.min(1, Math.max(0.25, b.sta / 0.6)) >= 1) return out; }
+  if (!(fl.noJumpSmash && b.jumpY > 0.05) && y > 1.58 && az < 5.6 && b.sta >= 0.15 && d.smash > 0) { add('smash'); if (d.smash * Math.min(1, Math.max(0.25, b.sta / 0.6)) >= 1) return out; }
   if (y < 1.05) { if (az < 2.6) add('net'); add('lift'); return out; }
   for (let shot of ['clear', 'drop', 'drive']) {
     if (shot === 'drive' && y < 1.5) shot = az < 3 ? 'net' : 'clear';
     if (shot === 'drop' && y < 1.75) shot = 'net';
+    if (fl.noDrive && shot === 'drive') shot = 'clear';
     add(shot);
   }
   return out;
@@ -7517,7 +7524,7 @@ function genericShots(y) {
 // </shot-prediction>
 function predictedShots(m, a, at, y) {
   if (!session) return genericShots(y);
-  if (a.ctrl === 'bot') return S.DIFF[a.diff] ? botShotOptions(at, y, S.DIFF) : genericShots(y);
+  if (a.ctrl === 'bot') return (a.d || S.DIFF[a.diff]) ? botShotOptions(at, y, S.DIFF) : genericShots(y);
   if (session.kind !== 'local') return genericShots(y);
   const inp = a.input || {}, iy = +inp.y || 0;
   if (a.hitQueue > 0) return [humanShotAt(at, y, iy, a.hitPower)];                                   // buffered press
@@ -7538,12 +7545,12 @@ function prepClips(m, a, h, pred) {
 // (mirrors of tickBot / tickHuman; presentation only, the simulation is untouched).
 function predictMatchContact(m, a) {
   const s = m.shuttle, sg = S.sgn(a.team), DT = S.DT, local = !!session && session.kind === 'local';
-  const bot = a.ctrl === 'bot' && !!S.DIFF[a.diff], inp = a.input || {};
+  const bot = a.ctrl === 'bot' && !!(a.d || S.DIFF[a.diff]), inp = a.input || {};
   if (bot && a.plan && a.plan.leave) return null;                     // it has judged the shuttle out
   const mode = bot ? 'bot' : !local ? 'first' : a.hitQueue > 0 ? 'first' : inp.hold && a.assist >= 1 ? 'hold'
     : a.assist >= 2 && !(m.opts && m.opts.autoSave === false) ? 'auto' : 'first';
   const p = { x: s.p.x, y: s.p.y, z: s.p.z }, v = { x: s.v.x, y: s.v.y, z: s.v.z }, at = { ...a };
-  if (bot) at._extra = a.plan && a.plan.p && a.plan.p.desperate && a.diff > 0 ? 0.35 : 0;
+  if (bot) at._extra = a.plan && a.plan.p && a.plan.p.desperate && a.diff > 0 && !(a.flags && a.flags.noDive) ? 0.35 : 0;
   const speed = Math.hypot(a.vx, a.vz);
   // a bot runs to (tx, tz) and stops there; anyone else is assumed to keep their velocity
   const toTarget = bot && a.tx !== undefined ? Math.hypot(a.tx - a.x, a.tz - a.z) : Infinity;
@@ -7733,7 +7740,7 @@ function animateAthlete(a, md, dt, t, m) {
   if (md.pred && matchClipsEnabled && !debugPose) {
     // Swing family by contact height relative to the athlete at contact: a jump moves the body, not the swing
     // (a bot can leap 1 m and meet the shuttle at waist height; the overhead pose cannot reach down there).
-    md.pred.type = swingType(md.pred.y - md.pred.jy);
+    md.pred.type = swingType((md.pred.y - md.pred.jy) / (md.sk || 1));
     if (md.closePrep && md.pred.t<.34) md.pred.type=md.closePrep.type;
     md.pred.clips = prepClips(m, a, mdl.h, md.pred);
     md.pred.clip = md.pred.clips.length === 1 ? md.pred.clips[0]
@@ -8306,7 +8313,7 @@ function animateAthlete(a, md, dt, t, m) {
     if (a.emote) { md.emoteSprite = emojiSprite(EMOTES[a.emote - 1] || '❤️'); mdl.root.add(md.emoteSprite); md.emoteBorn = t; }
     md.emoteShown = a.emote;
   }
-  if (md.emoteSprite) { const k = Math.min(1, (t - md.emoteBorn) * 6); md.emoteSprite.position.y = 2.35 + Math.sin(t * 4) * 0.05; md.emoteSprite.scale.setScalar(0.85 * k); }
+  if (md.emoteSprite) { const k = Math.min(1, (t - md.emoteBorn) * 6); md.emoteSprite.position.y = 2.35 * (md.sk || 1) + Math.sin(t * 4) * 0.05; md.emoteSprite.scale.setScalar(0.85 * k); }
 }
 
 // confetti burst from above the court when you score
@@ -8684,6 +8691,7 @@ function updateCamera(dt, t) {
       fit(sp.x, sp.y - 0.12, sp.z, 0.8, 0.9);
       const mine = session.me >= 0 ? session.m.athletes[session.me] : null;
       if (mine) fit(mine.x, 0, mine.z, 0.8, 0.9);
+      for (const b of session.m.athletes) if (b.boss) fit(b.x, (b.jumpY || 0) + 1.9 * (b.scale || 1), b.z, 0.8, 0.9);   // boss mode (apply-boss-client.py)
     }
     const need = tanNeed ? 2 * Math.atan(tanNeed) * 180 / Math.PI : 0;
     const want = clamp(need - base, 0, 34);
@@ -9084,7 +9092,7 @@ $('camBtn').onclick = cycleCam;
 $('camQuick').onclick = (e) => { e.stopPropagation(); Sound.boop(); cycleCam(); };
 function bindCamSeg() { if (!CAM_NAMES[settings.cam]) settings.cam = 'high'; camSegSync = seg('setCam', () => settings.cam, (v) => { settings.cam = v; saveAll(); setCamBtn(); if (session) toast('Góc nhìn: ' + CAM_NAMES[settings.cam], '', 'camera'); }); }
 bindCamSeg();   // bound once at start, so the row works wherever Settings is opened from (lobby or the pause menu)
-const SCREENS = ['home', 'bot', 'tour', 'chars', 'gear', 'shop', 'bag', 'rewards', 'ach', 'stats', 'profile', 'settings', 'guide', 'online', 'room'];
+const SCREENS = ['home', 'bot', 'tour', 'chars', 'gear', 'shop', 'bag', 'rewards', 'ach', 'stats', 'profile', 'settings', 'guide', 'online', 'room', 'boss', 'bossroom'];
 let screen = 'home';
 function hideScreens() { for (const s of SCREENS) $('s-' + s).classList.add('hidden'); $('stageName').classList.add('hidden'); $('wdSlots').classList.add('hidden'); showPreview(false); }
 let charsBack = 'home';
@@ -9108,7 +9116,7 @@ function go(name, view = {}) {
   for (const s of SCREENS) $('s-' + s).classList.toggle('hidden', s !== name);
   $('searching').classList.add('hidden'); $('over').classList.add('hidden');
   showPreview(true);
-  ({ home: renderHome, bot: renderBot, tour: renderTour, chars: renderChars, ach: renderAch, gear: renderGear, shop: renderShop, bag: renderBag, rewards: renderRewards, stats: renderStats, profile: renderProfile, guide: renderGuide, settings: renderSettings, online: enterOnline, room: renderRoom }[name] || (() => {}))();
+  ({ home: renderHome, bot: renderBot, tour: renderTour, chars: renderChars, ach: renderAch, gear: renderGear, shop: renderShop, bag: renderBag, rewards: renderRewards, stats: renderStats, profile: renderProfile, guide: renderGuide, settings: renderSettings, online: enterOnline, room: renderRoom, boss: renderBoss, bossroom: renderBossRoom }[name] || (() => {}))();
   paintCash();
   if (name === 'shop') {
     document.querySelector('#s-shop .panel').scrollTop = 0;
@@ -9148,6 +9156,7 @@ function renderHome() {
   $('homeFace').innerHTML = faceImg(c.id); $('homeName').textContent = profile.name; $('homeChar').innerHTML = esc(c.name) + ' · Cấp ' + ((wallet && wallet.level) || 1) + ' · ' + powerLink(S.powerOf(c.id, myGear()));
   renderWallet();
   $('homeStats').textContent = `${P.matches} trận · ${P.wins} thắng · ${Object.keys(achieved).length}/${ACH.length} thành tích`;
+  bossHomeLine();
   $('homeTour').textContent = tour.cups ? `${tour.cups} cúp · đang ở ${TOUR[tour.round].name}` : tour.round ? `Đang ở ${TOUR[tour.round].name} · cố lên!` : '5 vòng đấu loại trực tiếp';
 }
 
@@ -9338,7 +9347,7 @@ function renderStats() {
   const items = [['Trận đã chơi', P.matches], ['Trận thắng', P.wins], ['Tỉ lệ thắng', rate + '%'], ['Chuỗi thắng dài nhất', P.bestStreak], ['Cú Perfect', P.perfect], ['Cú đập', P.smash],
     ['Rally dài nhất', P.longest], ['Cứu cầu thành công', P.diveSaves], ['Thắng online', P.onlineWins], ['Trận online', P.onlinePlayed], ['Sân đã chơi', P.venues.length + '/' + S.VENUES.length], ['Thành tích', Object.keys(achieved).length + '/' + ACH.length]];
   $('statGrid').innerHTML = items.map(([k, v]) => `<div class="stat"><b>${v}</b><small>${k}</small></div>`).join('');
-  $('historyList').innerHTML = history.length ? history.map((h) => `<div class="hist"><span class="r ${h.won ? 'w' : 'l'}">${h.won ? 'Thắng' : 'Thua'}</span><b>${h.s[0]}–${h.s[1]}</b><span>vs ${esc(h.opp)}</span><span>${h.kind === 'online' ? icon('globe') + ' Online' : icon('bot') + ' ' + [S.DIFF[h.diff] ? S.DIFF[h.diff].name : '', h.mode, esc((S.VENUES[h.venue] || {}).name || '')].filter(Boolean).join(' · ')}</span></div>`).join('') : '<div class="empty">Chưa có trận nào.</div>';
+  $('historyList').innerHTML = history.length ? history.map((h) => `<div class="hist"><span class="r ${h.won ? 'w' : 'l'}">${h.won ? 'Thắng' : 'Thua'}</span><b>${h.s[0]}–${h.s[1]}</b><span>vs ${esc(h.opp)}</span><span>${h.kind === 'boss' ? icon('crown') + ' Đấu Boss' : h.kind === 'online' ? icon('globe') + ' Online' : icon('bot') + ' ' + [S.DIFF[h.diff] ? S.DIFF[h.diff].name : '', h.mode, esc((S.VENUES[h.venue] || {}).name || '')].filter(Boolean).join(' · ')}</span></div>`).join('') : '<div class="empty">Chưa có trận nào.</div>';
 }
 
 // The player's own page (opened from the chip in the top left corner): name, level, a summary and the recent matches.
@@ -9465,7 +9474,7 @@ const Net = {
     }
   },
   profile() { this.send({ t: 'profile', name: profile.name, char: profile.char, assist: settings.assist, hand: settings.hand }); },
-  status(text, ok) { const el = $('netStatus'); el.textContent = text; el.classList.toggle('ok', ok); },
+  status(text, ok) { const el = $('netStatus'); el.textContent = text; el.classList.toggle('ok', ok); bossNetPaint(text, ok); },
   onMsg(msg) {
     switch (msg.t) {
       case 'wallet': onWallet(msg); break;
@@ -9500,14 +9509,14 @@ const Net = {
         // A room broadcast is not an exitMatch acknowledgement.
         if (session) break;
         // Room broadcasts (including character changes) must not close the picker.
-        if (screen === 'chars' && charsBack === 'room' && !session) {
-          if (!msg.room) { charsBack = 'online'; go('online'); }
+        if (screen === 'chars' && (charsBack === 'room' || charsBack === 'bossroom') && !session) {
+          if (!msg.room) { const to = charsBack === 'bossroom' ? 'boss' : 'online'; charsBack = to; go(to); }
           break;
         }
-        if (msg.room) { if (screen !== 'room' || session) go('room'); else renderRoom(); }
-        else if (screen === 'room') go('online');
+        if (msg.room) { const rs = roomScreen(); if (screen !== rs || session) go(rs); else if (rs === 'bossroom') renderBossRoom(); else renderRoom(); }
+        else if (screen === 'room') go('online'); else if (screen === 'bossroom') go('boss');
         break;
-      case 'kicked': this.room = null; toast(msg.reason || 'Bạn đã rời phòng'); if (screen === 'room') go('online'); break;
+      case 'kicked': this.room = null; toast(msg.reason || 'Bạn đã rời phòng'); if (screen === 'room') go('online'); else if (screen === 'bossroom') go('boss'); break;
       case 'start': {
         this.searching = false; $('searching').classList.add('hidden'); $('over').classList.add('hidden');
         this.rejoin = null; this.autoRejoin = null; $('rejoinBar').classList.add('hidden');
@@ -9586,7 +9595,7 @@ function renderLobby() {
     return `<div class="item">${icon(r.mode === '2v2' ? 'users' : 'user', 'lg')}<div class="grow"><b>Phòng của ${esc(host.name)}</b><small>${r.mode} · tới ${r.points}${(r.games || 1) > 1 ? ' · 3 ván' : ''} · ${r.venue < 0 ? 'Sân ngẫu nhiên' : esc((S.VENUES[r.venue] || S.VENUES[0]).name)} · ${n}/${r.slots.length} người</small></div><button class="pill solid" data-join="${esc(r.code)}">Vào</button></div>`;
   }).join('') : '<div class="empty">Chưa có phòng mở nào. Tạo một phòng đi!</div>';
   $('matchList').innerHTML = L.matches.length ? L.matches.map((m) => {
-    const half = m.names.length / 2;
+    const half = m.t0 || m.names.length / 2;   // boss fights: the number of names on the first side
     return `<div class="item">${icon('shuttle', 'lg')}<div class="grow"><b>${esc(m.names.slice(0, half).join(' & '))} <span style="color:var(--accent)">${m.score[0]}–${m.score[1]}</span> ${esc(m.names.slice(half).join(' & '))}</b><small>${m.mode} · ${esc(S.VENUES[m.venue].name)} · ${m.watchers} người xem</small></div><button class="pill" data-watch="${esc(m.id)}">${icon('eye')}Xem</button></div>`;
   }).join('') : '<div class="empty">Không có trận nào đang diễn ra.</div>';
   $('roomList').querySelectorAll('[data-join]').forEach((b) => { b.onclick = () => { $('roomChat').innerHTML = ''; Net.send({ t: 'joinRoom', code: b.dataset.join }); }; });
@@ -9655,6 +9664,365 @@ $('copyLink').onclick = () => {
   (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject(new Error('no clipboard'))).then(() => toast('Đã sao chép link', link), () => toast('Link phòng', link));
 };
 
+// ================================================================ boss mode (apply-boss-client.py)
+// Screens 'boss' (six boss cards -> one boss: tiers, gear gate, today's rewards, chest odds, its three sets) and 'bossroom' (the fight
+// lobby: slot 1 = you, slot 2 = a friend by room code or the server's bot). The fight runs on the server like any online match;
+// makeView builds the same athletes from the start message (S.slotTeam / S.slotStats / S.bossApply), so prediction matches.
+// The boss model = buildCharacter of its species with another coat, scaled as a whole (PLAYER_SCALE x a.scale), plus a few plain
+// shapes hung on its body parts (bossDress). Nothing of this touches gear fitting; boss GEAR has no 3D builders yet (see bossWorn).
+const BOSS_TN = ['I', 'II', 'III'], BOSS_TIER_COL = [0x4f8fe8, 0xa46bf0, 0xffc94d];
+const BOSS_LINE = { giant: ['Tay dài, đập nặng', 'chậm, không lao người: bỏ nhỏ sát lưới'], spring: ['Quả nào cũng bật lên đập', 'mau cạn sức: kéo dài pha cầu'], blur: ['Nhanh như chớp', 'đánh nhẹ, hay hỏng: phông cao sâu'],
+  cannon: ['Đập như pháo', 'ngắm lệch: trả cầu an toàn'], wall: ['Gần như không đánh hỏng', 'không đập, chậm chân: kéo hai góc'], glass: ['Đầu trận cực nhanh và mạnh', 'mau mệt: trụ qua mấy điểm đầu'] };
+const BOSS_GATE_TEXT = ['Chưa cần trang bị đặc biệt.', 'Nên có bộ Hiếm +10 hoặc bộ Sử thi +5. Thiếu đồ thì gần như không có cửa thắng.', 'Nên có bộ Sử thi +10 hoặc bộ Huyền thoại +5. Thấp hơn thì gần như không có cửa thắng.'];
+const BOSS_LOOK = {
+  giant:  { coat: { body: 0x71845f, belly: 0xb7c29a, earIn: 0x8fa074 }, kit: 0x4c6638 },
+  spring: { coat: { body: 0xd3a93c, belly: 0xf4e3a2, earIn: 0xfff4c8 }, kit: 0xa8482f },
+  blur:   { coat: { body: 0x4650c4, belly: 0xd3d9ff, earIn: 0xb9c2ff }, kit: 0x8a5cf0 },
+  cannon: { coat: { body: 0x9a3528, belly: 0xf0d6ae, earIn: 0x2b2b2b }, kit: 0x2b2f45 },
+  wall:   { coat: { body: 0xc77252, belly: 0xead9c2, earIn: 0x5a3326, earCol: 0x5a3326 }, kit: 0xd8d2c4 },
+  glass:  { coat: { body: 0xbfe4f2, belly: 0xf3fbff, earIn: 0x8fd0ea }, kit: 0x7fcfe8 },
+};
+const bossById = (id) => S.BOSSES.find((b) => b.id === id) || null;
+const bossInfo = () => (wallet && wallet.boss) || null;
+const hex6 = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
+const roomScreen = () => (Net.room && Net.room.mode === 'boss' ? 'bossroom' : 'room');
+let lastViewBoss = false;                                   // the last match shown was a boss fight (where "back" leads)
+const netBack = () => (Net.room ? roomScreen() : lastViewBoss ? 'boss' : 'online');
+
+// ---- the boss model. a: an athlete (or a slot) with .char, .hand, .boss (the descriptor) and .scale
+function buildBoss(a, baseScale, displayPose, ownScale) {
+  const b = a.boss, L = BOSS_LOOK[b.id] || {}, B = bossById(b.id);
+  const c = Object.assign({}, charById(a.char), L.coat);                     // the species keeps its shape and face, the coat is the boss's own
+  const k = ownScale !== undefined ? ownScale : (a.scale || b.scale || 1);
+  const model = buildCharacter(c, L.kit || (B ? B.col : 0x6b8cff), (baseScale || PLAYER_SCALE) * k, a.hand || 'R', [], !!displayPose);
+  try { bossDress(model, b.id, b.tier || 1); } catch (e) { console.warn('boss dress', b.id, e); }
+  model.bossScale = k;
+  return model;
+}
+// plain shapes on the finished model: they hang on the body parts (torso group, skull, shoulders, forearm, legs) and follow them
+function bossDress(mdl, id, tier) {
+  const T = mdl.gear.torso, up = T.parent, tc = T.position.y, tx = T.scale.x, ty = T.scale.y, tz = T.scale.z, R = 0.27;
+  const hs = mdl.skull.parent, sq = mdl.skull.scale, HR = 0.34, V3 = THREE.Vector3;
+  const put = (parent, geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.userData.noOutline = true; m.userData.bossPart = true; parent.add(m); return m; };
+  // a point on the torso ellipsoid (th from straight up, ph from straight ahead), k = how far out, and the outward direction there
+  const surf = (th, ph, k = 1) => { const sx = Math.sin(th) * Math.sin(ph), sy = Math.cos(th), sz = Math.sin(th) * Math.cos(ph);
+    return { x: R * tx * sx * k, y: tc + R * ty * sy * k, z: R * tz * sz * k, n: new V3(sx / tx, sy / ty, sz / tz).normalize() }; };
+  const onTorso = (geo, mat, th, ph, k) => { const p = surf(th, ph, k), m = put(up, geo, mat, p.x, p.y, p.z); m.quaternion.setFromUnitVectors(new V3(0, 0, 1), p.n); return m; };
+  const ring = (parent, r, tube, mat, x, y, z) => { const m = put(parent, new THREE.TorusGeometry(r, tube, 6, 18), mat, x, y, z); m.rotation.x = Math.PI / 2; return m; };
+  const A = mdl.arm.position, F = mdl.free.position;       // shoulders (in the torso group)
+  switch (id) {
+    case 'giant': {   // moss patches, shoulder stones, a mossy cap with a sprout
+      const moss = toon(0x3f9a5a), moss2 = toon(0x67b56b), rock = toon(0x8d9399), rock2 = toon(0x6f757c);
+      [[0.85, 0.55, 0.085], [1.3, -0.75, 0.07], [0.7, 2.5, 0.095], [1.2, 3.5, 0.08], [1.05, -2.3, 0.07], [1.45, 0.2, 0.06]].forEach(([th, ph, r], i) => { onTorso(new THREE.SphereGeometry(r, 9, 7), i % 2 ? moss : moss2, th, ph, 0.99).scale.set(1.3, 1.05, 0.42); });
+      for (const sh of [mdl.arm, mdl.free]) { const s = Math.sign(sh.position.x) || 1;   // stones on the upper arms (the big head hides anything put on top of the shoulders)
+        put(sh, new THREE.DodecahedronGeometry(0.07 + tier * 0.006, 0), rock, s * 0.03, -0.035, 0).rotation.set(0.4, s * 0.7, 0.2);
+        put(sh, new THREE.DodecahedronGeometry(0.042, 0), rock2, s * 0.045, -0.105, 0.02).rotation.set(1.1, s, 0.5); }
+      for (const [x, y, z, r] of [[-0.15, 0.0, 0.03, 0.085], [0.16, -0.02, -0.02, 0.075], [0, 0.03, -0.17, 0.095]]) put(hs, new THREE.DodecahedronGeometry(r, 0), x ? rock : rock2, x, HR * sq.y * 0.93 + y, z).rotation.set(x * 3, 0.5, 0.3);   // a crown of rocks around the moss cap
+      const cap = put(hs, new THREE.SphereGeometry(0.24, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), moss, 0, HR * sq.y * 0.8, -0.02); cap.scale.set(sq.x, 0.62, sq.z);
+      put(hs, new THREE.CylinderGeometry(0.012, 0.016, 0.12, 6), toon(0x6a4f33), 0.03, HR * sq.y * 0.8 + 0.14, -0.02).rotation.z = -0.2;
+      for (const s of [-1, 1]) put(hs, new THREE.SphereGeometry(0.045, 8, 6), moss2, 0.045 + s * 0.045, HR * sq.y * 0.8 + 0.2, -0.02).scale.set(1.3, 0.45, 0.8);
+      for (const [y, r] of [[0.1, 0.07], [-0.03, 0.058]].slice(0, tier >= 2 ? 2 : 1)) put(up, new THREE.DodecahedronGeometry(r, 0), rock2, 0, tc + y, -R * tz * 0.98).rotation.set(y * 9, 0.6, 0.3);
+      if (tier >= 3) for (const s of [-1, 1]) put(up, new THREE.DodecahedronGeometry(0.06, 0), rock, s * 0.13, tc - 0.02, -R * tz * 0.9).rotation.set(0.3, s, 0.8);
+      break; }
+    case 'spring': {   // coil springs on the legs and the free forearm, a wind-up key on the back, a spring antenna
+      const steel = toon(0xc9ced6), brass = toon(0xe0b23a), red = toon(0xd9483b);
+      for (const leg of mdl.rig.legs) {
+        for (let i = 0; i < 3; i++) ring(leg.knee, 0.07, 0.013, steel, 0, -leg.L2 * (0.18 + i * 0.28), 0).rotation.z = 0.2;
+        for (let i = 0; i < 2; i++) ring(leg.thigh, 0.094, 0.013, steel, 0, -leg.L1 * (0.5 + i * 0.36), 0).rotation.z = -0.2;
+      }
+      for (let i = 0; i < 3; i++) ring(mdl.freeEl, 0.056, 0.011, steel, 0, -0.03 - i * 0.038, 0).rotation.z = 0.25;
+      const zb = -R * tz, key = new THREE.Group(); key.position.set(0, tc + 0.03, zb * 0.92); up.add(key);
+      put(key, new THREE.CylinderGeometry(0.018, 0.018, 0.13, 8), brass, 0, 0, -0.06).rotation.x = Math.PI / 2;
+      for (const s of [-1, 1]) put(key, new THREE.TorusGeometry(0.05, 0.016, 6, 16), brass, s * 0.052, 0, -0.14);
+      if (tier >= 2) put(key, new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14), steel, 0, 0, -0.005).rotation.x = Math.PI / 2;
+      const topY = HR * sq.y * 0.96;
+      for (let i = 0; i < 3 + (tier >= 3 ? 1 : 0); i++) ring(hs, 0.034, 0.009, steel, 0, topY + 0.02 + i * 0.03, -0.04).rotation.z = 0.25;
+      put(hs, new THREE.SphereGeometry(0.036, 10, 8), red, 0, topY + 0.05 + (3 + (tier >= 3 ? 1 : 0)) * 0.03, -0.04);
+      break; }
+    case 'blur': {   // after-image streaks behind the body: plain geometry, no particles
+      const s1 = toon(0x9fb7ff, { transparent: true, opacity: 0.62 }), s2 = toon(0xd3d9ff, { transparent: true, opacity: 0.42 });
+      const bar = (parent, mat, x, y, z, w, hh, len) => { const m = put(parent, new THREE.BoxGeometry(w, hh, len), mat, x, y, z - len / 2); m.castShadow = false; return m; };
+      for (const s of [-1, 1]) {
+        bar(up, s1, s * R * tx * 0.9, tc + 0.13, -0.08, 0.03, 0.05, 0.34);
+        bar(up, s2, s * R * tx * 0.62, tc - 0.04, -0.14, 0.026, 0.04, 0.44);
+        bar(hs, s1, s * HR * sq.x * 0.72, 0.1, -0.2, 0.03, 0.045, 0.36);
+        if (tier >= 2) bar(up, s2, s * R * tx * 1.02, tc + 0.02, -0.02, 0.022, 0.03, 0.26);
+      }
+      bar(up, s1, 0, tc + 0.05, -R * tz * 0.8, 0.05, 0.03, 0.3 + tier * 0.04);
+      for (const leg of mdl.rig.legs) bar(leg.thigh, s2, 0, -leg.L1 * 0.5, -0.05, 0.022, 0.03, 0.2);
+      const fin = put(hs, new THREE.ConeGeometry(0.07, 0.3, 4), toon(0x8a5cf0), 0, HR * sq.y * 0.7, -HR * sq.z * 0.62); fin.rotation.x = -1.95; fin.scale.z = 0.35;
+      break; }
+    case 'cannon': {   // one oversized brace on the racket arm, an armoured shoulder, a stub chimney
+      const iron = toon(0x3a3f4a), iron2 = toon(0x23262e), gold = toon(0xe0a030);
+      put(mdl.armEl, new THREE.CylinderGeometry(0.074, 0.086, 0.115, 14), iron, 0, -0.072, 0);
+      for (const y of [-0.016, -0.128]) ring(mdl.armEl, 0.084, 0.013, gold, 0, y, 0);
+      const pad = put(mdl.arm, new THREE.SphereGeometry(0.105 + tier * 0.006, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.62), iron, 0, 0.012, 0); pad.scale.set(1.05, 0.9, 1.1);
+      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; put(mdl.arm, new THREE.SphereGeometry(0.014, 6, 5), gold, Math.sin(a) * 0.088, 0.03, Math.cos(a) * 0.092); }
+      if (tier >= 3) for (const s of [-1, 1]) put(mdl.arm, new THREE.ConeGeometry(0.024, 0.07, 6), gold, 0, 0.115, s * 0.05);
+      const top = HR * sq.y * 0.92;
+      put(hs, new THREE.CylinderGeometry(0.05, 0.058, 0.11, 10), iron2, 0, top + 0.03, -0.06);
+      ring(hs, 0.056, 0.012, gold, 0, top + 0.085, -0.06);
+      { const belt = put(up, new THREE.TorusGeometry(R * 0.98, 0.022, 6, 24), iron2, 0, tc + 0.02, 0); belt.rotation.set(Math.PI / 2, 0.75 * mdl.h, 0); belt.scale.set(tx * 1.03, tz * 1.03, ty); }
+      break; }
+    case 'wall': {   // a broad chest plate of bricks with many painted eyes; a smaller one on the back; battlements on the head
+      const brick = toon(0xb5523a), mortar = toon(0xe8dccb), white = basic(0xffffff), dark = basic(0x23202e);
+      const plate = (front, w, hh, eyes) => { const g = new THREE.Group(); g.position.set(0, tc + 0.015, (front ? 1 : -1) * R * tz * 0.84); if (!front) g.rotation.y = Math.PI; up.add(g);
+        put(g, new THREE.BoxGeometry(w, hh, 0.07), brick, 0, 0, 0);
+        for (const y of [-hh / 6, hh / 6]) put(g, new THREE.BoxGeometry(w * 1.005, 0.008, 0.074), mortar, 0, y, 0).castShadow = false;
+        for (let row = 0; row < 3; row++) for (let k = 0; k < 2; k++) put(g, new THREE.BoxGeometry(0.008, hh / 3, 0.074), mortar, (k - 0.5 + (row % 2 ? 0.25 : -0.25)) * w * 0.5, (row - 1) * hh / 3, 0).castShadow = false;
+        eyes.forEach(([ex, ey, r], i) => { const e = put(g, new THREE.CircleGeometry(r, 14), white, ex * w, ey * hh, 0.0375); e.castShadow = false; e.scale.y = 0.82;
+          const p = put(g, new THREE.CircleGeometry(r * 0.5, 10), dark, ex * w + ((i * 7) % 5 - 2) * r * 0.12, ey * hh + ((i * 3) % 3 - 1) * r * 0.1, 0.0385); p.castShadow = false; }); };
+      const E = [[-0.32, 0.3, 0.036], [0.02, 0.33, 0.03], [0.33, 0.27, 0.038], [-0.17, 0.0, 0.032], [0.2, -0.02, 0.036], [-0.34, -0.3, 0.03], [0.0, -0.31, 0.038], [0.34, -0.31, 0.028], [-0.02, 0.05, 0.022], [0.4, 0.02, 0.022], [-0.42, 0.02, 0.02]];
+      plate(true, R * tx * 1.62, 0.31, E.slice(0, 7 + tier * 2 - 2));
+      plate(false, R * tx * 1.2, 0.22, [[-0.28, 0.2, 0.034], [0.26, 0.18, 0.03], [0.0, -0.2, 0.036]].slice(0, 2 + (tier >= 2 ? 1 : 0)));
+      for (let i = -1; i <= 1; i++) put(hs, new THREE.BoxGeometry(0.1, 0.075, 0.1), brick, i * 0.13, HR * sq.y * (i ? 0.84 : 0.93) + 0.02, -0.03);
+      break; }
+    case 'glass': {   // cracked-glass facets: shards on the shoulders, the back and the head, crack lines across the chest
+      const glass = lambert(0x58c8f0, { flatShading: true, transparent: true, opacity: 0.92 }), glass2 = lambert(0x2f9fd8, { flatShading: true, transparent: true, opacity: 0.9 }), crack = toon(0x1f4f66);
+      const shard = (parent, mat, x, y, z, r, rx, rz) => { const m = put(parent, new THREE.OctahedronGeometry(r * 1.35, 0), mat, x, y, z); m.scale.set(0.5, 1.6, 0.5); m.rotation.set(rx, 0, rz); return m; };
+      for (const sh of [mdl.arm, mdl.free]) { const s = Math.sign(sh.position.x) || 1; shard(sh, glass, s * 0.035, 0.0, -0.01, 0.07, 0, -s * 0.95); shard(sh, glass2, s * 0.03, -0.085, -0.03, 0.05, -0.4, -s * 1.25); }   // on the upper arms, pointing out
+      for (const [y, r, rx] of [[0.14, 0.09, -0.9], [0.0, 0.075, -1.2], [-0.12, 0.06, -1.5]].slice(0, 2 + (tier >= 2 ? 1 : 0))) shard(up, y > 0.1 ? glass : glass2, 0, tc + y, -R * tz * 0.95, r, rx, 0);
+      for (const [x, r, rz] of [[-0.11, 0.06, 0.45], [0, 0.085, 0], [0.11, 0.06, -0.45]].slice(tier >= 3 ? 0 : 1, tier >= 3 ? 3 : 2).concat(tier === 2 ? [[-0.11, 0.06, 0.45]] : [])) shard(hs, glass, x, HR * sq.y * 0.9 + r, -0.07, r, -0.25, rz);
+      [[0.75, -0.35, 0.5], [0.98, -0.12, -0.6], [1.16, -0.32, 0.55], [1.02, 0.22, 0.4], [1.3, 0.1, -0.5]].forEach(([th, ph, rot]) => { const m = onTorso(new THREE.BoxGeometry(0.022, 0.13, 0.008), crack, th, ph, 1.015); m.rotateZ(rot); m.castShadow = false; });
+      break; }
+  }
+  // the tier: one to three studs in the tier's colour on the collar
+  const stud = toon(BOSS_TIER_COL[tier - 1] || 0xffffff);
+  for (let i = 0; i < tier; i++) onTorso(new THREE.OctahedronGeometry(0.026, 0), stud, 0.5, (i - (tier - 1) / 2) * 0.34, 1.03);
+}
+// boss gear has no 3D builders yet: until the fit pipeline delivers them, a worn boss piece that would need a shape of its own
+// (racket, head, back) is not drawn at all - no fallback shape that could pierce a body; shirt / shorts / shoes only take the
+// piece's colour. The stats of what is worn are untouched (they never come from the model).
+function bossWorn(ids) {
+  if (!ids || !ids.length) return ids;
+  const noShape = { racket: 1, head: 1, back: 1 };   // (inside the function: buildCharacter may run before this block is reached)
+  return ids.filter((id) => { const g = S.gearById(id); return !(g && g.boss && noShape[g.slot]); });
+}
+// icon of a boss item: its colour and the glyph of its slot (no model to photograph yet); pips = the tier that drops it
+const BOSS_GLYPH = {
+  racket: '<ellipse cx="12" cy="8.2" rx="5" ry="6.2"/><path d="M12 14.4V22M9.2 5.5l5.6 5.2M8.2 9l5.2 4.6M15.6 4.8l-7 6"/>',
+  head: '<path d="M4 15.5a8 8 0 0 1 16 0z"/><path d="M2.5 15.5h19M12 7.5v-3"/>',
+  shirt: '<path d="M8 3L3 7l2.5 3.6L8 9.2V21h8V9.2l2.5 1.4L21 7l-5-4-2 2.2h-4z"/>',
+  shorts: '<path d="M5 4h14l1.2 16h-6.4L12 12l-1.8 8H3.8z"/><path d="M5 7.5h14"/>',
+  shoes: '<path d="M3 18v-7l5 1.2 4 3.3 7 1a2 2 0 0 1 2 2V18z"/><path d="M3 20.5h18M9 13l-1.2 1.6M11.5 14.8l-1.2 1.6"/>',
+  back: '<path d="M7 8.5a5 5 0 0 1 10 0V19a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z"/><path d="M9.5 12.5h5v4h-5zM9.5 4.5a2.5 2.5 0 0 1 5 0"/>',
+};
+const bossIconCache = new Map();
+function bossGearIcon(id) {
+  const it = S.gearById(id); if (!it || !it.boss) return '';
+  let url = bossIconCache.get(it.id);
+  if (!url) {
+    const c = it.col, lum = ((c >> 16) & 255) * 0.3 + ((c >> 8) & 255) * 0.59 + (c & 255) * 0.11, ink = lum > 150 ? '#2b2340' : '#ffffff', edge = hex6(shadeHex(c, -0.32)), pip = hex6(BOSS_TIER_COL[(it.tier || 1) - 1]);
+    const pips = Array.from({ length: it.tier || 1 }, (_, i) => `<circle cx="${10 + i * 8}" cy="40.5" r="2.6" fill="${pip}" stroke="${ink}" stroke-width="0.8"/>`).join('');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect x="3" y="3" width="42" height="42" rx="11" fill="${hex6(c)}" stroke="${edge}" stroke-width="2.5"/><path d="M8 14a8 8 0 0 1 8-8h16" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="2" stroke-linecap="round"/>` +
+      `<g transform="translate(10.8 8) scale(1.1)" fill="none" stroke="${ink}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${BOSS_GLYPH[it.slot] || ''}</g>${pips}</svg>`;
+    url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); bossIconCache.set(it.id, url);
+  }
+  return `<img class="gi-ic boss-gi" data-bgi="${it.id}" alt="" src="${url}">`;
+}
+const bossShapeTag = (it) => (it && it.boss ? '<span class="boss-soon" title="Món này đang được cộng chỉ số đầy đủ; hình 3D riêng của nó sẽ có sau">Hình dáng sắp có</span>' : '');
+// where the shards of a boss piece come from (shown instead of the "buy shards" boxes)
+function bossSourceHtml(item) {
+  const B = bossById(item.boss); return `<div class="up-sources boss-src"><b>Cách kiếm mảnh</b><p>Món của bộ boss: mảnh và nguyên món chỉ rơi từ rương boss khi thắng <b>${esc(B ? B.name : 'boss')} cấp ${BOSS_TN[(item.tier || 1) - 1]}</b>. Không bán trong cửa hàng, không có trong rương thường.</p><button type="button" class="pill" data-boss-nav="${esc(item.boss)}">Đến Đấu Boss</button></div>`;
+}
+document.addEventListener('click', (ev) => { const b = ev.target.closest && ev.target.closest('[data-boss-nav]'); if (!b) return; bossSel = bossById(b.dataset.bossNav) ? b.dataset.bossNav : null; navigate('boss'); });
+
+// ---- boss portraits (cached data URLs, rendered with the little portrait renderer): upper body, three-quarter view
+const bossFaceCache = new Map(), bossFaceQueue = [];
+function renderBossFace(key) {
+  const [id, t] = key.split(':'), slot = S.bossSlot(id, +t, false); if (!slot) return '';
+  if (!portraitR) renderPortrait('cat');
+  const mdl = buildBoss(slot, 1, false, 1);
+  scene.remove(mdl.root); portraitScene.add(mdl.root);
+  mdl.wrist.visible = false; mdl.root.rotation.y = 0.42; mdl.root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(mdl.head).union(new THREE.Box3().setFromObject(mdl.gear.torso.parent));
+  const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), r = Math.max(sz.x, sz.y) * 0.5;
+  const dist = r * 1.08 / Math.tan(THREE.MathUtils.degToRad(12));
+  portraitCam.position.set(c.x + dist * 0.1, c.y + dist * 0.1, c.z + dist); portraitCam.lookAt(c);
+  portraitR.render(portraitScene, portraitCam);
+  const url = portraitR.domElement.toDataURL('image/png');
+  portraitScene.remove(mdl.root); disposeTree(mdl.root);
+  return url;
+}
+function drainBossFaces() {
+  const key = bossFaceQueue[0]; if (!key) return;
+  let url = ''; try { url = renderBossFace(key); } catch (e) { console.warn('boss portrait', key, e); }
+  bossFaceCache.set(key, url); bossFaceQueue.shift();
+  document.querySelectorAll(`img[data-bp="${key}"]`).forEach((im) => { im.src = url || BLANK_IMG; });
+  if (bossFaceQueue.length) setTimeout(drainBossFaces, 0);
+}
+const bossFaceImg = (id, tier) => { const key = id + ':' + (tier || 1), u = bossFaceCache.get(key);
+  if (u === undefined && !bossFaceQueue.includes(key)) { bossFaceQueue.push(key); if (bossFaceQueue.length === 1) setTimeout(drainBossFaces, 0); }
+  return `<img class="pt boss-pt" data-bp="${key}" alt="" src="${u || BLANK_IMG}">`; };
+
+// ---- the boss screen
+let bossSel = null, bossTier = 1, bossOdds = false;
+const bossSetOf = (id, tier) => S.GEAR_SETS.find((s) => s.boss === id && s.tier === tier) || null;
+const bossPieces = (id, tier) => S.GEAR.filter((g) => g.boss === id && g.tier === tier);
+const bossTierOpen = (bi, id, tier) => tier === 1 || ((bi && bi.wins && bi.wins[id]) || 0) >= tier - 1;
+let bossPainting = false;
+function bossNetPaint(text, ok) {
+  if (bossPainting) return; bossPainting = true; try { bossNetPaint0(text, ok); } finally { bossPainting = false; }
+}
+function bossNetPaint0(text, ok) {
+  const el = $('bossNet'); if (el) { el.textContent = text; el.classList.toggle('ok', !!ok); }
+  if (!ok && screen === 'bossroom' && !session) go('boss'); else if (screen === 'boss' && !session) renderBoss();
+}
+function bossHomeLine() { const el = $('homeBoss'); if (!el) return; const bi = bossInfo(), B = bi && bossById(bi.today); el.textContent = B ? 'Hôm nay: ' + B.name : '6 boss · rơi bộ đồ riêng'; }
+// what one win would pay right now: { first, daily, gold, xp, gems, roll: 'full' | 'repeat' | null }
+function bossPay(bi, id, tier, slots) {
+  const R = bi.rules, t = tier - 1, first = !(bi.clears || {})[id + tier], daily = bi.today === id, share = Math.floor(R.pot[t] / slots), xs = Math.floor(R.xp[t] / slots), k = daily ? R.dayBonus : 1;
+  const gold = first ? Math.min(Math.floor(share * k), bi.goldLeft) : Math.floor(share * R.repeat), xp = first ? Math.min(Math.floor(xs * k), bi.xpLeft) : Math.floor(xs * R.repeat);
+  const roll = first && (bi.rollsLeft || [])[t] > 0 ? 'full' : bi.repeatDropsLeft > 0 ? 'repeat' : null;
+  return { first, daily, share, gold, xp, gems: first && daily ? R.gems[t] : 0, roll, capGold: first && Math.floor(share * k) > bi.goldLeft };
+}
+const oddsPct = (v) => (Math.round(v * 100) / 100).toLocaleString('vi-VN') + '%';
+function bossOddsHtml(bi, id, tier) {
+  const C = (bi.rules.chest || [])[tier - 1]; if (!C) return '';
+  const rar = S.GEAR_RARITY[C.rar], st = bossSetOf(id, tier), row = (d) => `<tr><td>${d[1] === 'item' ? 'Nguyên một món của bộ' : d[1] === 'shards' ? d[2] + ' mảnh của một món ngẫu nhiên' : fmtN(d[2]) + ' vàng'}</td><td>${oddsPct(d[0])}</td></tr>`;
+  const left = (bi.toSure || {})[id + tier] || C.pity;
+  return `<div class="boss-odds r${C.rar}"><div class="boss-odds-h"><b>Rương boss cấp ${BOSS_TN[tier - 1]}</b><span class="rar">${rar}${st ? ' · bộ ' + esc(st.name) : ''}</span></div>` +
+    `<table>${C.drops.map(row).join('')}</table>` +
+    `<small>${left <= 1 ? '<b>Rương tiếp theo chắc chắn ra nguyên món.</b>' : `Còn <b>${left}</b> rương nữa là chắc chắn ra nguyên món (${C.pity} rương liền không ra món thì rương thứ ${C.pity} chắc chắn ra).`} Mảnh rơi vào một món ngẫu nhiên của bộ. Món đã +10 hết thì đổi thành vàng.</small>` +
+    (bossOdds ? `<small><b>Đấu 2 ô:</b> ${C.duo.map((d) => (d[1] === 'item' ? 'nguyên món ' : d[1] === 'shards' ? d[2] + ' mảnh ' : 'vàng ') + oddsPct(d[0])).join(' · ')}; mỗi rương chỉ tính nửa lượt chắc chắn.</small>` +
+      `<small><b>Thắng lại trong ngày</b> (3 lần đầu): ${C.repeat.map((d) => (d[1] === 'shards' ? d[2] + ' mảnh ' : fmtN(d[2]) + ' vàng ') + oddsPct(d[0])).join(' · ')}.</small><small><b>Boss hôm nay:</b> số mảnh ×${bi.rules.dayBonus}.</small>` : '') +
+    `<button type="button" class="pill sm" id="bossOddsMore">${bossOdds ? 'Thu gọn' : 'Tỉ lệ khi đấu 2 ô, thắng lại'}</button></div>`;
+}
+function bossSetsHtml(id, tierNow) {
+  if (!wallet) return '';
+  const items = wallet.items || [], sh = wallet.sh || {}, craft = (wallet.rules && wallet.rules.craftShards) || S.CRAFT_SHARDS;
+  return `<div class="boss-sets"><b>Bộ của boss</b><small>Mỗi cấp rơi một phiên bản của bộ. Chỉ có ở Đấu Boss; ghép và nâng cấp bằng mảnh của chính món đó như mọi món khác.</small>` + [1, 2, 3].map((t) => {
+    const st = bossSetOf(id, t), ps = bossPieces(id, t), own = ps.filter((g) => items.includes(g.id)).length, shards = ps.reduce((a, g) => a + (sh[g.id] || 0), 0);
+    return `<div class="boss-set r${ps[0].rar}${t === tierNow ? ' on' : ''}"><div class="boss-set-h"><b>Cấp ${BOSS_TN[t - 1]} rơi: bộ ${esc(st.name)}</b><span class="rar">${S.GEAR_RARITY[ps[0].rar]} · có ${own}/${ps.length}${shards ? ' · ' + shards + ' mảnh' : ''}</span></div>` +
+      `<div class="set-ics">${ps.map((g) => { const has = items.includes(g.id), n = sh[g.id] || 0, lv = (wallet.lv || {})[g.id] || 0; return `<span class="ic${has ? ' has' : ''}" title="${esc(g.name)}">${gearIconImg(g.id)}<u>${has ? (lv ? '+' + lv : 'Có') : n + '/' + craft[g.rar]}</u></span>`; }).join('')}</div>` +
+      `<small>${STAT_NAMES[st.stat]}: ${S.setTiers(st.id).map((x) => 'mặc ' + x[0] + ' món +' + x[1]).join(' · ')}</small></div>`;
+  }).join('') + `<small class="boss-soon-note">${bossShapeTag({ boss: 1 })} Chỉ số của bộ boss tính đầy đủ; hình 3D riêng của từng món sẽ được thêm sau, trước mắt áo, quần, giày chỉ đổi màu.</small></div>`;
+}
+function renderBoss() {
+  const body = $('bossBody'); if (!body) return;
+  const bi = bossInfo(), online = Net.ok, off = online ? '' : '<div class="boss-off">Đấu Boss chạy trên máy chủ nên cần kết nối. Chưa kết nối được, đang thử lại…</div>';
+  { const el = $('bossNet'); if (el && !el.textContent.trim()) { el.textContent = online ? '● Online' : 'Đang kết nối…'; el.classList.toggle('ok', online); } }
+  if (!bi) { $('bossTitle').textContent = 'Đấu Boss'; body.innerHTML = off + `<p class="tiny">${wallet && online ? 'Máy chủ này chưa có Đấu Boss.' : 'Đang chờ máy chủ…'}</p>`; return; }
+  const power = S.powerOf(profile.char, myGear());
+  if (bossSel && !bossById(bossSel)) bossSel = null;
+  if (!bossSel) {   // ---- the six cards
+    $('bossTitle').textContent = 'Đấu Boss';
+    const T = bossById(bi.today), rl = bi.rollsLeft || [0, 0, 0];
+    body.innerHTML = off + `<div class="boss-today"><span class="bp">${bossFaceImg(bi.today, 1)}</span><div><b>Boss hôm nay: ${esc(T ? T.name : '')}</b><small>Thắng lần đầu mỗi cấp: vàng, XP và mảnh ×${bi.rules.dayBonus}, thêm ${bi.rules.gems.join(' / ')} kim cương cho cấp I / II / III.</small></div></div>` +
+      `<p class="boss-left">Hôm nay còn: ${cashIcon('gold')}<b>${fullN(bi.goldLeft)}</b> vàng thưởng boss · rương boss: cấp I <b>${rl[0]}</b> · II <b>${rl[1]}</b> · III <b>${rl[2]}</b></p>` +
+      `<div class="boss-grid">${S.BOSSES.map((B) => {
+        const won = bi.wins[B.id] || 0, today = bi.today === B.id, items = wallet.items || [], L = BOSS_LINE[B.id] || ['', ''];
+        const tiers = [1, 2, 3].map((t) => { const open = bossTierOpen(bi, B.id, t), done = (bi.clears || {})[B.id + t] > 0; return `<i class="${open ? (done ? 'done' : 'open') : 'lock'}" title="${open ? (done ? 'Hôm nay đã thắng' : 'Chưa thắng hôm nay') : 'Chưa mở'}">${BOSS_TN[t - 1]}${open ? (done ? '✓' : '') : icon('lock')}</i>`; }).join('');
+        const prog = [1, 2, 3].map((t) => { const ps = bossPieces(B.id, t); return `<em class="r${ps[0].rar}">${ps.filter((g) => items.includes(g.id)).length}/6</em>`; }).join('');
+        const shards = S.GEAR.filter((g) => g.boss === B.id).reduce((a, g) => a + ((wallet.sh || {})[g.id] || 0), 0);
+        return `<button type="button" class="boss-card${today ? ' today' : ''}" data-boss="${B.id}" style="--bc:${hex6(B.col)}"><span class="bp">${bossFaceImg(B.id, Math.max(1, Math.min(3, won + 1)))}</span>` +
+          `<span class="bi"><b>${esc(B.name)}</b>${today ? `<em class="boss-badge">Boss hôm nay · ×${bi.rules.dayBonus}</em>` : ''}<small class="bl"><b>Mạnh:</b> ${esc(L[0])} · <b>Yếu:</b> ${esc(L[1])}</small>` +
+          `<span class="boss-tiers">${tiers}</span><small class="boss-prog">Bộ: ${prog}${shards ? ` · ${shards} mảnh` : ''}</small></span></button>`;
+      }).join('')}</div>` +
+      `<div class="card boss-join"><b>Vào phòng boss của bạn bè</b><div class="name-row"><input id="bossJoinCode" maxlength="6" placeholder="Mã phòng (VD: K3F9Q)"><button class="pill solid" id="bossJoinBtn">Vào</button></div></div>` +
+      `<p class="tiny">Chọn boss và cấp, đấu một mình hoặc thêm một ô cho bạn bè / máy. Sức mạnh của ${esc(charById(profile.char).name)}: <b>${power.toLocaleString('vi-VN')}</b>.</p>`;
+    body.querySelectorAll('[data-boss]').forEach((b) => { b.onclick = () => { Sound.boop(); bossSel = b.dataset.boss; const w = (bossInfo().wins || {})[bossSel] || 0; bossTier = Math.min(3, w + 1); bossOdds = false; renderBoss(); bossScrollTop(); }; });
+    $('bossJoinBtn').onclick = () => { const c = $('bossJoinCode').value.trim().toUpperCase(); if (c && needNet()) Net.send({ t: 'joinRoom', code: c }); };
+    return;
+  }
+  // ---- one boss
+  const B = bossById(bossSel), id = B.id, today = bi.today === id, tier = bossTier, open = bossTierOpen(bi, id, tier), pay = bossPay(bi, id, tier, 1), rec = S.bossRecPower(profile.char, tier), slot = S.bossSlot(id, tier, false);
+  $('bossTitle').textContent = B.name;
+  const seg = [1, 2, 3].map((t) => { const o = bossTierOpen(bi, id, t), done = (bi.clears || {})[id + t] > 0; return `<button type="button" data-v="${t}" class="${t === tier ? 'on' : ''}${o ? '' : ' locked'}">Cấp ${BOSS_TN[t - 1]}${o ? (done ? ' ✓' : '') : icon('lock')}</button>`; }).join('');
+  const rl = (bi.rollsLeft || [])[tier - 1] || 0, rar = S.GEAR_RARITY[tier];
+  const rew = pay.first
+    ? `<b>Thắng lần đầu hôm nay</b><p>${cashIcon('gold')}${fullN(pay.gold)} vàng · ${pay.xp} XP${pay.gems ? ` · ${cashIcon('gems')}${pay.gems} kim cương` : ''}${pay.roll === 'full' ? ` · rương boss ${rar}` : pay.roll === 'repeat' ? ' · rương nhỏ' : ''}</p>` +
+      `<small>${today ? 'Boss hôm nay: đã tính ×' + bi.rules.dayBonus + '. ' : 'Kim cương chỉ có ở Boss hôm nay. '}${pay.capGold ? 'Đã gần chạm trần vàng boss trong ngày. ' : ''}${pay.roll === 'full' ? `Hôm nay còn ${rl} rương boss cấp ${BOSS_TN[tier - 1]}.` : `Hôm nay đã mở đủ rương boss cấp ${BOSS_TN[tier - 1]} (${bi.rules.rollsADay[tier - 1]} rương mỗi ngày).`}</small>`
+    : `<b>Hôm nay đã thắng cấp này</b><p>Thắng lại: ${cashIcon('gold')}${fullN(pay.gold)} vàng · ${pay.xp} XP${pay.roll ? ' · rương nhỏ' : ''}</p><small>Thắng lại trả ${Math.round(bi.rules.repeat * 100)}% và tính vào hạn mức đấu bot trong ngày. Mai thắng lần đầu lại nhận đủ.</small>`;
+  const sc = slot ? slot.boss : null;
+  body.innerHTML = off + `<div class="boss-detail" style="--bc:${hex6(B.col)}">` +
+    `<div class="boss-hero"><span class="bp big">${bossFaceImg(id, tier)}</span><div><b>${esc(B.name)}${today ? ` <em class="boss-badge">Boss hôm nay · ×${bi.rules.dayBonus}</em>` : ''}</b><p>${esc(B.desc)}</p><p class="weak"><b>Điểm yếu:</b> ${esc(B.weak)}</p></div></div>` +
+    `<div class="seg boss-tierseg" id="bossTierSeg">${seg}</div>` +
+    (open ? '' : `<p class="boss-locked">${icon('lock')}Phải thắng cấp ${BOSS_TN[tier - 2]} của ${esc(B.name)} trước đã.</p>`) +
+    `<div class="boss-box"><div class="boss-rec${rec > power ? ' low' : ' ok'}"><b>Trang bị nên có</b><p>${BOSS_GATE_TEXT[tier - 1]}</p>` +
+      `<div class="boss-pow"><span>Sức mạnh của bạn <b>${power.toLocaleString('vi-VN')}</b></span><span>${tier === 1 ? 'Không yêu cầu' : 'Nên có từ <b>' + rec.toLocaleString('vi-VN') + '</b>'}</span></div>` +
+      (sc ? `<small>Boss cấp ${BOSS_TN[tier - 1]}: to ×${(Math.round(sc.scale * 100) / 100).toLocaleString('vi-VN')}, chạy ${(Math.round(sc.d.speed * (1 + ((sc.mul.speed || 1) - 1) * 0.5) * 10) / 10).toLocaleString('vi-VN')} m/s. Trận 11 điểm, 1 ván.</small>` : '') + `</div>` +
+      `<div class="boss-rew">${rew}<small>Phải ở lại tới hết trận và tự đánh ít nhất ${bi.rules.minHits} quả mới có thưởng. Thua từ ${bi.rules.lossMinPoints} điểm trở lên: an ủi ${Math.round(bi.rules.loss * 100)}%.</small></div></div>` +
+    bossOddsHtml(bi, id, tier) + bossSetsHtml(id, tier) +
+    `<button class="cta sticky" id="bossGo" ${open ? '' : 'disabled'}>${open ? 'Vào phòng đấu · cấp ' + BOSS_TN[tier - 1] : 'Chưa mở cấp ' + BOSS_TN[tier - 1]}</button></div>`;
+  body.querySelectorAll('#bossTierSeg button').forEach((b) => { b.onclick = () => { Sound.boop(); bossTier = +b.dataset.v; renderBoss(); }; });
+  if ($('bossOddsMore')) $('bossOddsMore').onclick = () => { Sound.boop(); bossOdds = !bossOdds; renderBoss(); };
+  $('bossGo').onclick = () => { Sound.boop(); if (!needNet()) return; Net.send({ t: 'createBossRoom', boss: id, tier, slots: 1 }); };
+}
+// a boss opened from a card far down the list (or the list after a long boss page) starts at its top, whichever box does the scrolling
+function bossScrollTop() { for (let p = $('bossBody'); p; p = p.parentElement) if (p.scrollTop) p.scrollTop = 0; }
+$('bossBack').onclick = () => { if (bossSel) { Sound.boop(); bossSel = null; renderBoss(); bossScrollTop(); } else navigate('home', true); };
+
+// ---- the fight lobby (a server room with mode 'boss')
+function renderBossRoom() {
+  const r = Net.room, body = $('bossRoomBody'); if (!r || r.mode !== 'boss' || !body) return;
+  const isHost = r.host === profile.id, B = bossById(r.boss.id), bi = bossInfo(), tier = r.boss.tier, fight = r.boss.fight, s2 = r.boss.slot2, bench = r.bench || [];
+  $('bossCode').textContent = r.code;
+  const seated = r.slots.some((s) => s && s.id === profile.id);
+  const seat = (s, i) => { const mine = s.id === profile.id; return `<div class="slot ${mine ? 'mine' : 'other'}" ${mine ? 'data-me="1"' : ''}><span class="f">${faceImg(charById(s.char).id)}</span>${esc(s.name)}${mine ? ' (bạn)<span class="chg">đổi</span>' : ''}${s.power ? `<span class="pw">${s.power}</span>` : ''}${s.id === r.host ? '<span class="host">Chủ phòng</span>' : ''}</div>`; };
+  let slot2;
+  if (fight === 1) slot2 = isHost ? `<button type="button" class="slot open boss-add" id="bossAdd">＋ Thêm ô <small>đấu 2 chọi 1 · thưởng chia đều cho 2 ô</small></button>` : '';
+  else if (s2 === 'invite') slot2 = r.slots[1] ? seat(r.slots[1], 1) : `<div class="slot open boss-wait"${seated ? '' : ' data-sit="1"'}>${seated ? `Đang chờ bạn bè · mã phòng <b class="code sm">${esc(r.code)}</b>` : '＋ Vào chơi ở ô này'}<small>để trống thì máy đánh thay, phần thưởng của ô này mất</small></div>`;
+  else slot2 = `<div class="slot boss-bot">${icon('bot', 'lg')}Máy đánh cùng (bot ${esc((S.DIFF[tier + 1] || S.DIFF[3]).name)})<small>phần thưởng của ô máy bị mất</small></div>`;
+  const ctl = isHost && fight === 2 ? `<div class="boss-slotctl"><div class="seg sm" id="bossSlot2"><button type="button" data-v="invite" class="${s2 === 'invite' ? 'on' : ''}">Mời bạn</button><button type="button" data-v="bot" class="${s2 === 'bot' ? 'on' : ''}">Máy</button></div><button type="button" class="pill" id="bossDrop">Bỏ ô</button></div>` : '';
+  let rew = '';
+  if (bi && bi.rules) {
+    const pay = bossPay(bi, r.boss.id, tier, fight), rar = S.GEAR_RARITY[tier], botSeat = fight === 2 && (s2 === 'bot' || !r.slots[1]);
+    rew = `<div class="boss-rew"><b>${pay.first ? 'Thưởng thắng lần đầu hôm nay' : 'Hôm nay đã thắng cấp này: thưởng thắng lại'}${fight === 2 ? ' · mỗi ô' : ''}</b>` +
+      `<p>${cashIcon('gold')}${fullN(pay.gold)} vàng · ${pay.xp} XP${pay.gems ? ` · ${cashIcon('gems')}${pay.gems} kim cương` : ''}${pay.roll === 'full' ? ` · rương boss ${rar}` : pay.roll === 'repeat' ? ' · rương nhỏ' : ''}</p>` +
+      (fight === 2 ? `<small class="boss-split"><b>Chia đều cho 2 ô:</b> quỹ ${fullN(bi.rules.pot[tier - 1])} vàng, mỗi ô ${fullN(pay.share)}${pay.daily && pay.first ? ' (×' + bi.rules.dayBonus + ' vì là Boss hôm nay)' : ''}. ${botSeat ? '<b>Ô do máy đánh không nhận gì: phần đó mất.</b> ' : ''}Rương boss khi đấu 2 ô: tỉ lệ ra nguyên món còn một nửa, số mảnh chia đôi.</small>` : '') +
+      `<small>${pay.daily ? '' : 'Kim cương chỉ có ở Boss hôm nay. '}Phải ở lại tới hết trận và tự đánh ít nhất ${bi.rules.minHits} quả mới có thưởng.</small></div>`;
+  }
+  const tierSeg = isHost ? `<div class="seg sm boss-tierseg" id="bossRoomTier">${[1, 2, 3].map((t) => { const o = bossTierOpen(bi, r.boss.id, t); return `<button type="button" data-v="${t}" class="${t === tier ? 'on' : ''}${o ? '' : ' locked'}" ${o ? '' : 'disabled'}>Cấp ${BOSS_TN[t - 1]}${o ? '' : icon('lock')}</button>`; }).join('')}</div>` : '';
+  body.innerHTML = `<div class="boss-detail" style="--bc:${hex6(B ? B.col : 0x6b8cff)}"><div class="boss-hero sm"><span class="bp">${bossFaceImg(r.boss.id, tier)}</span><div><b>${esc(r.boss.name)} · cấp ${BOSS_TN[tier - 1]}${r.boss.daily ? ` <em class="boss-badge">Boss hôm nay</em>` : ''}</b><p class="weak"><b>Điểm yếu:</b> ${esc(B ? B.weak : '')}</p>${tierSeg}</div></div>` +
+    `<div class="boss-slots"><h4>Ô 1</h4>${r.slots[0] ? seat(r.slots[0], 0) : '<div class="slot open" data-sit="0">＋ Vào chơi ở ô này</div>'}<h4>Ô 2 ${fight === 2 ? '' : '<small>· chưa mở</small>'}</h4>${slot2}${ctl}</div>${rew}` +
+    (bench.length ? `<div class="bench"><h4>${icon('eye')}Ngồi xem</h4>${bench.map((s) => `<span class="who${s.id === profile.id ? ' mine' : ''}">${faceImg(s.char)}${esc(s.name)}${s.id === profile.id ? ' (bạn)' : ''}</span>`).join('')}</div>` : '') + `</div>`;
+  const me = body.querySelector('[data-me]'); if (me) me.onclick = () => { Sound.boop(); go('chars'); };
+  body.querySelectorAll('[data-sit]').forEach((el) => { el.onclick = () => { Sound.boop(); Net.send({ t: 'swap', slot: +el.dataset.sit }); }; });
+  if ($('bossAdd')) $('bossAdd').onclick = () => { Sound.boop(); Net.send({ t: 'bossSet', slots: 2, slot2: 'bot' }); };
+  if ($('bossDrop')) $('bossDrop').onclick = () => { Sound.boop(); Net.send({ t: 'bossSet', slots: 1 }); };
+  body.querySelectorAll('#bossSlot2 button').forEach((b) => { b.onclick = () => { Sound.boop(); Net.send({ t: 'bossSet', slot2: b.dataset.v }); }; });
+  body.querySelectorAll('#bossRoomTier button').forEach((b) => { b.onclick = () => { Sound.boop(); Net.send({ t: 'bossSet', tier: +b.dataset.v }); }; });
+  const emptySeat = fight === 2 && s2 === 'invite' && !r.slots[1];
+  $('bossStart').classList.toggle('hidden', !isHost);
+  $('bossStart').textContent = r.state === 'playing' ? 'Đang thi đấu…' : emptySeat ? 'Bắt đầu (máy đánh ô 2)' : fight === 2 ? 'Bắt đầu đấu 2 chọi 1' : 'Bắt đầu đấu';
+  $('bossStart').disabled = r.state === 'playing';
+  $('bossWait').textContent = r.state === 'playing' ? 'Phòng đang thi đấu.' : isHost ? (fight === 2 && s2 === 'invite' ? 'Gửi mã phòng hoặc link cho bạn. Tối đa 2 người đấu; người vào sau ngồi xem.' : 'Một mình cũng bắt đầu được.') : 'Đang chờ chủ phòng bắt đầu…';
+}
+$('bossStart').onclick = () => { if (needNet()) Net.send({ t: 'start' }); };
+$('bossLeave').onclick = () => { Sound.boop(); Net.send({ t: 'leaveRoom' }); Net.room = null; go('boss'); };
+$('bossCopy').onclick = () => $('copyLink').onclick();
+
+// ---- the end of a boss fight: what the chest gave, the tier just opened, or why there is no reward
+const BOSS_GUARD_TEXT = { left: 'Bạn rời chỗ trước khi trận kết thúc nên không có thưởng.', seat: 'Máy đã đánh thay bạn quá nhiều: phải tự đánh ít nhất 70% số điểm mới có thưởng.', hits: 'Bạn đánh chưa đủ 15 quả trong trận nên không có thưởng.', short: 'Thua khi trận chưa tới 11 điểm: không có thưởng an ủi.', boss: 'Máy chủ không nhận ra boss này.' };
+function bossRewardHtml(grant) {
+  if (grant.guard) return `<div class="boss-res guard">${icon('lock')}<span>${esc(BOSS_GUARD_TEXT[grant.guard] || grant.why || 'Trận này không có thưởng.')}</span></div>`;
+  const gb = grant.boss; if (!gb) return '';
+  const B = bossById(gb.id), d = gb.drop, out = [], TNm = BOSS_TN[gb.tier - 1];
+  out.push(`<div class="boss-res head"><b>${gb.win ? 'Hạ' : 'Thua'} ${esc(B ? B.name : 'boss')} cấp ${TNm}</b><small>${[gb.daily ? 'Boss hôm nay' : '', gb.win ? (gb.first ? 'thắng lần đầu hôm nay' : 'thắng lại: 25% thưởng') : 'thưởng an ủi', gb.slots === 2 ? 'thưởng chia đều cho 2 ô' : ''].filter(Boolean).join(' · ')}</small></div>`);
+  if (d) {
+    const it = d.item ? S.gearById(d.item) : null, title = d.roll === 'full' ? 'Rương boss' : 'Rương nhỏ (thắng lại)';
+    if (it && d.kind === 'shards') { const st = wallet ? shardState(it) : { have: d.have, need: d.craft, own: d.owned, lv: 0, maxed: false };
+      out.push(`<div class="boss-res drop r${it.rar}">${itemShardIcon(it)}<div><small>${title}</small><b>+${d.shards} mảnh ${esc(it.name)}</b><div class="q-bar"><i style="width:${st.maxed ? 100 : Math.min(100, Math.round(st.have / Math.max(1, st.need) * 100))}%"></i></div>` +
+        `<small>${st.maxed ? 'Món này đã tối đa' : `${st.have}/${st.need} mảnh · ${st.own ? 'để lên +' + (st.lv + 1) : st.have >= st.need ? 'đủ để ghép trong Túi đồ' : 'để ghép món này'}`}</small></div></div>`); }
+    else if (it && d.kind === 'item' && !d.dup) out.push(`<div class="boss-res drop whole r${it.rar}"><span class="ic">${gearIconImg(it.id)}</span><div><small>${title}</small><b>Rơi nguyên món: ${esc(it.name)}</b><small>${S.GEAR_RARITY[it.rar]} · món nằm trong Túi đồ, chưa mặc</small></div></div>`);
+    else if (it && d.kind === 'item') out.push(`<div class="boss-res drop r${it.rar}">${itemShardIcon(it)}<div><small>${title}</small><b>Ra món đã có → +${d.shards} mảnh ${esc(it.name)}</b><small>Dùng để nâng cấp chính món này</small></div></div>`);
+    else out.push(`<div class="boss-res drop gold"><span class="ic">${cashIcon('gold')}</span><div><small>${title}</small><b>+${fullN(d.gold)} vàng</b>${d.spare ? '<small>Mọi món của bộ này đã tối đa nên đổi thành vàng</small>' : ''}</div></div>`);
+    if (d.roll === 'full' && d.toSure) out.push(`<small class="boss-res sure">${d.toSure <= 1 ? 'Rương boss tiếp theo của cấp này chắc chắn ra nguyên món.' : 'Còn ' + d.toSure + ' rương boss cấp này nữa là chắc chắn ra nguyên món.'}</small>`);
+  } else if (gb.win) out.push(`<small class="boss-res sure">${gb.rollCap ? 'Hôm nay đã mở đủ rương boss cấp ' + TNm + '; mai có lại.' : 'Hôm nay đã hết lượt rương nhỏ.'}</small>`);
+  if (gb.rollCap && d) out.push(`<small class="boss-res sure">Hôm nay đã mở đủ rương boss cấp ${TNm} nên trận này mở rương nhỏ.</small>`);
+  if (gb.unlocked) out.push(`<div class="boss-res unlock">${icon('crown', 'gold')}<span>${gb.unlocked < 3 ? `Đã mở khoá <b>cấp ${BOSS_TN[gb.unlocked]}</b> của ${esc(B ? B.name : 'boss')}!` : `Bạn đã hạ cấp cao nhất của ${esc(B ? B.name : 'boss')}!`}</span></div>`);
+  return out.join('');
+}
+// once per fight, when the end screen is up: the chest card for what dropped (a whole new piece asks "Mặc ngay / Để sau")
+function bossRewardAfter(grant) {
+  const d = grant && grant.boss && grant.boss.drop; if (!d || !session || !session.over || session.bossDropShown) return;
+  const it = d.item ? S.gearById(d.item) : null; if (!it || d.roll !== 'full') return;
+  session.bossDropShown = true; const mine = session;
+  setTimeout(() => { if (session !== mine) return;
+    if (d.kind === 'item' && !d.dup) gotPop({ title: 'Rương boss cho bạn một món mới', items: [it] }); else chestPop(d); }, 900);
+}
+
 // ================================================================ boot
 function syncCtrlUI() { $('hitSub').textContent = settings.ctrl === 'charge' ? 'giữ = mạnh' : 'đánh cao'; }
 syncCtrlUI();
@@ -9669,7 +10037,7 @@ askName();
 Net.connect();   // the wallet (gold, owned characters, rewards) lives on the server, so connect from the start
 window.__sp = () => session && { kind: session.kind, state: session.m.state, score: session.m.score.slice(), me: session.me, last: session.m.shuttle.last, rally: session.m.rally, over: session.over };
 window.__spDebug = { fmtN, toast, Net, startLocal, go, contactFit: fitMatchRacket, matchClips: () => ({ enabled: matchClipsEnabled, clips: session ? session.models.map(md => md.matchClip || null) : [] }),
-  lab: { THREE, scene, buildCharacter, charById, setVenue, disposeTree, hideScreens, camera, setFree: (c) => { freeCam = c; }, chars: S.CHARS }, setCam: (o) => { camOverride = o; }, speed: (k) => { debugSpeed = k; }, pose: (p) => { debugPose = p; }, meter: () => (tm.shown ? tm.t : null),
+  lab: { THREE, scene, buildCharacter, buildBoss, bossDress, charById, setVenue, disposeTree, hideScreens, camera, setFree: (c) => { freeCam = c; }, chars: S.CHARS }, setCam: (o) => { camOverride = o; }, speed: (k) => { debugSpeed = k; }, pose: (p) => { debugPose = p; }, meter: () => (tm.shown ? tm.t : null),
   // camera placed in the player's own frame (x = its left, z = forward)
   camAt: (pos, look, fov) => { const r = session.models[session.me].model.root; r.updateMatrixWorld(true); const P = r.localToWorld(new THREE.Vector3(...pos)), L = r.localToWorld(new THREE.Vector3(...look)); freeCam = { pos: [P.x, P.y, P.z], look: [L.x, L.y, L.z], fov: fov || 40 }; },
   // racket rig in the player's own frame (x = its left, y up, z = forward) for a given pose

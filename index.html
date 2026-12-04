@@ -134,7 +134,8 @@
     <div class="lobby-play">
       <button class="big-btn orange" data-go="bot"><i><svg class="ico" aria-hidden="true"><use href="#i-bot"/></svg></i>Đấu với Bot<small>1v1 hoặc 2v2</small></button>
       <button class="big-btn blue" data-go="online"><i><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg></i>Chơi Online<small>Ghép trận, phòng, xem trận</small></button>
-      <button class="big-btn gold wide-btn" data-go="tour"><i><svg class="ico" aria-hidden="true"><use href="#i-cup"/></svg></i>Giải đấu<small id="homeTour">5 vòng đấu loại trực tiếp</small></button>
+      <button class="big-btn gold" data-go="tour"><i><svg class="ico" aria-hidden="true"><use href="#i-cup"/></svg></i>Giải đấu<small id="homeTour">5 vòng đấu loại trực tiếp</small></button>
+      <button class="big-btn purple" data-go="boss"><i><svg class="ico" aria-hidden="true"><use href="#i-crown"/></svg></i>Đấu Boss<small id="homeBoss">6 boss · rơi bộ đồ riêng</small></button>
       <p class="tiny" id="homeStats"></p>
     </div>
   </section>
@@ -352,6 +353,22 @@
         <div class="label">Xếp hạng theo số trận thắng online</div>
         <div id="board" class="list"></div>
       </div>
+    </div>
+  </section>
+
+  <!-- Boss mode: the boss cards / one boss, and the fight lobby (boss mode (apply-boss-client.py)) -->
+  <section id="s-boss" class="screen hidden">
+    <div class="panel wide boss-panel">
+      <header><button class="back" id="bossBack">‹</button><h2 id="bossTitle">Đấu Boss</h2><span id="bossNet" class="net-status"></span></header>
+      <div id="bossBody"></div>
+    </div>
+  </section>
+  <section id="s-bossroom" class="screen hidden">
+    <div class="panel wide boss-panel">
+      <header><button class="back" id="bossLeave">‹</button><h2>Phòng boss <span id="bossCode" class="code"></span></h2><button class="pill" id="bossCopy"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg>Sao chép link</button></header>
+      <div id="bossRoomBody"></div>
+      <button class="cta" id="bossStart">Bắt đầu đấu</button>
+      <p class="tiny" id="bossWait"></p>
     </div>
   </section>
 

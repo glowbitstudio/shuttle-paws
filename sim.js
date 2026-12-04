@@ -255,6 +255,73 @@ const GEAR_SETS = [{ id: 'beach', name: 'Mùa hè', stat: 'sta' }, { id: 'ninja'
   { id: 'football', name: 'Cầu thủ', stat: 'spd' }, { id: 'student', name: 'Học sinh', stat: 'ctl' }, { id: 'thief', name: 'Đạo chích', stat: 'spd' }, { id: 'doctor', name: 'Bác sĩ', stat: 'ctl' },
   { id: 'boxer', name: 'Võ sĩ', stat: 'pow' }, { id: 'hunter', name: 'Thợ săn', stat: 'rch' }, { id: 'knight', name: 'Hiệp sĩ', stat: 'sta' }, { id: 'tet', name: 'Tết', stat: 'ctl' },
   { id: 'idol', name: 'Thần tượng', stat: 'jmp' }, { id: 'ice', name: 'Băng giá', stat: 'ctl' }];
+// ---- boss mode (apply-boss-sim.py): every boss has THREE versions of its six-piece set, one per tier - tier I drops the Hiếm (rare)
+// version, tier II the Sử thi (epic) one, tier III the Huyền thoại (legendary) one. Same theme and the same shapes (`shape` = the key a
+// 3D builder will use: 36 shapes for 108 items), another rarity, stat budget (1.00 / 1.25 / 1.50 per item like every item of that rarity),
+// palette and name (pieces: the rare name, + ' cổ' for the epic and + ' thần' for the legendary version; the sets have names of their own). `boss` = the boss that drops the item, `tier` = the only tier that drops it; such items are never in chests, the
+// daily shop, the wish list or for sale (economy.js checks g.boss). Legendary versions carry a colour type by their main stat
+// (red pow, blue ctl, gold jmp, green spd, purple rch, black sta). They have 6 pieces (the new legendary sets are planned with 7).
+// piece: [slot, colour, name, main stat, side stat, split (rare version = half / half instead of 1 in the main stat), text]
+const BOSS_TYPE_COL = { red: 0xd0342c, blue: 0x2f6fe0, gold: 0xf2c230, green: 0x2fae5a, purple: 0x8a4fd0, black: 0x2a2a33 };
+const BOSS_VERSIONS = [{ tier: 1, rar: 1, price: 7500 }, { tier: 2, rar: 2, price: 24000 }, { tier: 3, rar: 3, price: 18000 }];
+const BOSS_SET_DEFS = [
+  { boss: 'giant', pre: 'bg', stat: 'rch', type: 'purple', epic: 0x2f7f6f, names: ['Khổng Lồ Rêu', 'Khổng Lồ Cổ Thụ', 'Khổng Lồ Ngàn Năm'], suf: ['', ' cổ', ' thần'], pieces: [
+    ['racket', 0x7d8a6a, 'Vợt cột đá', 'rch', 'pow', 0, 'Dài như cột đình, với tới tận vạch biên.'],
+    ['head', 0x8a6a3a, 'Tổ chim trên đầu', 'rch', 'ctl', 1, 'Chim làm tổ luôn trên đầu, nhìn hộ đường cầu.'],
+    ['shirt', 0x5f8f4a, 'Áo rêu phủ', 'rch', 'sta', 1, 'Rêu mọc kín vai, mát và lì đòn.'],
+    ['shorts', 0x6a4f33, 'Quần vỏ cây', 'rch', 'pow', 1, 'Sần sùi như vỏ cổ thụ, trụ rất vững.'],
+    ['shoes', 0x8d9399, 'Giày tảng đá', 'pow', 'sta', 0, 'Mỗi bước rung cả sân, đập nặng tay.'],
+    ['back', 0x3f9a5a, 'Cây non trên lưng', 'rch', 'ctl', 0, 'Cõng cả cái cây con, nó vươn theo tay với.']] },
+  { boss: 'spring', pre: 'bs', stat: 'jmp', type: 'gold', epic: 0xc9772f, names: ['Chân Cót', 'Chân Cót Đồng', 'Chân Cót Vàng'], suf: ['', ' cổ', ' thần'], pieces: [
+    ['racket', 0xc9ced6, 'Vợt lò xo', 'jmp', 'pow', 1, 'Cán vợt nhún nhảy, bật lên là đập.'],
+    ['head', 0xe0b23a, 'Mũ chuông báo thức', 'jmp', 'ctl', 0, 'Reng một cái là giật mình bật lên.'],
+    ['shirt', 0xb5523a, 'Áo dây cót', 'jmp', 'sta', 1, 'Lên dây cót đầy rồi mới ra sân.'],
+    ['shorts', 0x8f98a6, 'Quần ống lò xo', 'jmp', 'spd', 0, 'Hai ống quần là hai cái lò xo to.'],
+    ['shoes', 0xd9483b, 'Giày hộp bật nắp', 'jmp', 'pow', 0, 'Mở nắp là bắn vọt lên trời.'],
+    ['back', 0xe0b23a, 'Chìa vặn cót', 'jmp', 'spd', 1, 'Ai vặn giúp vài vòng là nhảy mãi không thôi.']] },
+  { boss: 'blur', pre: 'bb', stat: 'spd', type: 'green', epic: 0x8a5cf0, names: ['Bóng Nhoè', 'Bóng Chớp', 'Bóng Ánh Sáng'], suf: ['', ' cổ', ' thần'], pieces: [
+    ['racket', 0x9fb7ff, 'Vợt vệt mờ', 'spd', 'ctl', 1, 'Vung xong rồi mới thấy cái bóng vợt.'],
+    ['head', 0x6f7cff, 'Mũ nhiễu sóng', 'spd', 'ctl', 0, 'Đầu lúc nào cũng nhoè như màn hình mất sóng.'],
+    ['shirt', 0x4a55c9, 'Áo ba cái bóng', 'spd', 'sta', 1, 'Mặc một áo mà đối thủ thấy ba người.'],
+    ['shorts', 0x7fd6e8, 'Quần gió lùa', 'spd', 'jmp', 0, 'Gió luồn qua ống quần, chân không kịp mỏi.'],
+    ['shoes', 0xcfe3ff, 'Giày không chạm đất', 'spd', 'sta', 0, 'Lướt cách mặt sân đúng một sợi tóc.'],
+    ['back', 0x8a5cf0, 'Đuôi dư ảnh', 'spd', 'rch', 1, 'Cái bóng chạy sau lưng, với hộ một tay.']] },
+  { boss: 'cannon', pre: 'bc', stat: 'pow', type: 'red', epic: 0x55606e, names: ['Pháo Lệch', 'Pháo Thép', 'Pháo Thần Công'], suf: ['', ' cổ', ' thần'], pieces: [
+    ['racket', 0x3a3f4a, 'Vợt nòng pháo', 'pow', 'rch', 0, 'Nạp cầu vào nòng rồi bắn.'],
+    ['head', 0x4a4038, 'Mũ ống khói', 'pow', 'sta', 1, 'Khói bốc nghi ngút sau mỗi cú đập.'],
+    ['shirt', 0x8a2f2f, 'Áo thuốc súng', 'pow', 'sta', 0, 'Dính tàn lửa là nổ, đừng đứng gần.'],
+    ['shorts', 0xc9a66b, 'Quần bao cát', 'pow', 'sta', 1, 'Nặng trịch, bắn xong giật lùi cũng không ngã.'],
+    ['shoes', 0x6a4f33, 'Giày bánh xe pháo', 'pow', 'spd', 1, 'Lăn tới chỗ bắn cho nhanh.'],
+    ['back', 0x2b2f45, 'Thùng đạn rò', 'pow', 'jmp', 0, 'Rơi vãi dọc đường, chỗ còn lại vẫn đủ nổ.']] },
+  { boss: 'wall', pre: 'bw', stat: 'ctl', type: 'blue', epic: 0x7a8794, names: ['Tường Trăm Mắt', 'Tường Đá Tảng', 'Tường Thành Cổ'], suf: ['', ' cổ', ' thần'], pieces: [
+    ['racket', 0xb5523a, 'Vợt viên gạch', 'ctl', 'rch', 0, 'Cầu chạm vào là dội lại đúng chỗ cũ.'],
+    ['head', 0xc96a4a, 'Mũ gạch mở mắt', 'ctl', 'rch', 1, 'Viên gạch nào cũng có một con mắt.'],
+    ['shirt', 0xd8d2c4, 'Áo vữa trát', 'ctl', 'sta', 1, 'Trát kín người, đứng lì cả buổi.'],
+    ['shorts', 0x8f98a6, 'Quần giàn giáo', 'rch', 'ctl', 0, 'Dựng thêm tầng nào với xa thêm tầng ấy.'],
+    ['shoes', 0x9a9a9a, 'Giày xi măng', 'ctl', 'sta', 0, 'Đổ khuôn tại chỗ, không trượt nửa bước.'],
+    ['back', 0x4a5578, 'Cổng sắt cõng lưng', 'ctl', 'rch', 1, 'Đóng sầm một cái là hết đường cầu.']] },
+  { boss: 'glass', pre: 'bx', stat: 'spd', type: 'green', epic: 0xff9fd6, names: ['Thuỷ Tinh Nứt', 'Thuỷ Tinh Ngũ Sắc', 'Kim Cương Nứt'], suf: ['', ' cổ', ' thần'], pieces: [
+    ['racket', 0xbfeaff, 'Vợt kính vỡ', 'spd', 'pow', 1, 'Sắc lẹm, đánh mạnh là rơi mảnh.'],
+    ['head', 0xfff3c4, 'Mũ bóng đèn', 'spd', 'ctl', 1, 'Sáng nhất là lúc sắp cháy.'],
+    ['shirt', 0xff9fd6, 'Áo kính màu', 'spd', 'pow', 0, 'Lấp lánh bảy sắc, nhẹ mà giòn.'],
+    ['shorts', 0xe8c98a, 'Quần cát chảy', 'spd', 'ctl', 0, 'Cát trong ống quần chảy hết là hết sức.'],
+    ['shoes', 0x9fe0ff, 'Giày pha lê nứt', 'spd', 'jmp', 0, 'Chạy như bay cho tới khi nghe tiếng rắc.'],
+    ['back', 0xd9b36a, 'Đồng hồ cát', 'pow', 'ctl', 1, 'Đếm ngược ngay trên lưng.']] },
+];
+const bossMix = (a, b, k) => { let out = 0; for (const sh of [16, 8, 0]) out |= Math.round(((a >> sh) & 255) * (1 - k) + ((b >> sh) & 255) * k) << sh; return out; };
+const BOSS_GEAR = [], BOSS_GEAR_SETS = [];
+for (const D of BOSS_SET_DEFS) for (const V of BOSS_VERSIONS) {
+  const sid = 'boss_' + D.boss + V.tier, tint = V.tier === 3 ? BOSS_TYPE_COL[D.type] : D.epic;
+  BOSS_GEAR_SETS.push(Object.assign({ id: sid, name: D.names[V.tier - 1], stat: D.stat, boss: D.boss, tier: V.tier, rar: V.rar }, V.tier === 3 ? { type: D.type } : {}));
+  for (const [slot, col, name, main, side, split, desc] of D.pieces) {
+    const part = slot === 'shorts' ? 'pants' : slot;
+    BOSS_GEAR.push({ id: D.pre + V.tier + '_' + part, slot, set: sid, boss: D.boss, tier: V.tier, shape: D.pre + '_' + part, rar: V.rar, price: V.price,
+      col: V.tier === 1 ? col : bossMix(col, tint, V.tier === 2 ? 0.4 : 0.55), name: name + D.suf[V.tier - 1],
+      mods: V.tier === 1 ? (split ? { [main]: 0.5, [side]: 0.5 } : { [main]: 1 }) : { [main]: 1, [side]: V.tier === 2 ? 0.25 : 0.5 }, desc });
+  }
+}
+GEAR.push(...BOSS_GEAR);
+GEAR_SETS.push(...BOSS_GEAR_SETS);
 // bonus tiers by the size of the set: [pieces worn, bonus]
 const SET_TIERS = { 2: [[2, 0.25]], 3: [[2, 0.25], [3, 0.5]], 4: [[2, 0.25], [4, 0.5]], 5: [[3, 0.25], [5, 0.5]], 6: [[3, 0.25], [5, 0.5], [6, 0.75]] };
 const setSize = (id) => GEAR.filter((g) => g.set === id).length, setTiers = (id) => SET_TIERS[setSize(id)] || [];
@@ -469,11 +536,12 @@ const STA_FREE = 0.7;
 const POINT_REST = 0.010, POINT_REST_DEEP = 0.05;   // between points: +1% of the bar, plus 5% of whatever is missing
 const STA_RATE = 1;      // costs below are fractions of the full bar before endurance
 const fatigue = (a) => clamp((STA_FREE - (a.sta === undefined ? 1 : a.sta)) / STA_FREE, 0, 1);
+const fat = (a) => (a.tk ? fatigue(a) * a.tk : fatigue(a));   // a.tk: bosses that fall apart when tired
 const tired = {
-  move: (a) => 1 - 0.12 * fatigue(a),
-  jump: (a) => 1 - 0.15 * fatigue(a),
-  power: (a) => 1 - 0.15 * fatigue(a),
-  control: (a) => 1 - 0.15 * fatigue(a),
+  move: (a) => 1 - 0.12 * fat(a),
+  jump: (a) => 1 - 0.15 * fat(a),
+  power: (a) => 1 - 0.15 * fat(a),
+  control: (a) => 1 - 0.15 * fat(a),
 };
 function useStamina(m, a, amt) {
   const before = a.sta;
@@ -482,12 +550,106 @@ function useStamina(m, a, amt) {
 }
 // deep: extra recovery per unit of missing stamina (a breather restores more the more tired you are), so long games
 // settle at a tired-but-playable level instead of running everyone down to zero
-function restAll(m, amt, deep) { for (const a of m.athletes) a.sta = clamp(a.sta + (amt + (deep || 0) * (1 - a.sta)) / a.st.endurance, 0, 1); }
+function restAll(m, amt, deep) { for (const a of m.athletes) a.sta = clamp(a.sta + (amt + (deep || 0) * (1 - a.sta)) / a.st.endurance * (a.restK || 1), 0, 1); }
 // control: 1 at ctl 3. ctlErr scales every kind of scatter (0.77 at ctl 5 fresh .. 1.3 at ctl 1; worse when tired)
 const ctlErr = (a) => 1 / (a.st.control * tired.control(a));
 // a heavy smash (power stat, taken high, hitter not tired) is harder to control for whoever has to return it
 const HEAVY_REF = 1.05;
 function heavyOf(m, a) { const s = m.shuttle; return s.heavy && s.lastTeam !== a.team ? s.heavy : 0; }
+
+// ------------------------------------------------------------------ boss mode (apply-boss-sim.py)
+// A boss is a bot with a DIFF row of its own (a.d) and stat multipliers on top of a neutral body (3 in every stat; `char` is only its look).
+// mul: multipliers on charStats (speed, accel, jumpVy, power, reach, control, endurance = stamina DRAIN, so > 1 is worse).
+// dMul / dSet: multipliers on / fixed values of the DIFF row of the tier's base level. flags: noDive (no lunge for a ball it cannot run
+// down), noJumpSmash (never smashes in the air), noDrive (drive -> clear), noJump (shown to the client; the row's jump:false does it).
+// sta: jumpCost (x cost of a hop), restMul (x rest between points), tiredMul (x how hard fatigue bites).
+// Tier n: base level BOSS_TIERS[n-1].diff, every multiplier at strength k (1 + (v - 1) * k; row multipliers v^k), then `tune[n-1]`
+// (the values found by boss/balance.js). duo = the 2-against-1 buff.
+const BOT_POW = [0.85, 0.92, 0.97, 1.04, 1.06], BOT_EDGE = [0.6, 0.2, 0.15, 0.05, 0.03];   // bots by level: smash/drive power, how far inside the side lines they aim
+const dRow = (a) => a.d || DIFF[a.diff];
+const dVal = (a, k, arr) => (a.d && a.d[k] !== undefined ? a.d[k] : arr[a.diff || 0]);
+const BOSS_TIERS = [{ n: 1, name: 'I', diff: 2, k: 0.6 }, { n: 2, name: 'II', diff: 3, k: 1 }, { n: 3, name: 'III', diff: 4, k: 1.25 }];
+const BOSS_DUO = { speed: 1.1, reach: 1.1, miss: 0.7 };
+const BOSSES = [
+  { id: 'giant', name: 'Khổng Lồ Rêu', char: 'bear', col: 0x5f8f4a, mul: { speed: 0.75, accel: 0.6, reach: 1.4, power: 1.2 }, scale: 1.6, reachH: 2.3, reachLo: 0.4, flags: { noDive: true },
+    desc: 'To như quả núi phủ rêu: tay dài, đập nặng, nhưng chậm và không lao người được.', weak: 'Bỏ nhỏ sát lưới và hai góc lưới, kéo nó chạy.',
+    tune: [{ mul: { speed: 0.82, accel: 0.7, reach: 1.175, power: 1.1 }, duo: { speed: 1.1493, reach: 1.2386, miss: 0.2682, accel: 1.374, power: 1.38, endurance: 0.7494, control: 1.1771, react: 0.5126 } },
+      { mul: { speed: 0.7515, accel: 0.6658, reach: 1.2852, power: 1.2654, endurance: 0.9432, control: 1.0336 }, dMul: { miss: 0.7658, react: 0.8733 }, duo: { speed: 1.2142, reach: 1.2378, miss: 0.1573, accel: 1.5939, power: 1.3718, endurance: 0.6899, control: 1.2374, react: 0.391 } },
+      { mul: { speed: 0.6916, accel: 0.5084, reach: 1.4832, power: 1.2619, endurance: 0.9884, control: 1.0066 }, dMul: { miss: 0.948, react: 0.9733 }, duo: { speed: 1.443, reach: 1.0784, miss: 0.0358, accel: 2.7966, power: 1.3868, endurance: 0.5059, control: 1.5018, react: 0.1844 } }] },
+  { id: 'spring', name: 'Chân Cót', char: 'frog', col: 0xe0b23a, mul: { jumpVy: 1.6, endurance: 1.25 }, scale: 1.1, dSet: { smash: 1 }, sta: { jumpCost: 2.5 },
+    desc: 'Cỗ máy lò xo: quả nào cũng bật lên đập. Mỗi lần bật tốn sức gấp mấy lần người thường.', weak: 'Kéo dài pha cầu cho nó cạn dây cót; lúc nó đang lơ lửng thì đặt cầu sang góc kia.',
+    tune: [{ mul: { jumpVy: 1.36, endurance: 1.4 }, sta: { jumpCost: 3.5 }, duo: { speed: 1.2399, reach: 1.1821, miss: 0.2588, power: 1.3757, accel: 1.4008, control: 1.2225, react: 0.4241, endurance: 1 } },
+      { mul: { jumpVy: 1.45, endurance: 1.2, power: 1.08, speed: 1.0448, reach: 1.0412, accel: 1.0847, control: 1.0497 }, sta: { jumpCost: 2 }, dMul: { miss: 0.7218, react: 0.8131 }, duo: { speed: 1.2945, reach: 1.2681, miss: 0.1226, power: 1.5329, accel: 1.599, control: 1.3229, react: 0.264, endurance: 1 } },
+      { mul: { jumpVy: 1.4, endurance: 1, speed: 1.22, reach: 1.13, power: 1, accel: 1, control: 1 }, sta: { jumpCost: 1.2 }, dMul: { miss: 0.6 }, duo: { speed: 1.1628, reach: 1.2158, miss: 0.1183, power: 1.6548, accel: 1.7027, control: 1.3733, react: 0.2581, endurance: 1 } }] },
+  { id: 'blur', name: 'Bóng Nhoè', char: 'fox', col: 0x6f7cff, mul: { speed: 1.35, accel: 1.6, power: 0.8, reach: 0.9 }, scale: 0.9, dMul: { react: 0.5 }, flags: { noJumpSmash: true },
+    desc: 'Nhanh tới mức chỉ thấy cái bóng. Tay ngắn, đánh nhẹ, vội nên hay hỏng, không bao giờ nhảy đập.', weak: 'Đừng đua tốc độ: phông cao sâu rồi tự mình dứt điểm, nó không có đòn kết liễu.',
+    tune: [{ mul: { speed: 1.075, accel: 1.3, power: 0.78, reach: 0.85 }, dMul: { miss: 2.3 }, duo: { speed: 1.2701, reach: 1.1528, miss: 0.5051, accel: 1.2671, power: 1.1153, control: 1.1353, endurance: 0.8556, react: 0.5817 } },
+      { mul: { speed: 1.1525, accel: 1.3998, power: 0.7475, reach: 0.8594, control: 1.0405, endurance: 0.9524 }, dMul: { miss: 2.3426, react: 0.8442 }, duo: { speed: 1.3648, reach: 1.2996, miss: 0.2779, accel: 1.4644, power: 1.2403, control: 1.2433, endurance: 0.762, react: 0.3621 } },
+      { mul: { speed: 1.2628, accel: 1.5422, power: 0.7974, reach: 0.8737, control: 0.9886, endurance: 1.0089 }, dMul: { miss: 1.9055, react: 1.0462 }, duo: { speed: 1.2632, reach: 1.457, miss: 0.1511, accel: 1.4265, power: 1.3412, control: 1.4328, endurance: 0.646, react: 0.2234 } }] },
+  { id: 'cannon', name: 'Pháo Lệch', char: 'tiger', col: 0x8a2f2f, mul: { power: 1.35, control: 0.75, speed: 0.9 }, scale: 1.15, dMul: { miss: 2.5 },
+    desc: 'Bắn cầu như đạn pháo nhưng ngắm lệch: rất hay đánh hỏng.', weak: 'Trả cầu an toàn và chờ nó tự bắn ra ngoài; đừng đứng sát lưới.',
+    tune: [{ dMul: { miss: 0.95 }, mul: { power: 1.21, control: 0.85, speed: 0.94 }, duo: { speed: 1.1953, reach: 1.106, miss: 0.7547, power: 1.2188, control: 1.3118, accel: 1.2354, endurance: 0.8304, react: 0.5966 } },
+      { mul: { power: 1.4246, control: 0.8371, speed: 0.9586, accel: 1.0701, reach: 1.0328, endurance: 0.9422 }, dMul: { miss: 0.868, react: 0.8474 }, duo: { speed: 1.2561, reach: 1.1553, miss: 0.6485, power: 1.185, control: 1.5335, accel: 1.3462, endurance: 0.77, react: 0.4518 } },
+      { mul: { power: 1.45, control: 0.82, speed: 0.97, reach: 1.05, accel: 1, endurance: 1 }, dMul: { miss: 0.65 }, duo: { speed: 1.2324, reach: 1.1519, miss: 0.6434, power: 1.1711, control: 1.5671, accel: 1.3926, endurance: 0.7474, react: 0.4453 } }] },
+  { id: 'wall', name: 'Tường Trăm Mắt', char: 'panda', col: 0xc96a4a, mul: { reach: 1.25, control: 1.2, power: 0.75 }, scale: 1.2, dMul: { miss: 0.1 }, dSet: { smash: 0, attack: 2, jump: false }, flags: { noJump: true },
+    desc: 'Bức tường biết đánh cầu: gần như không bao giờ hỏng, chỉ chặn và đẩy cầu lại. Không đập, không nhảy, chậm chân.', weak: 'Kéo nó từ góc này sang góc kia, phông qua đầu rồi bỏ nhỏ: nó không tự ghi điểm bằng đòn mạnh.',
+    tune: [{ mul: { reach: 1.15, control: 1.12, power: 0.85, speed: 0.815 }, d: { reach: 1 }, duo: { speed: 1.1994, reach: 1.1317, miss: 0.7007, control: 1.1431, power: 1.1144, accel: 1.1941, endurance: 0.8556, react: 0.6367 } },
+      { mul: { reach: 1.1935, control: 1.2665, power: 0.913, speed: 0.8599, accel: 1.0767, endurance: 0.9493 }, d: { reach: 0.99 }, dMul: { miss: 0.8371, react: 0.7979 }, duo: { speed: 1.2594, reach: 1.1855, miss: 0.5762, control: 1.1455, power: 1.1633, accel: 1.283, endurance: 0.7996, react: 0.4967 } },
+      { mul: { reach: 1.2065, control: 1.2597, power: 0.8178, speed: 0.9114, accel: 1.0124, endurance: 0.9914 }, d: { reach: 1.05 }, dMul: { miss: 0.9708, react: 0.9631 }, duo: { speed: 1.2467, reach: 1.2032, miss: 0.5366, control: 1.1699, power: 1.2211, accel: 1.3575, endurance: 0.7638, react: 0.4538 } }] },
+  { id: 'glass', name: 'Thuỷ Tinh Nứt', char: 'unicorn', col: 0x9fe0ff, mul: { speed: 1.25, power: 1.15, control: 1.1, endurance: 1.8 }, scale: 1, sta: { restMul: 0.5, tiredMul: 3 },
+    desc: 'Mấy điểm đầu nhanh và mạnh khủng khiếp, rồi nứt dần: mau mệt, nghỉ không lại sức.', weak: 'Sống sót qua mấy điểm đầu, kéo pha cầu thật dài; càng về cuối nó càng vỡ.',
+    tune: [{ mul: { speed: 1.15, power: 1.09, control: 1.06, endurance: 1.48 }, duo: { speed: 1.2309, reach: 1.0726, miss: 0.2427, power: 1.4238, control: 1.3597, accel: 1.2654, react: 0.4072, endurance: 1 } },
+      { mul: { speed: 1.3074, power: 1.228, control: 1.1527, endurance: 1.6, accel: 1.0767, reach: 1.0298 }, sta: { restMul: 0.6, tiredMul: 2.5 }, dMul: { miss: 0.7889, react: 0.8603 }, duo: { speed: 1.2667, reach: 1.1873, miss: 0.2277, power: 1.4125, control: 1.2914, accel: 1.5189, react: 0.391, endurance: 1 } },
+      { mul: { speed: 1.3571, power: 1.2632, control: 1.1595, endurance: 1.2, accel: 1.0149, reach: 1.0059 }, sta: { restMul: 0.8, tiredMul: 2.2 }, dMul: { miss: 0.9537, react: 0.9703 }, duo: { speed: 1.1754, reach: 1.2451, miss: 0.1665, power: 1.3854, control: 1.3557, accel: 1.7304, react: 0.3205, endurance: 1 } }] },
+];
+// the slot of a boss for createMatch (and for the start message: the client builds the same athlete from it)
+function bossSlot(id, tier, duo) {
+  const B = BOSSES.find((b) => b.id === id), T = BOSS_TIERS[(tier | 0) - 1]; if (!B || !T) return null;
+  const tn = (B.tune && B.tune[T.n - 1]) || {}, k = T.k, sc = (v) => 1 + (v - 1) * k, r4 = (v) => Math.round(v * 10000) / 10000;
+  const mul = {}; for (const s in B.mul) mul[s] = sc(B.mul[s]); Object.assign(mul, tn.mul);
+  const D = duo ? Object.assign({}, BOSS_DUO, B.duo, tn.duo) : {}, ROW = { miss: 1, react: 1, skill: 1, smash: 1, judge: 1 };   // duo: row keys multiply the row, the others the stats
+  for (const s in D) if (!ROW[s]) mul[s] = (mul[s] || 1) * D[s];
+  for (const s in mul) mul[s] = r4(mul[s]);
+  const base = DIFF[T.diff], d = { name: B.name, speed: base.speed, react: base.react, skill: base.skill, smash: base.smash, jump: base.jump, judge: base.judge, attack: base.attack, miss: base.miss, reach: BOT_REACH[T.diff], pow: BOT_POW[T.diff], edge: BOT_EDGE[T.diff] };
+  for (const s in B.dMul || {}) d[s] *= Math.pow(B.dMul[s], k);
+  for (const s in tn.dMul || {}) d[s] *= tn.dMul[s];
+  Object.assign(d, B.dSet, tn.d);
+  for (const s in D) if (ROW[s]) d[s] = s === 'miss' || s === 'react' ? d[s] * D[s] : Math.min(1, d[s] * D[s]);
+  // bots feel only half of the speed / acceleration stats (BOT_SPD); a boss's multipliers are meant in full, so the row carries the rest
+  const ms = mul.speed || 1, ma = mul.accel || 1, half = (v) => 1 + (v - 1) * BOT_SPD;
+  d.speed = d.speed * ms / half(ms); d.accK = ma / half(ma);
+  for (const s in d) if (typeof d[s] === 'number') d[s] = r4(d[s]);
+  const sta = {}; for (const s in B.sta || {}) sta[s] = r4(sc(B.sta[s])); Object.assign(sta, tn.sta);
+  return { name: B.name, char: B.char, hand: B.hand || 'R', ctrl: 'bot', diff: Math.min(3, T.diff), team: 1, gear: GEAR.filter((g) => g.boss === B.id && g.tier === T.n).map((g) => g.id),
+    boss: { id: B.id, tier: T.n, duo: !!duo, mul, scale: r4(tn.scale || sc(B.scale || 1)), reachH: r4(tn.reachH || lerp(REACH_H, B.reachH || REACH_H, k)), reachLo: r4(tn.reachLo || lerp(0.15, B.reachLo || 0.15, k)), d, flags: Object.assign({}, B.flags, tn.flags), sta } };
+}
+// physical stats of a slot: charStats, or for a boss the neutral body times its multipliers (its worn set is only for show)
+function slotStats(s) {
+  const b = s && s.boss; if (!b) return charStats(s.char, s.gear);
+  const st = charStats('cat', []); for (const k in st) if (b.mul && b.mul[k] > 0) st[k] *= b.mul[k];
+  return st;
+}
+// everything else a boss descriptor puts on an athlete. The client calls this on its own athlete objects (makeView) with the descriptor
+// from the start message, so inReachAt / moveAthlete / the shot preview read the same numbers as the server.
+function bossApply(a, b) {
+  if (!b) return a;
+  const s = b.sta || {};
+  a.boss = b; a.d = b.d; a.flags = b.flags || {}; a.scale = b.scale || 1; a.reachH = b.reachH || REACH_H; a.reachLo = b.reachLo || 0.15;
+  a.jumpK = s.jumpCost || 1; a.restK = s.restMul || 1; a.tk = s.tiredMul || 1; a.accK = (b.d && b.d.accK) || 1;
+  return a;
+}
+// The gear gate of a tier (owner, 2026-11-25): tier I needs nothing; tier II is tuned for a full Hiếm set at +10 or a full Sử thi set at
+// +5; tier III for a full Sử thi set at +10 or a full Huyền thoại set at +5. [rarity, level] pairs; bossRecPower = the lower power rating
+// of the two loadouts on that character (a six-piece set of that rarity at that level, with its set bonus).
+const BOSS_GATE = [[], [[1, 10], [2, 5]], [[2, 10], [3, 5]]];
+function bossRecPower(char, tier) {
+  const gate = BOSS_GATE[(tier | 0) - 1] || []; let best = 0;
+  for (const [rar, lv] of gate) { const st = GEAR_SETS.find((x) => !x.boss && setSize(x.id) === 6 && GEAR.find((g) => g.set === x.id).rar === rar); if (!st) continue;
+    const p = powerOf(char, GEAR.filter((g) => g.set === st.id).map((g) => g.id + '+' + lv)); if (!best || p < best) best = p; }
+  return best || powerOf(char, []);
+}
+// which team a slot plays for: slot.team when given, otherwise the old index rule (first half of the slots = team 0)
+const slotTeam = (s, i, mode) => (s && (s.team === 0 || s.team === 1) ? s.team : i < (mode === '2v2' ? 2 : 1) ? 0 : 1);
 
 // ------------------------------------------------------------------ match
 /*
@@ -509,12 +671,12 @@ function createMatch(opts) {
   };
   const per = doubles ? 2 : 1;
   opts.slots.forEach((s, i) => {
-    const team = i < per ? 0 : 1;
-    const perks = setBonus(s.gear || []).filter(b => b.n === b.size).map(perkOf);
+    const team = s.team === 0 || s.team === 1 ? s.team : i < per ? 0 : 1;
+    const perks = s.boss ? [] : setBonus(s.gear || []).filter(b => b.n === b.size).map(perkOf);
     m.athletes.push({
       perks, perksUsed: {},
       i, team, name: s.name || (s.ctrl === 'bot' ? 'Bot' : 'Người chơi'), char: s.char, hand: s.hand === 'L' ? 'L' : 'R', ctrl: s.ctrl, diff: s.diff || 0,
-      sta: 1, reachT0: -1, hitQueue: 0, hitPower: undefined, ignoreHit: false, st: charStats(s.char, s.gear), gear: Object.values(gearSet(s.gear)).map(g => g.lv ? g.id + '+' + g.lv : g.id), assist: s.ctrl === 'human' ? clamp(s.assist === undefined ? 1 : s.assist | 0, 0, 2) : 0,
+      sta: 1, reachT0: -1, hitQueue: 0, hitPower: undefined, ignoreHit: false, st: slotStats(s), gear: Object.values(gearSet(s.gear)).map(g => g.lv ? g.id + '+' + g.lv : g.id), assist: s.ctrl === 'human' ? clamp(s.assist === undefined ? 1 : s.assist | 0, 0, 2) : 0,
       x: 0, z: sgn(team) * 4, vx: 0, vz: 0, jumpY: 0, vy: 0,
       swingT: -1, swingHigh: true, swingHit: false,
       diveT: -1, diveDx: 0, diveDz: 0, recoverT: 0,
@@ -523,9 +685,11 @@ function createMatch(opts) {
       input: { x: 0, y: 0, hit: false, jump: false, dive: false, emote: 0, power: -1, hold: false, holdPower: 0 },
       stats: { hits: 0, perfect: 0, smash: 0, dives: 0, diveSaves: 0, winners: 0, errors: 0 },
     });
+    bossApply(m.athletes[i], s.boss);
   });
   for (let t = 0; t < 2; t++) {
     const mem = m.athletes.filter((a) => a.team === t);
+    if (doubles && mem.length === 1) mem[0].solo = true;   // one against two on the doubles court
     m.right[t] = mem[0].i; m.left[t] = (mem[1] || mem[0]).i;
   }
   m.shuttle = { p: { x: 0, y: 1, z: 2 }, v: { x: 0, y: 0, z: 0 }, live: false, held: true, last: -1, lastTeam: -1, netted: false, landed: false, pred: null };
@@ -564,7 +728,7 @@ function startServe(m) {
     if (a.i === m.serverIdx) { a.x = courtX(T, right) * 1.0; a.z = sgn(T) * (d ? 2.5 : 2.5); }
     else if (a.i === m.receiverIdx) { a.x = courtX(R, right) * 1.0; a.z = sgn(R) * (d ? 2.6 : 3.0); }
     else { a.x = courtX(a.team, !right) * 1.35; a.z = sgn(a.team) * 4.4; }
-    a.home = { x: d ? courtX(a.team, myRight) * 1.3 : 0, z: sgn(a.team) * (d ? 3.4 : 3.7) }; if (a.learn) a.home.z = sgn(a.team) * clamp(Math.abs(a.home.z) - a.learn.front * 0.8, 2.5, 4.5);   // the challenger's learned base position
+    a.home = { x: d && !a.solo ? courtX(a.team, myRight) * 1.3 : 0, z: sgn(a.team) * (d && !a.solo ? 3.4 : 3.7) }; if (a.learn) a.home.z = sgn(a.team) * clamp(Math.abs(a.home.z) - a.learn.front * 0.8, 2.5, 4.5);   // the challenger's learned base position
     a.tx = a.x; a.tz = a.z;
   }
   const s = m.shuttle;
@@ -609,9 +773,9 @@ const REACH_H = 1.8;   // top of the racket's reach standing (the models are dra
 function inReachAt(a, p) {
   const dh = Math.hypot(p.x - a.x, p.z - a.z);
   const diving = a.diveT >= 0;
-  const rH = (diving ? 1.75 : 1.05) * a.st.reach * (a.ctrl === 'bot' ? BOT_REACH[a.diff || 0] : ASSIST_REACH[a.assist || 0]) + (a._extra || 0);
-  const yMin = diving ? 0.0 : 0.15;
-  const yMax = diving ? 1.2 : (REACH_H + a.jumpY + (a.assist ? 0.12 : 0)) * (1 + (a.st.reach - 1) * 0.5);
+  const rH = (diving ? 1.75 : 1.05) * a.st.reach * (a.ctrl === 'bot' ? dVal(a, 'reach', BOT_REACH) : ASSIST_REACH[a.assist || 0]) + (a._extra || 0);
+  const yMin = diving ? 0.0 : a.reachLo || 0.15;
+  const yMax = diving ? 1.2 : ((a.reachH || REACH_H) + a.jumpY + (a.assist ? 0.12 : 0)) * (1 + (a.st.reach - 1) * 0.5);
   return { ok: dh < rH && p.y > yMin && p.y < yMax, dh, rH };
 }
 function inReach(m, a) { return inReachAt(a, m.shuttle.p); }
@@ -668,7 +832,7 @@ function doHit(m, a, shotName, target, q, label, pw) {
       r2(m.clock), r2(dt), r1(from.x), r1(from.z), r1(from.y), r2(a.jumpY || 0), r2(q), r2(a.sta), r2(o.sta), r1(t.x), r1(t.z), blunder]); }
   a.dareDt = s.hitClock === undefined ? 1.5 : Math.min(3, m.clock - s.hitClock); s.hitClock = m.clock;   // the time this player had for the shot
   m.shuttle.lastShotName = shotName;   // what kind of shot is in the air (the challenger's situation uses the incoming one)
-  const botPow = a.ctrl === 'bot' && (shotName === 'smash' || shotName === 'drive') ? [0.85, 0.92, 0.97, 1.04, 1.06][a.diff] : a.ctrl === 'human' && shotName === 'smash' ? 1.12 : 1;
+  const botPow = a.ctrl === 'bot' && (shotName === 'smash' || shotName === 'drive') ? dVal(a, 'pow', BOT_POW) : a.ctrl === 'human' && shotName === 'smash' ? 1.12 : 1;
   useStamina(m, a, shotName === 'smash' ? 0.014 : shotName === 'serveHigh' || shotName === 'serveShort' ? 0.002 : shotName === 'drive' || shotName === 'clear' || shotName === 'lift' ? 0.004 : 0.003);
   // assisted players leap into their smashes like the bots do: the contact is taken high
   const assistedContact = 2.05 + (a.st.jumpVy - 4.94) * 0.2 + 0.30 * tired.jump(a);
@@ -752,7 +916,7 @@ function chooseTarget(m, a, shotName, aimX, pw) {
   const W = m.doubles ? 2.6 : 2.2;
   // stronger bots place closer to the lines; a player's control stat does the same, gently (ctl 5: 0.36 m from the line, ctl 1: 0.44 m),
   // which is what control buys someone whose timing is already Perfect
-  const edge = a.ctrl === 'bot' ? [0.6, 0.2, 0.15, 0.05, 0.03][a.diff] : clamp(0.4 - (a.st.control - 1) * 0.6, 0.2, 0.6);
+  const edge = a.ctrl === 'bot' ? dVal(a, 'edge', BOT_EDGE) : clamp(0.4 - (a.st.control - 1) * 0.6, 0.2, 0.6);
   let x;
   if (aimX) x = aimX * rand(W - 0.3, W + 0.05) * sgn(a.team);   // aiming goes for the lines: risky unless Perfect
   else {
@@ -797,17 +961,17 @@ function planTeam(m, team, r, landIn) {
   let best = null;
   for (const b of bots) {
     b.plan = null; b.jumpAt = -1; b._cand = null;
-    const d = DIFF[b.diff];
+    const d = dRow(b), rh = b.reachH || REACH_H;
     if (rcv && b !== rcv) { b.plan = { leave: true, t0: m.clock, react: d.react }; b.tx = b.home.x; b.tz = b.home.z; continue; }
     if (!landIn && margin > 0.12 && Math.random() < d.judge) { b.plan = { leave: true, t0: m.clock, react: d.react }; b.tx = b.home.x; b.tz = b.home.z; continue; }
     const spd = d.speed * botPace(b) * tired.move(b);
     const jv = b.st.jumpVy * tired.jump(b);
-    const yMax = d.jump ? REACH_H + jv * jv / 26 : REACH_H - 0.1;
+    const yMax = d.jump ? rh + jv * jv / 26 : rh - 0.1;
     const cands = [];
     for (let i = 0; i < r.pts.length; i += 2) {
       const p = r.pts[i];
-      if (p.z * sg < 0.35 || p.y < 0.3 || p.y > yMax) continue;
-      const dist = Math.max(0, Math.hypot(p.x - b.x, p.z - b.z) - 0.75 * b.st.reach * BOT_REACH[b.diff || 0]);
+      if (p.z * sg < 0.35 || p.y < (b.reachLo ? b.reachLo + 0.15 : 0.3) || p.y > yMax) continue;
+      const dist = Math.max(0, Math.hypot(p.x - b.x, p.z - b.z) - 0.75 * b.st.reach * dVal(b, 'reach', BOT_REACH));
       if (dist / spd + d.react <= p.t) cands.push(p);
     }
     let pick, slack = 0;
@@ -840,7 +1004,7 @@ function planTeam(m, team, r, landIn) {
     const p = b._cand.pick;
     b.plan = { p, react: b._cand.react, t0: m.clock };
     b.tx = p.x - sg * 0.3; b.tz = p.z + sg * 0.25;
-    b.jumpAt = p.y > REACH_H - 0.05 ? m.clock + Math.max(0, p.t - 0.38) : -1;
+    b.jumpAt = p.y > (b.reachH || REACH_H) - 0.05 ? m.clock + Math.max(0, p.t - 0.38) : -1;
   }
 }
 
@@ -958,12 +1122,12 @@ function botLearn(m, winner) {
   }
 }
 function botChooseShot0(m, b) {
-  const d = DIFF[b.diff], s = m.shuttle.p, az = Math.abs(b.z);
-  if (s.y > 1.58 && az < 5.6 && b.sta >= 0.15 && Math.random() < d.smash * clamp(b.sta / 0.6, 0.25, 1)) return 'smash';
+  const d = dRow(b), s = m.shuttle.p, az = Math.abs(b.z), fl = b.flags;
+  if (!(fl && fl.noJumpSmash && b.jumpY > 0.05) && s.y > 1.58 && az < 5.6 && b.sta >= 0.15 && Math.random() < d.smash * clamp(b.sta / 0.6, 0.25, 1)) return 'smash';
   if (s.y < 1.05) return az < 2.6 && Math.random() < 0.55 ? 'net' : 'lift';
   const r = Math.random();
   let shot;
-  if (m.doubles) shot = r < 0.3 ? 'clear' : r < 0.55 ? 'drop' : 'drive';
+  if (m.doubles && !b.solo) shot = r < 0.3 ? 'clear' : r < 0.55 ? 'drop' : 'drive';
   else shot = r < 0.45 ? 'clear' : r < 0.75 ? 'drop' : 'drive';
   // smarter bots play away from the opponent: drop when they're deep, clear when they're up at the net
   if (d.attack >= 1 && Math.random() < 0.35 + d.attack * 0.2) {
@@ -971,6 +1135,7 @@ function botChooseShot0(m, b) {
     const oz = Math.min(...opp.map((o) => Math.abs(o.z)));
     if (oz > 4.6) shot = 'drop'; else if (oz < 2.8) shot = 'clear';
   }
+  if (fl && fl.noDrive && shot === 'drive') shot = 'clear';
   // low contact: a flat shot would hit the net, so lift it or play a soft net shot
   if (shot === 'drive' && s.y < 1.5) shot = az < 3 ? 'net' : 'clear';
   if (shot === 'drop' && s.y < 1.75) shot = 'net';
@@ -1004,7 +1169,7 @@ function moveAthlete(m, a, mx, mz, speed, dt) {
     speed *= tired.move(a);
     const air = a.jumpY > 0 ? 0.6 : 1;
     const boost = a.splitT > 0 && m.opts.autoSplit !== false ? 1.08 : 1;
-    const accel = a.ctrl === 'bot' ? 8 * (1 + (a.st.accel / 14 - 1) * BOT_SPD) : a.st.accel;   // bots build up speed and brake more gradually (looks like running, not sliding)
+    const accel = a.ctrl === 'bot' ? 8 * (1 + (a.st.accel / 14 - 1) * BOT_SPD) * (a.accK || 1) : a.st.accel;   // bots build up speed and brake more gradually (looks like running, not sliding)
     a.vx = damp(a.vx, mx * speed * air * boost, accel, dt);
     a.vz = damp(a.vz, mz * speed * air * boost, accel, dt);
     a.x += a.vx * dt; a.z += a.vz * dt;
@@ -1237,12 +1402,12 @@ function serveHit(m, a, short, aimX) {
   m.toss = null;
   a.swingT = 0; a.swingHigh = false;
   m.state = 'rally'; m.stateT = 0;
-  const q = a.ctrl === 'bot' ? clamp(DIFF[a.diff].skill + 0.25, 0, 1) : 0.96;
+  const q = a.ctrl === 'bot' ? clamp(dRow(a).skill + 0.25, 0, 1) : 0.96;
   doHit(m, a, short ? 'serveShort' : 'serveHigh', serveTarget(m, a, short, aimX), q, null);
 }
 
 function tickBot(m, a, dt) {
-  const d = DIFF[a.diff], s = m.shuttle, sg = sgn(a.team);
+  const d = dRow(a), s = m.shuttle, sg = sgn(a.team), noDive = !!(a.flags && a.flags.noDive);
   let mx = 0, mz = 0;
   if (m.state === 'serve') {
     if (a.i === m.serverIdx && m.stateT > 1.1) { serve(m, a, Math.random() < (m.doubles ? 0.7 : 0.45), 0); }
@@ -1252,17 +1417,17 @@ function tickBot(m, a, dt) {
       const dx = a.tx - a.x, dz = a.tz - a.z, l = Math.hypot(dx, dz);
       if (l > 0.06) { const k = Math.min(1, l / 0.5); mx = dx / l * k; mz = dz / l * k; }
     }
-    if (a.jumpAt > 0 && m.clock >= a.jumpAt && a.jumpY === 0) { a.vy = a.st.jumpVy * tired.jump(a); a.jumpY = 0.001; a.jumpAt = -1; useStamina(m, a, 0.005); }   // bots' routine hops to reach high balls
+    if (a.jumpAt > 0 && m.clock >= a.jumpAt && a.jumpY === 0) { a.vy = a.st.jumpVy * tired.jump(a); a.jumpY = 0.001; a.jumpAt = -1; useStamina(m, a, 0.005 * (a.jumpK || 1)); }   // bots' routine hops to reach high balls
     if (s.live && !s.netted && s.lastTeam !== a.team && !(a.plan && a.plan.leave) && s.p.z * sg > OWN_SIDE) {
       const desperate = a.plan && a.plan.p && a.plan.p.desperate;
       // this shuttle is the partner's: stay out of it unless the partner is nowhere near and it is about to drop
       const yl = a.plan && a.plan.yield ? m.athletes[a.plan.to] : null;
       const mine = !yl || (s.v.y < 0 && s.p.y < 1.4 && Math.hypot(s.p.x - yl.x, s.p.z - yl.z) > 1.5);
-      a._extra = desperate && a.diff > 0 ? 0.35 : 0;
+      a._extra = desperate && a.diff > 0 && !noDive ? 0.35 : 0;
       const r = inReach(m, a);
       a._extra = 0;
       if (mine && r.ok && (s.v.y < 0 || r.dh < 0.55 || s.p.y < 1.2)) {
-        if (desperate && r.dh > 0.9 && a.diveT < 0) { a.diveT = 0.2; a.diveDx = 0; a.diveDz = 0; a.stats.dives++; }
+        if (desperate && r.dh > 0.9 && a.diveT < 0 && !noDive) { a.diveT = 0.2; a.diveDx = 0; a.diveDz = 0; a.stats.dives++; }
         a.swingT = 0; a.swingHigh = s.p.y > 1.3;
         const shot = botChooseShot(m, a);
         const heavy = heavyOf(m, a);
@@ -1270,7 +1435,7 @@ function tickBot(m, a, dt) {
         // a bot playing alongside a human is a dependable partner: far fewer unforced errors, steadier hands
         const partner = m.athletes.some((o) => o.team === a.team && o.ctrl === 'human');
         if (partner) q = clamp(q + 0.06, 0.15, 1);
-        if (Math.random() < d.miss * (desperate ? 2.5 : 1) * (m.serveShot ? 0.3 : 1) * (partner ? 0.35 : m.doubles ? 1.9 : 1) * clamp(1 + (ctlErr(a) - 1) * 1.2, 0.5, 2) * clamp(1 + heavy * 2, 0.4, 2)) { q = 0.12; a._blunder = true; }
+        if (Math.random() < d.miss * (desperate ? 2.5 : 1) * (m.serveShot ? 0.3 : 1) * (partner ? 0.35 : m.doubles && !a.solo ? 1.9 : 1) * clamp(1 + (ctlErr(a) - 1) * 1.2, 0.5, 2) * clamp(1 + heavy * 2, 0.4, 2)) { q = 0.12; a._blunder = true; }
         doHit(m, a, shot, a.diff >= 4 ? dareAim(m, a, shot, chooseTarget(m, a, shot, 0)) : chooseTarget(m, a, shot, 0), q, shot === 'smash' ? 'smash' : null);
       }
     }
@@ -1451,6 +1616,7 @@ function applyAthleteSnap(a, v) {
 return {
   DT, G, DRAG, NET_H, HALF_L, HALF_W, DBL_W, SHORT_LINE, LONG_SERVE, SERVE_CLOCK, SERVE_DROP, SERVE_PLANT, SERVE_TURN, serveAt, serveAtOf, serveTurn, serveTurnK, serviceBox,
   CHARS, DIFF, VENUES, SHOTS, charStats, fatigue,
+  BOSSES, BOSS_TIERS, BOSS_DUO, BOSS_GEAR, BOSS_GEAR_SETS, BOSS_TYPE_COL, BOSS_GATE, bossRecPower, BOT_REACH, BOT_POW, BOT_EDGE, REACH_H, bossSlot, bossApply, slotStats, slotTeam,
   botLearn, botLesson, dareAim, dareSide, dareCtx, dareNear, dareCompact, botChooseShot, dareKey, dareZone, DARE_SHOTS,
   GEAR, GEAR_SLOTS, GEAR_SETS, SET_PERKS, perkOf, setBonus, setTiers, setSize, GEAR_MAX_LV, UPGRADE_COST, UPGRADE_RATE, ITEM_SHARD_PRICE, ITEM_SHARD_GOLD, CRAFT_SHARDS, upgradeCost, gearBase, gearLv, gearAtLv, GEAR_RARITY, gearById, gearSet, gearMods, effStats, powerOf,
   stepShuttle, simLand, solveShot, inReachAt, sgn,

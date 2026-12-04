@@ -261,7 +261,7 @@ function onlineCount() { return clients.size; }
 function roomView(r) {
   return {
     code: r.code, mode: r.mode, points: r.points, games: r.games || 1, venue: r.venue, open: r.open, host: r.host,
-    state: r.match ? 'playing' : 'lobby',
+    state: r.match ? 'playing' : 'lobby', boss: r.mode === 'boss' ? bossRoomInfo(r) : undefined,
     slots: r.slots.map((c) => (c ? { id: c.id, name: c.name, char: c.char, power: Sim.powerOf(c.char, Eco.equipped(data.players[c.id], Date.now(), c.char)) } : null)),
     bench: r.bench.map((c) => ({ id: c.id, name: c.name, char: c.char })),
   };
@@ -272,7 +272,7 @@ function lobbyView() {
     rooms: [...rooms.values()].filter((r) => r.open && !r.match).map(roomView),
     matches: [...matches.values()].filter((m) => !m.ended).map((m) => ({
       id: m.id, mode: m.sim.opts.mode, venue: m.sim.opts.venue, score: m.sim.score,
-      names: m.sim.athletes.map((a) => a.name), watchers: m.spectators.size,
+      names: m.sim.athletes.map((a) => a.name), t0: m.boss ? m.sim.athletes.filter((a) => a.team === 0).length : undefined, watchers: m.spectators.size,
     })),
   };
 }
@@ -338,9 +338,11 @@ function startMatch(players, opts, room) {
   const slots = players.map((c, i) => (c ? { name: c.name, char: c.char, hand: c.hand || 'R', ctrl: 'human', assist: 1, gear: Eco.equipped(data.players[c.id], Date.now(), c.char) }
     : { name: pool.pop() + ' (bot)', char: Sim.CHARS[Math.floor(Math.random() * Sim.CHARS.length)].id, hand: Math.random() < 0.18 ? 'L' : 'R', ctrl: 'bot', diff: teamHasHuman(Math.floor(i / per)) ? 3 : 2 }));
   // PvP is level: everyone gets the same hit help (press early is fine) and nobody gets auto-movement
+  if (opts.boss) bossAddSlot(slots, opts);
   const sim = Sim.createMatch({ mode: opts.mode, points: opts.points, games: opts.games === 3 ? 3 : 1, venue: opts.venue, slots, hitStop: true, moveAssist: false, autoSave: false });
   const m = { id: 'm' + matchSeq++, sim, players: players.slice(), spectators: new Set(), left: players.map(() => null), room: room ? room.code : null, tick: 0, ended: false, humanTeams: [teamHasHuman(0), teamHasHuman(1)], rematch: new Set(), lastIn: players.map(() => ({ h: 0, j: 0, d: 0, e: 0 })) };
   matches.set(m.id, m);
+  if (opts.boss) bossInit(m, opts, players);
   if (room) room.match = m;
   players.forEach((c, i) => {
     if (!c) return;
@@ -351,7 +353,8 @@ function startMatch(players, opts, room) {
   m.timer = setInterval(() => tickMatch(m), 1000 / 60);
   return m;
 }
-function startMsg(m, you) {
+function startMsg(m, you) { return bossStartMsg(m, startMsg0(m, you)); }
+function startMsg0(m, you) {
   return { t: 'start', id: m.id, mode: m.sim.opts.mode, points: m.sim.opts.points, games: m.sim.opts.games, venue: m.sim.opts.venue, you,
     // diff (bots only) lets clients predict when a server bot will hit; optional field, older clients ignore it
     slots: m.sim.athletes.map((a) => (a.ctrl === 'bot' ? { name: a.name, char: a.char, hand: a.hand, ctrl: a.ctrl, diff: a.diff, gear: a.gear } : { name: a.name, char: a.char, hand: a.hand, ctrl: a.ctrl, gear: a.gear })), room: m.room };
@@ -359,6 +362,7 @@ function startMsg(m, you) {
 function tickMatch(m) {
   if (m.ended) return;
   Sim.step(m.sim); Sim.step(m.sim);
+  if (m.boss) bossTrack(m);
   m.tick++;
   if (m.tick % 2 === 0 || m.sim.events.length) {
     const msg = JSON.stringify({ t: 'snap', id: m.id, s: Sim.snapshot(m.sim), ev: m.sim.events.map(stripEv, m.sim.clock) });
@@ -378,15 +382,15 @@ function endMatch(m) {
     const c = m.players[i];
     if (!c || !data.players[c.id]) return;
     const p = data.players[c.id];
-    p.played = (p.played || 0) + 1;
-    if (a.team === w) p.wins = (p.wins || 0) + 1;
+    if (!m.boss) p.played = (p.played || 0) + 1;
+    if (!m.boss && a.team === w) p.wins = (p.wins || 0) + 1;
     p.name = c.name;
     const side = Math.floor(i / (m.sim.athletes.length / 2));
-    const grant = Eco.grantOnline(p, a.team === w, Date.now(), { hits: a.stats.hits, vsBots: !m.humanTeams[1 - side] });   // gold + quest progress for a finished online match
+    const grant = m.boss ? bossGrant(m, i, a, c, p) : Eco.grantOnline(p, a.team === w, Date.now(), { hits: a.stats.hits, vsBots: !m.humanTeams[1 - side] });   // gold + quest progress for a finished online match
     if (c.match === m.id) send(c, Object.assign(Eco.view(p, Date.now(), c.char), { grant }));
   });
   save();
-  const summary = { t: 'over', id: m.id, winner: w, score: m.sim.score, games: m.sim.games, gameScores: m.sim.gameScores, stats: m.sim.athletes.map((a) => ({ name: a.name, ...a.stats })), longest: m.sim.longest };
+  const summary = { t: 'over', boss: m.boss || undefined, id: m.id, winner: w, score: m.sim.score, games: m.sim.games, gameScores: m.sim.gameScores, stats: m.sim.athletes.map((a) => ({ name: a.name, ...a.stats })), longest: m.sim.longest };
   for (const c of m.players) if (c && c.match === m.id) send(c, summary);
   for (const c of m.spectators) { send(c, summary); c.spectating = null; }
   m.spectators.clear();
@@ -598,6 +602,7 @@ const handlers = {
   roomSet(c, msg) {
     const r = c.room && rooms.get(c.room);
     if (!r || r.host !== c.id || r.match) return;
+    if (r.mode === 'boss') return handlers.bossSet(c, msg);
     if (msg.mode && msg.mode !== r.mode) { r.mode = msg.mode === '2v2' ? '2v2' : '1v1'; resizeSlots(r); }
     if (msg.points) r.points = msg.points === 21 ? 21 : 11;
     if (msg.games) r.games = msg.games === 3 ? 3 : 1;
@@ -636,6 +641,7 @@ const handlers = {
     const r = c.room && rooms.get(c.room);
     if (!r || r.host !== c.id || r.match) return;
     const venue = r.venue < 0 ? Math.floor(Math.random() * Sim.VENUES.length) : r.venue;
+    if (r.mode === 'boss') return bossStart(c, r, venue);
     startMatch(r.slots.slice(), { mode: r.mode, points: r.points, games: r.games || 1, venue }, r);
   },
   chat(c, msg) {
@@ -686,7 +692,7 @@ const handlers = {
     if (humans.every((h) => m.rematch.has(h))) {
       m.restarted = true; matches.delete(m.id);
       const room = m.room && rooms.get(m.room);
-      startMatch(m.players.map((p) => (p && p.match === m.id ? p : null)), { mode: m.sim.opts.mode, points: m.sim.opts.points, games: m.sim.opts.games, venue: m.sim.opts.venue }, room);
+      startMatch(m.players.map((p) => (p && p.match === m.id ? p : null)), { mode: m.sim.opts.mode, points: m.sim.opts.points, games: m.sim.opts.games, venue: m.sim.opts.venue, boss: m.boss ? { id: m.boss.id, tier: m.boss.tier } : undefined }, room);
     }
   },
   exitMatch(c) { // after match over: back to room/lobby
@@ -696,6 +702,81 @@ const handlers = {
     const r = c.room && rooms.get(c.room);
     send(c, { t: 'room', room: r ? roomView(r) : null });
   },
+};
+
+// ------------------------------------------------------------------ boss mode (apply-boss-server.py)
+// A boss room: r.mode 'boss', r.boss { id, tier }, r.fight = fighting slots (1 = singles court, 2 = two against the boss on the doubles
+// court), r.slot2 = who fills the second slot ('invite' = a seat a friend can take, 'bot' = a server bot). r.slots holds only the seats
+// people can sit on (1 or 2); the boss is never a seat. Hidden unless the host opens it; friends join with the code as in any room.
+const bossById = (id) => Sim.BOSSES.find((b) => b.id === id) || null;
+const BOSS_TIER_NAME = ['I', 'II', 'III'];
+function bossRoomInfo(r) { const b = bossById(r.boss.id); return { id: r.boss.id, tier: r.boss.tier, name: b ? b.name : r.boss.id, fight: r.fight, slot2: r.fight === 2 ? r.slot2 : null, daily: Eco.bossOfDay(Date.now()) === r.boss.id }; }
+function bossSeats(r) {
+  const n = r.fight === 2 && r.slot2 === 'invite' ? 2 : 1, people = r.slots.filter(Boolean);
+  r.slots = new Array(n).fill(null);
+  people.slice(0, n).forEach((p, i) => { r.slots[i] = p; });
+  for (const p of people.slice(n)) { if (r.bench.length < BENCH_MAX) r.bench.push(p); else { p.room = null; send(p, { t: 'kicked', reason: 'Phòng boss đã bớt một chỗ đấu.' }); } }
+}
+function bossLocked(c, b, tier) { send(c, { t: 'error', text: 'Phải thắng ' + b.name + ' cấp ' + BOSS_TIER_NAME[tier - 2] + ' trước đã.' }); }
+// startMatch: the seats are team 0, the boss (built by the sim from its id and tier) is the last athlete and team 1
+// A bot in the second slot plays at the level the tier is tuned for (Khó / Cao thủ / Thách đấu), without gear. Simulated 2026-11-25: one
+// level lower made the two-slot fight with a bot far harder than fighting alone (its share of the pot is burned as well).
+const BOSS_PARTNER_DIFF = [2, 3, 4];
+function bossAddSlot(slots, opts) { for (const s of slots) { s.team = 0; if (s.ctrl === 'bot') s.diff = BOSS_PARTNER_DIFF[opts.boss.tier - 1]; } slots.push(Sim.bossSlot(opts.boss.id, opts.boss.tier, slots.length === 2)); }
+function bossInit(m, opts, players) { m.boss = { id: opts.boss.id, tier: opts.boss.tier, fight: players.length }; m.ctrlPts = players.map(() => 0); m.ptsSeen = 0; m.humanTeams = [players.some(Boolean), false]; }
+// per seat: how many points a person (not the stand-in bot) was on it when the point ended
+function bossTrack(m) { const n = m.sim.pointsLog.length; while (m.ptsSeen < n) { m.ptsSeen++; m.players.forEach((c, i) => { if (c) m.ctrlPts[i]++; }); } }
+function bossGrant(m, i, a, c, p) {
+  bossTrack(m);
+  const total = m.sim.pointsLog.length;
+  return Eco.grantBoss(p, { boss: m.boss.id, tier: m.boss.tier, win: a.team === m.sim.winner, slots: m.boss.fight, points: total, hits: a.stats.hits, present: c.match === m.id && c.ws.readyState === 1, ctrl: total ? m.ctrlPts[i] / total : 0 }, Date.now());
+}
+// the start message of a boss fight: the fight itself, every slot's team, and the boss's full descriptor on its slot
+function bossStartMsg(m, msg) {
+  if (!m.boss) return msg;
+  msg.boss = { id: m.boss.id, tier: m.boss.tier, fight: m.boss.fight };
+  msg.slots.forEach((s, i) => { const a = m.sim.athletes[i]; s.team = a.team; if (a.boss) s.boss = a.boss; });
+  return msg;
+}
+function bossStart(c, r, venue) {
+  const seated = r.slots.filter(Boolean), now = Date.now(), b = bossById(r.boss.id);
+  if (!b) return;
+  if (!seated.length) { send(c, { t: 'error', text: 'Cần ít nhất một người ngồi vào chỗ đấu.' }); return; }
+  const locked = seated.find((s) => !Eco.bossUnlocked(data.players[s.id], b.id, r.boss.tier, now));
+  if (locked) { send(c, { t: 'error', text: locked.name + ' chưa mở cấp ' + BOSS_TIER_NAME[r.boss.tier - 1] + ' của ' + b.name + ' (phải thắng cấp trước).' }); return; }
+  const players = r.fight === 2 ? [r.slots[0] || null, r.slots[1] || null] : [r.slots[0] || null];
+  startMatch(players, { mode: r.fight === 2 ? '2v2' : '1v1', points: 11, games: 1, venue, boss: { id: b.id, tier: r.boss.tier } }, r);
+}
+// { t: 'createBossRoom', boss, tier: 1..3, slots: 1|2, slot2: 'invite'|'bot', venue?, open? }
+handlers.createBossRoom = (c, msg) => {
+  if (c.match) return;
+  const b = bossById(clean(msg.boss, 12)), tier = Sim.clamp(msg.tier | 0, 1, 3);
+  if (!b) { send(c, { t: 'error', text: 'Không có boss này.' }); return; }
+  if (!Eco.bossUnlocked(data.players[c.id], b.id, tier, Date.now())) { bossLocked(c, b, tier); return; }
+  quickQueue = quickQueue.filter((q) => q !== c);
+  leaveRoom(c);
+  const fight = msg.slots === 2 ? 2 : 1, slot2 = fight === 2 ? (msg.slot2 === 'invite' ? 'invite' : 'bot') : null;
+  const r = { code: code5(), host: c.id, mode: 'boss', boss: { id: b.id, tier }, fight, slot2, points: 11, games: 1, venue: venueOf(msg.venue, -1), open: !!msg.open, slots: new Array(slot2 === 'invite' ? 2 : 1).fill(null), bench: [], asks: new Map(), match: null };
+  r.slots[0] = c; c.room = r.code;
+  rooms.set(r.code, r);
+  broadcastRoom(r);
+};
+// { t: 'bossSet', boss?, tier?, slots?: 1|2, slot2?: 'invite'|'bot', venue?, open? }  host only, in the lobby (roomSet on a boss room lands here too)
+handlers.bossSet = (c, msg) => {
+  const r = c.room && rooms.get(c.room);
+  if (!r || r.mode !== 'boss' || r.host !== c.id || r.match) return;
+  if (msg.boss !== undefined || msg.tier !== undefined) {
+    const b = msg.boss !== undefined ? bossById(clean(msg.boss, 12)) : bossById(r.boss.id), tier = msg.tier !== undefined ? Sim.clamp(msg.tier | 0, 1, 3) : r.boss.tier;
+    if (!b) { send(c, { t: 'error', text: 'Không có boss này.' }); return; }
+    if (!Eco.bossUnlocked(data.players[c.id], b.id, tier, Date.now())) { bossLocked(c, b, tier); return; }
+    r.boss = { id: b.id, tier };
+  }
+  if (msg.slots !== undefined) { r.fight = msg.slots === 2 ? 2 : 1; if (r.fight === 2 && !r.slot2) r.slot2 = 'bot'; if (r.fight === 1) r.slot2 = null; }
+  if (msg.slot2 !== undefined && r.fight === 2) r.slot2 = msg.slot2 === 'invite' ? 'invite' : 'bot';
+  if (msg.venue !== undefined) r.venue = venueOf(msg.venue, r.venue);
+  if (msg.open !== undefined) r.open = !!msg.open;
+  bossSeats(r);
+  broadcastRoom(r);
 };
 
 wss.on('connection', (ws) => {

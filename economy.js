@@ -80,7 +80,7 @@ function openChest(p, id, pay, now, rnd) {
   e.pity = e.pity || {}; const dry = e.pity[c.id] || 0;
   if (d[1] !== 'item' && dry >= CHEST_PITY - 1) d = c.drops[0];   // guaranteed: a whole item of the chest's own rarity
   e.pity[c.id] = d[1] === 'item' ? 0 : dry + 1; e.quests.prog.chest = (e.quests.prog.chest || 0) + 1;
-  const rar = d[2], all = Sim.GEAR.filter((g) => g.rar === rar), pick = (pool) => pool[Math.min(pool.length - 1, Math.floor(R() * pool.length))];
+  const rar = d[2], all = Sim.GEAR.filter((g) => g.rar === rar && !g.boss), pick = (pool) => pool[Math.min(pool.length - 1, Math.floor(R() * pool.length))];
   if (free) e.free[c.id]--; else if (gems) e.gems -= price; else e.gold -= price;
   const out = { ok: true, chest: c.id, rar, spent: price, pay: free ? 'free' : gems ? 'gems' : 'gold', toSure: CHEST_PITY - e.pity[c.id] };
   // this week's wish: each chest of the wished item's own rarity has WISH_CHANCE to hold that very item, once per week
@@ -156,7 +156,7 @@ function view(p, now, char) {
     login: { can: canLogin, streak: canLogin ? next : e.login.streak, reward: canLogin ? LOGIN_REWARDS[next - 1] : 0, rewards: LOGIN_REWARDS },
     quests: QUESTS.map((q) => ({ id: q.id, name: q.name, goal: q.goal, reward: q.reward, gems: q.gems, prog: Math.min(q.goal, e.quests.prog[q.key] || 0), claimed: e.quests.claimed.includes(q.id) })),
     daily: dailyView(e, now),
-    pity: Object.assign({}, e.pity), wish: (() => { const w = wishState(e, now); return { offers: w.offers.slice(), used: !!w.used, picked: w.picked || null, got: !!w.got, chance: Math.round(WISH_CHANCE * 100), shards: WISH_SHARDS, daysLeft: 7 - ((dayOf(now) + 3) % 7) }; })(), localLeft: Math.max(0, LOCAL_DAILY_CAP - e.local.gold), localXpLeft: Math.max(0, LOCAL_DAILY_XP - e.local.xp),
+    boss: bossView(e, now), pity: Object.assign({}, e.pity), wish: (() => { const w = wishState(e, now); return { offers: w.offers.slice(), used: !!w.used, picked: w.picked || null, got: !!w.got, chance: Math.round(WISH_CHANCE * 100), shards: WISH_SHARDS, daysLeft: 7 - ((dayOf(now) + 3) % 7) }; })(), localLeft: Math.max(0, LOCAL_DAILY_CAP - e.local.gold), localXpLeft: Math.max(0, LOCAL_DAILY_XP - e.local.xp),
   };
 }
 function progress(e, win, online, hard) {
@@ -231,8 +231,8 @@ const CRAFT_COST = CRAFT_SHARDS;   // only shards of that very item count, for b
 const SPARE_SHARD_GOLD = [20, 60, 150, 400];   // gold per shard when a chest has no item left that could use its shards; also paid for old universal shards (first rate)
 const SET_GEMS = [825, 3150, 17550, 37500], SET_GOLD = [16500, 63000, 0, 0];   // SET_GOLD 0 = that rarity is not sold for gold                                    // a complete six-piece set by rarity; owned pieces are taken off the price
 const SHARD_PACKS = [];   // universal shards are gone: nothing replaces an item's own shards
-const setPrice = (e, sid) => { const ps = Sim.GEAR.filter((g) => g.set === sid), miss = ps.filter((g) => !e.items.includes(g.id)).length; return ps.length ? Math.ceil(SET_GEMS[ps[0].rar] * miss / 6) : 0; };   // SET_GEMS is the price of six pieces; smaller sets cost less
-const setGold = (e, sid) => { const ps = Sim.GEAR.filter((g) => g.set === sid), miss = ps.filter((g) => !e.items.includes(g.id)).length; return ps.length ? Math.ceil(SET_GOLD[ps[0].rar] * miss / 6) : 0; };
+const setPrice = (e, sid) => { const ps = Sim.GEAR.filter((g) => g.set === sid), miss = ps.filter((g) => !e.items.includes(g.id)).length; return ps.length && !ps[0].boss ? Math.ceil(SET_GEMS[ps[0].rar] * miss / 6) : 0; };   // SET_GEMS is the price of six pieces; smaller sets cost less
+const setGold = (e, sid) => { const ps = Sim.GEAR.filter((g) => g.set === sid), miss = ps.filter((g) => !e.items.includes(g.id)).length; return ps.length && !ps[0].boss ? Math.ceil(SET_GOLD[ps[0].rar] * miss / 6) : 0; };
 // Weekly wish list: each week the player is shown WISH_OFFERS random items (one legendary, the rest epic, only ones that can still use shards)
 // and may change or clear the pin until the wish succeeds. While it is pinned, every chest of that item's own rarity (epic chest
 // for an epic item, legendary chest for a legendary one) has WISH_CHANCE to hold that very item - once; after it has dropped the wish
@@ -242,7 +242,7 @@ function wishState(e, now, rnd) {
   const w = weekOf(now), R = rnd || Math.random;
   if (!e.wish || e.wish.week !== w) {
     const can = (g) => !e.items.includes(g.id) || (e.lv[g.id] || 0) < Sim.GEAR_MAX_LV, take = (pool, n) => { const a = pool.slice(), out = []; while (out.length < n && a.length) out.push(a.splice(Math.min(a.length - 1, Math.floor(R() * a.length)), 1)[0].id); return out; };
-    const leg = take(Sim.GEAR.filter((g) => g.rar === 3 && can(g)), 1), epic = take(Sim.GEAR.filter((g) => g.rar === 2 && can(g)), WISH_OFFERS - leg.length);
+    const leg = take(Sim.GEAR.filter((g) => g.rar === 3 && !g.boss && can(g)), 1), epic = take(Sim.GEAR.filter((g) => g.rar === 2 && !g.boss && can(g)), WISH_OFFERS - leg.length);
     e.wish = { week: w, offers: leg.concat(epic), used: false };
   }
   // Old saves marked the week used as soon as a player pinned an item.
@@ -297,6 +297,7 @@ function buyItemShards(p, id, now, pay) {
   const e = ensure(p, now), item = Sim.gearById(id);
   if (!item || (e.items.includes(item.id) && (e.lv[item.id] || 0) >= Sim.GEAR_MAX_LV)) return { ok: false, why: 'Món này đã ở cấp cao nhất' };
   const gold = pay === 'gold', price = gold ? Sim.ITEM_SHARD_GOLD[item.rar] : Sim.ITEM_SHARD_PRICE[item.rar];
+  if (item.boss) return { ok: false, why: 'Mảnh của bộ boss chỉ rơi khi thắng boss đó' };
   if (!price) return { ok: false, why: 'Mảnh loại này chỉ mua bằng kim cương' };
   if ((gold ? e.gold : e.gems) < price) return { ok: false, why: gold ? 'Chưa đủ vàng (thiếu ' + (price - e.gold) + ')' : 'Chưa đủ kim cương (thiếu ' + (price - e.gems) + ')' };
   if (gold) e.gold -= price; else e.gems -= price; e.sh[item.id] = (e.sh[item.id] || 0) + 10;
@@ -324,13 +325,13 @@ const SET_PIECES = {}; for (const g of Sim.GEAR) if (g.set) (SET_PIECES[g.set] =
 const canUseShards = (e, g) => !e.items.includes(g.id) || (e.lv[g.id] || 0) < Sim.GEAR_MAX_LV;
 function buildingSet(e) {
   let best = null, bk = 0;
-  for (const sid of Object.keys(SET_PIECES)) { const ps = SET_PIECES[sid]; if (ps.every((g) => e.items.includes(g.id))) continue;
+  for (const sid of Object.keys(SET_PIECES)) { const ps = SET_PIECES[sid]; if (ps[0].boss || ps.every((g) => e.items.includes(g.id))) continue;
     const k = ps.filter((g) => e.items.includes(g.id)).length * 1000 + ps.reduce((a, g) => a + (e.sh[g.id] || 0), 0); if (k > bk) { bk = k; best = sid; } }
   return best;
 }
 function focusPiece(e, sid) { const un = (SET_PIECES[sid] || []).filter((g) => !e.items.includes(g.id)); return un.length ? un.reduce((a, b) => ((e.sh[b.id] || 0) > (e.sh[a.id] || 0) ? b : a)) : null; }
 function dailyDraw(e, rar, sid, taken, R) {
-  const pool = Sim.GEAR.filter((g) => g.rar === rar && canUseShards(e, g) && !taken.has(g.id)); if (!pool.length) return null;
+  const pool = Sim.GEAR.filter((g) => g.rar === rar && !g.boss && canUseShards(e, g) && !taken.has(g.id)); if (!pool.length) return null;
   const w = pool.map((g) => 1 + (sid && g.set === sid ? DAILY_W_SET : 0) + (!e.items.includes(g.id) && (e.sh[g.id] || 0) * 2 >= Sim.CRAFT_SHARDS[g.rar] ? DAILY_W_CLOSE : 0) + (e.items.includes(g.id) ? DAILY_W_OWNED : 0));
   let x = R() * w.reduce((a, b) => a + b, 0); for (let i = 0; i < pool.length; i++) { x -= w[i]; if (x < 0) return pool[i]; } return pool[pool.length - 1];
 }
@@ -373,6 +374,7 @@ function buyDaily(p, i, now) {
 function buyGear(p, id, now, char, wear) {
   const e = ensure(p, now), g = Sim.gearById(id);
   if (!g || e.items.includes(g.id)) return { ok: false, why: 'Không mua được món này' };
+  if (g.boss) return { ok: false, why: 'Món của bộ boss: chỉ rơi khi thắng boss đó, hoặc ghép từ mảnh của nó' };
   if (g.set) return { ok: false, why: 'Món của bộ đồ: mua cả bộ bằng kim cương, mở rương hoặc ghép mảnh' };
   if (e.gold < g.price) return { ok: false, why: 'Chưa đủ vàng (thiếu ' + (g.price - e.gold) + ')' };
   e.gold -= g.price; e.items.push(g.id); if (wear === true) putOn(e, char, g);      // not worn unless asked: the client asks the player first
@@ -410,3 +412,139 @@ function copyOutfit(p, char, now) {
 }
 
 module.exports = { wearer, dedupeOutfits, buyDaily, dailyState, dailyView, dailyPrice, dailyBase, buildingSet, DAILY_SLOTS, DAILY_OFF_GOLD, DAILY_OFF_GEMS, DAILY_FOCUS, DAILY_W_SET, DAILY_W_CLOSE, DAILY_W_OWNED, CHAR_IDS, setChar, outfit, copyOutfit, wishPick, wishState, WISH_OFFERS, WISH_SHARDS, WISH_CHANCE, setGold, SET_GOLD, GEM_ONLINE_WINS_A_DAY, CHEST_PITY, QUESTS, CRAFT_SHARDS, GEM_ALL_QUESTS, LOCAL_DAILY_XP, BOT_ROOM_DIFF, buyItemShards, testGift, levelReward, levelOf, levelXp, XP_ONLINE, XP_LOCAL_WIN, XP_LOCAL_LOSS, buySet, craftGear, upgradeGear, buyShards, setPrice, DUP_SHARDS, CRAFT_COST, UP_SP, UNI_RATE, SET_GEMS, SHARD_PACKS, openChest, CHESTS, GEM_ONLINE_WIN, GEM_CHAMP, GEM_STREAK7, buyGear, equip, equipped, ensure, view, grantOnline, grantLocal, claimLogin, claimQuest, buyChar, canUse, dayOf, PRICES, FREE_CHARS, MUST_OWN, QUESTS, LOGIN_REWARDS, LOCAL_DAILY_CAP, START_GOLD, LOCAL_WIN, LOCAL_LOSS, ONLINE_WIN, ONLINE_LOSS };
+
+// ------------------------------------------------------------------ boss mode (apply-boss-economy.py)
+// A boss fight runs on the server (server.js, room mode 'boss'), so its result is trusted. The pot of a tier is split evenly over the
+// FIGHTING SLOTS the room was started with (1 or 2); a slot played by a bot burns its share.
+//   first win over a boss tier on a day : the full share (x BOSS_DAY_BONUS for the boss of the day) + one roll of the tier's BOSS CHEST;
+//                                         diamonds ONLY for the boss of the day (BOSS_GEMS by tier, to each player, not split: at most
+//                                         6 a day); gold / xp of first wins have a daily allowance of their own (BOSS_DAILY_GOLD / _XP)
+//   every further win over it that day  : BOSS_REPEAT of the share, counted under the allowance of bot matches (LOCAL_DAILY_CAP /
+//                                         LOCAL_DAILY_XP), no diamonds, a roll of the small repeat table for the first
+//                                         BOSS_REPEAT_DROPS repeats of the day
+//   a loss                              : BOSS_LOSS of the share, under the same bot-match allowance, only when the fight lasted
+//                                         BOSS_LOSS_MIN_POINTS points
+// Nothing at all for a seat that was not there at the end, was played by the stand-in bot for more than 30% of the points, or made
+// fewer than BOSS_MIN_HITS shots. A win that pays nothing is not recorded either (no tier unlocked by being carried).
+//
+// THE BOSS CHEST (owner, 2026-11-25: "like opening a chest, a roll with odds, not a targeted payout"). Tier I rolls for the boss's Hiếm
+// set, tier II for its Sử thi set, tier III for its Huyền thoại set. Rows as in CHESTS: [chance in %, 'item' | 'shards' | 'gold', amount].
+//   'item'   a whole piece of that set: one the player does not own while there is one, otherwise the shards that build it (DUP_SHARDS)
+//            of a piece below +10, otherwise spare gold - the chest rule. Guaranteed on the roll that fills the counter (`pity` full
+//            rolls of that boss tier in a row without a whole piece).
+//   'shards' that many shards of ONE RANDOM piece of the set that can still use them (not owned, or below +10) - not steered to the
+//            piece being built; no such piece = spare gold (SPARE_SHARD_GOLD), as in chests
+//   'gold'   that much gold
+// A two-slot fight is split: the whole-piece chance is halved (the rest goes to the gold row), shard rows give half (rounded up) and
+// the roll fills the counter by half. The boss of the day gives x BOSS_DAY_BONUS shards (rounded up). Only BOSS_ROLLS_A_DAY[tier]
+// full rolls a day per tier (whatever the boss): a first win past that rolls the repeat table instead, so playing all six bosses does
+// not build six sets at once. Repeat rolls never hold a whole piece and do not touch the counter.
+// rnd is called exactly twice for every roll (row, then piece) and never otherwise.
+const BOSS_POT = [120, 240, 400], BOSS_XP = [18, 36, 60], BOSS_GEMS = [1, 2, 3];   // BOSS_GEMS: the boss of the day only
+const BOSS_REPEAT = 0.25, BOSS_LOSS = 0.1, BOSS_LOSS_MIN_POINTS = 11, BOSS_MIN_HITS = 15, BOSS_MIN_CTRL = 0.7;
+const BOSS_DAILY_GOLD = 600, BOSS_DAILY_XP = 150, BOSS_DAY_BONUS = 1.5, BOSS_REPEAT_DROPS = 3, BOSS_ROLLS_A_DAY = [3, 2, 1];
+const BOSS_CHEST = [
+  { tier: 1, rar: 1, pity: 5, drops: [[8, 'item', 0], [22, 'shards', 8], [50, 'shards', 3], [20, 'gold', 60]], repeat: [[30, 'shards', 1], [70, 'gold', 20]] },
+  { tier: 2, rar: 2, pity: 18, drops: [[2, 'item', 0], [18, 'shards', 6], [50, 'shards', 2], [30, 'gold', 120]], repeat: [[15, 'shards', 1], [85, 'gold', 30]] },
+  { tier: 3, rar: 3, pity: 50, drops: [[0.5, 'item', 0], [14.5, 'shards', 4], [45, 'shards', 1], [40, 'gold', 250]], repeat: [[5, 'shards', 1], [95, 'gold', 40]] },
+];
+// the table one roll really uses: kind = 'full' | 'repeat', slots = fighting slots, daily = the boss of the day
+function bossTable(tier, kind, slots, daily) {
+  const C = BOSS_CHEST[tier - 1], two = slots === 2, rows = (kind === 'repeat' ? C.repeat : C.drops).map((d) => d.slice()); let moved = 0;
+  for (const d of rows) {
+    if (d[1] === 'item' && two) { moved += d[0] / 2; d[0] /= 2; }
+    if (d[1] === 'shards') d[2] = Math.ceil(d[2] * (daily ? BOSS_DAY_BONUS : 1) / (two ? 2 : 1));
+  }
+  if (moved) rows.find((d) => d[1] === 'gold')[0] += moved;
+  return rows;
+}
+const bossOfDay = (now) => { const n = Sim.BOSSES.length; return Sim.BOSSES[((dayOf(now) % n) + n) % n].id; };
+// e.boss: wins[boss id] = highest tier beaten (kept for ever), pity[boss id + tier] = HALF rolls of that boss tier without a whole piece
+// (a one-slot roll counts 2, a two-slot roll 1; the guarantee comes at 2 x pity), and today's counters (clears, gold, xp, repeat drops,
+// rolls[tier] = full rolls made today)
+function bossState(e, now) {
+  const d = dayOf(now);
+  if (!e.boss || typeof e.boss !== 'object') e.boss = { wins: {}, pity: {}, day: d, clears: {}, gold: 0, xp: 0, drops: 0, rolls: [0, 0, 0] };
+  const B = e.boss; if (!B.wins) B.wins = {}; if (!B.pity) B.pity = {}; if (!B.clears) B.clears = {}; if (!Array.isArray(B.rolls)) B.rolls = [0, 0, 0];
+  if (B.day !== d) { B.day = d; B.clears = {}; B.gold = 0; B.xp = 0; B.drops = 0; B.rolls = [0, 0, 0]; }
+  return B;
+}
+const bossKnown = (id) => Sim.BOSSES.find((b) => b.id === id) || null;
+// tier 1 is open to everyone; tier n needs a recorded win over tier n - 1 of the same boss
+function bossUnlocked(p, id, tier, now) {
+  const b = bossKnown(id), t = tier | 0; if (!p || !b || !(t >= 1 && t <= Sim.BOSS_TIERS.length)) return false;
+  return t === 1 || (bossState(ensure(p, now), now).wins[b.id] || 0) >= t - 1;
+}
+// full rolls left before the guaranteed whole piece of one boss tier (one-slot rolls)
+const bossToSure = (B, id, tier) => Math.max(1, Math.ceil((2 * BOSS_CHEST[tier - 1].pity - (B.pity[id + tier] || 0)) / 2));
+function bossView(e, now) {
+  const B = bossState(e, now), wins = {}, toSure = {};
+  for (const b of Sim.BOSSES) { wins[b.id] = B.wins[b.id] || 0; for (const t of [1, 2, 3]) toSure[b.id + t] = bossToSure(B, b.id, t); }
+  return { today: bossOfDay(now), wins, clears: Object.assign({}, B.clears), toSure, goldLeft: Math.max(0, BOSS_DAILY_GOLD - B.gold), xpLeft: Math.max(0, BOSS_DAILY_XP - B.xp), repeatDropsLeft: Math.max(0, BOSS_REPEAT_DROPS - B.drops),
+    rollsLeft: BOSS_ROLLS_A_DAY.map((n, i) => Math.max(0, n - (B.rolls[i] || 0))),
+    rules: { pot: BOSS_POT, xp: BOSS_XP, gems: BOSS_GEMS, gemsDailyOnly: true, repeat: BOSS_REPEAT, loss: BOSS_LOSS, lossMinPoints: BOSS_LOSS_MIN_POINTS, minHits: BOSS_MIN_HITS, minCtrl: BOSS_MIN_CTRL, dailyGold: BOSS_DAILY_GOLD, dailyXp: BOSS_DAILY_XP, dayBonus: BOSS_DAY_BONUS,
+      repeatDrops: BOSS_REPEAT_DROPS, rollsADay: BOSS_ROLLS_A_DAY, chest: BOSS_CHEST.map((c) => ({ tier: c.tier, rar: c.rar, pity: c.pity, drops: c.drops, repeat: c.repeat, duo: bossTable(c.tier, 'full', 2, false) })) } };
+}
+// one roll of a boss chest. Returns the drop: { kind, roll: 'full' | 'repeat', item, shards, dup, owned, have, craft, gold, rar, toSure }
+function bossRoll(e, B, b, tier, kind, slots, daily, R) {
+  const C = BOSS_CHEST[tier - 1], rows = bossTable(tier, kind, slots, daily), key = b.id + tier, full = kind === 'full';
+  const r1 = R() * 100, r2 = R(), pieces = Sim.GEAR.filter((g) => g.boss === b.id && g.tier === tier), rar = C.rar, at = (pool) => pool[Math.min(pool.length - 1, Math.floor(r2 * pool.length))];
+  let x = r1, d = rows[rows.length - 1]; for (const row of rows) { if (x < row[0]) { d = row; break; } x -= row[0]; }
+  if (full) {
+    const dry = B.pity[key] || 0, step = slots === 2 ? 1 : 2;
+    if (d[1] !== 'item' && dry + step >= 2 * C.pity) d = rows.find((row) => row[1] === 'item');   // the guarantee
+    B.pity[key] = d[1] === 'item' ? 0 : dry + step;
+  }
+  const out = { roll: kind, rar, toSure: bossToSure(B, b.id, tier) };
+  if (d[1] === 'gold') { e.gold += d[2]; return Object.assign(out, { kind: 'gold', item: null, dup: false, shards: 0, gold: d[2] }); }
+  if (d[1] === 'item') {
+    const fresh = pieces.filter((g) => !e.items.includes(g.id)), low = pieces.filter((g) => (e.lv[g.id] || 0) < Sim.GEAR_MAX_LV), dup = !fresh.length;
+    if (dup && !low.length) { const gold = DUP_SHARDS[rar] * SPARE_SHARD_GOLD[rar]; e.gold += gold; return Object.assign(out, { kind: 'gold', item: null, dup: false, shards: 0, gold, spare: true }); }
+    const g = at(fresh.length ? fresh : low);
+    if (dup) e.sh[g.id] = (e.sh[g.id] || 0) + DUP_SHARDS[rar]; else e.items.push(g.id);
+    return Object.assign(out, { kind: 'item', item: g.id, dup, shards: dup ? DUP_SHARDS[rar] : 0, owned: true, have: e.sh[g.id] || 0, craft: CRAFT_SHARDS[rar] });
+  }
+  const open = pieces.filter((g) => !e.items.includes(g.id) || (e.lv[g.id] || 0) < Sim.GEAR_MAX_LV);
+  if (!open.length) { const gold = d[2] * SPARE_SHARD_GOLD[rar]; e.gold += gold; return Object.assign(out, { kind: 'gold', item: null, dup: false, shards: 0, gold, spare: true }); }
+  const g = at(open); e.sh[g.id] = (e.sh[g.id] || 0) + d[2];
+  return Object.assign(out, { kind: 'shards', item: g.id, dup: true, shards: d[2], owned: e.items.includes(g.id), have: e.sh[g.id], craft: CRAFT_SHARDS[rar] });
+}
+// info: { boss, tier 1..3, win, slots: fighting slots (1|2), points: points played, hits: this seat's shots, present: still in the match
+//         at the end, ctrl: share of the points (0..1) this player (not the stand-in bot) held the seat }
+function grantBoss(p, info, now, rnd) {
+  const e = ensure(p, now), I = info || {}, R = rnd || Math.random, tier = I.tier | 0, b = bossKnown(I.boss);
+  const none = (why, guard) => ({ gold: 0, gems: 0, xp: 0, levelUp: 0, levelGems: 0, levelGold: 0, levelChests: [], why, guard });
+  if (!b || !(tier >= 1 && tier <= 3)) return none('Không có boss này', 'boss');
+  if (!I.present) return none('Rời trận trước khi kết thúc: không tính thưởng', 'left');
+  if (!(I.ctrl >= BOSS_MIN_CTRL)) return none('Bot đánh thay quá nhiều (phải tự đánh ít nhất 70% số điểm): không tính thưởng', 'seat');
+  if (!(I.hits >= BOSS_MIN_HITS)) return none('Đánh chưa đủ ' + BOSS_MIN_HITS + ' quả: không tính thưởng', 'hits');
+  const slots = I.slots === 2 ? 2 : 1, win = !!I.win, t = tier - 1, key = b.id + tier;
+  const share = Math.floor(BOSS_POT[t] / slots), xpShare = Math.floor(BOSS_XP[t] / slots);
+  if (!win) {
+    if (!(I.points >= BOSS_LOSS_MIN_POINTS)) return none('Thua dưới ' + BOSS_LOSS_MIN_POINTS + ' điểm: không tính thưởng', 'short');
+    progress(e, false, true, false);
+    const want = Math.floor(share * BOSS_LOSS), c = capped(e, want, Math.floor(xpShare * BOSS_LOSS));
+    return { gold: c.gold, gems: c.x.levelGems, xp: c.x.xp, levelUp: c.x.levelUp, levelGems: c.x.levelGems, levelGold: c.x.levelGold, levelChests: c.x.levelChests, why: c.gold < want ? 'Đã chạm trần vàng đấu bot hôm nay' : 'Thua boss: thưởng an ủi',
+      boss: { id: b.id, tier, win: false, first: false, daily: bossOfDay(now) === b.id, slots, share, drop: null, unlocked: 0 } };
+  }
+  const B = bossState(e, now), daily = bossOfDay(now) === b.id, first = !B.clears[key];
+  B.clears[key] = (B.clears[key] || 0) + 1;
+  const unlocked = (B.wins[b.id] || 0) < tier ? tier : 0; if (unlocked) B.wins[b.id] = tier;
+  progress(e, true, true, tier >= 2);
+  let gold, gems = 0, x, capHit = false;
+  if (first) {
+    const k = daily ? BOSS_DAY_BONUS : 1, wantGold = Math.floor(share * k), wantXp = Math.floor(xpShare * k);
+    gold = Math.max(0, Math.min(wantGold, BOSS_DAILY_GOLD - B.gold)); const xp = Math.max(0, Math.min(wantXp, BOSS_DAILY_XP - B.xp));
+    B.gold += gold; B.xp += xp; e.gold += gold; x = addXp(e, xp); capHit = gold < wantGold;
+    gems = daily ? BOSS_GEMS[t] : 0; e.gems += gems;
+  } else { const want = Math.floor(share * BOSS_REPEAT), c = capped(e, want, Math.floor(xpShare * BOSS_REPEAT)); gold = c.gold; x = c.x; capHit = gold < want; }
+  // ---- the boss chest
+  let drop = null, rollCap = false;
+  if (first && (B.rolls[t] || 0) < BOSS_ROLLS_A_DAY[t]) { B.rolls[t] = (B.rolls[t] || 0) + 1; drop = bossRoll(e, B, b, tier, 'full', slots, daily, R); }
+  else if (B.drops < BOSS_REPEAT_DROPS) { B.drops++; rollCap = first; drop = bossRoll(e, B, b, tier, 'repeat', slots, daily, R); }
+  else rollCap = first;
+  return { gold, gems: gems + x.levelGems, xp: x.xp, levelUp: x.levelUp, levelGems: x.levelGems, levelGold: x.levelGold, levelChests: x.levelChests,
+    why: capHit ? (first ? 'Đã chạm trần vàng boss hôm nay' : 'Đã chạm trần vàng đấu bot hôm nay') : first ? (daily ? 'Hạ boss của ngày' : 'Hạ boss lần đầu hôm nay') : 'Hạ lại boss hôm nay (' + Math.round(BOSS_REPEAT * 100) + '% thưởng)',
+    boss: { id: b.id, tier, win: true, first, daily, slots, share, winGems: gems, drop, unlocked, rollCap } };
+}
+Object.assign(module.exports, { grantBoss, bossView, bossOfDay, bossUnlocked, bossState, bossTable, bossToSure, BOSS_CHEST, BOSS_ROLLS_A_DAY, BOSS_POT, BOSS_XP, BOSS_GEMS, BOSS_REPEAT, BOSS_LOSS, BOSS_LOSS_MIN_POINTS, BOSS_MIN_HITS, BOSS_MIN_CTRL, BOSS_DAILY_GOLD, BOSS_DAILY_XP, BOSS_DAY_BONUS, BOSS_REPEAT_DROPS });
