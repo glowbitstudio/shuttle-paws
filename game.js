@@ -3022,6 +3022,107 @@ const fitClipTris = (ge, M, gF, lv) => { const ix = ge.index ? ge.index.array : 
   return [new Float32Array(P9), new Float32Array(N9)]; };
 const FIT_MEMO = new Map();   // fit pass: remembered search results (character x outfit)
 const G10_MEMO = new Map();   /* g10a: item x item clearance results (character x hand x outfit, and character x hand x item pair) */
+/* g11: device fit cache v1 */
+const FIT_CACHE_BUILD = 'gear11-cache-v2-r11retain3-e8d0a6df3f86807e0f6ffc0bfe58174e';
+const FIT_CACHE_STORE = 'sp.fitMemoCache.v1';
+const FIT_CACHE_MAX = 300, FIT_CACHE_LIMIT = 1572864, FIT_CACHE_RECORD_LIMIT = 65536;
+const FIT_CACHE_TYPES = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array };
+let FIT_CACHE_DB = null, FIT_CACHE_HITS = 0, FIT_CACHE_MISSES = 0, FIT_CACHE_PENDING = new Map(), FIT_CACHE_WRITE_SCHEDULED = false, FIT_CACHE_HIT = false;
+const fitCacheEncode = (v) => {
+  if (v === undefined) return { __fitU: 1 };
+  if (v === null || typeof v === 'boolean' || typeof v === 'string') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : { __fitN: String(v) };
+  if (ArrayBuffer.isView(v)) {
+    if (typeof btoa === 'function') {
+      const a = new Uint8Array(v.buffer, v.byteOffset, v.byteLength); let b = '';
+      for (let i = 0; i < a.length; i += 0x8000) b += String.fromCharCode(...a.subarray(i, i + 0x8000));
+      return { __fitT: v.constructor.name, b: btoa(b), n: v.length };
+    }
+    return { __fitT: v.constructor.name, d: Array.from(v) };
+  }
+  if (v instanceof ArrayBuffer) {
+    if (typeof btoa === 'function') {
+      const a = new Uint8Array(v); let b = '';
+      for (let i = 0; i < a.length; i += 0x8000) b += String.fromCharCode(...a.subarray(i, i + 0x8000));
+      return { __fitB: btoa(b) };
+    }
+    return { __fitB: Array.from(new Uint8Array(v)) };
+  } /* g11: typed base64 */
+  if (Array.isArray(v)) return v.map(fitCacheEncode);
+  if (typeof v === 'object') { const o = {}; for (const k of Object.keys(v)) o[k] = fitCacheEncode(v[k]); return o; }
+  return null;
+};
+const fitCacheDecode = (v) => {
+  if (v === null || typeof v !== 'object') return v;
+  if (v.__fitU) return undefined;
+  if (v.__fitN !== undefined) return v.__fitN === 'NaN' ? NaN : v.__fitN === 'Infinity' ? Infinity : -Infinity;
+  if (v.__fitT) {
+    const C = FIT_CACHE_TYPES[v.__fitT]; if (!C) throw new Error('fit cache typed array');
+    if (v.b !== undefined && typeof atob === 'function') {
+      const b = atob(v.b), a = new Uint8Array(b.length);
+      for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+      return new C(a.buffer);
+    }
+    return new C(v.d);
+  }
+  if (v.__fitB) {
+    if (typeof v.__fitB === 'string' && typeof atob === 'function') {
+      const b = atob(v.__fitB), a = new Uint8Array(b.length);
+      for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+      return a.buffer;
+    }
+    return new Uint8Array(v.__fitB).buffer;
+  }
+  if (Array.isArray(v)) return v.map(fitCacheDecode);
+  const o = {}; for (const k of Object.keys(v)) o[k] = fitCacheDecode(v[k]); return o;
+};
+const fitCacheDb = () => {
+  if (FIT_CACHE_DB) return FIT_CACHE_DB;
+  let db = null;
+  try { const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(FIT_CACHE_STORE); db = raw ? JSON.parse(raw) : null; } catch (e) { db = null; }
+  if (!db || db.v !== FIT_CACHE_BUILD || !Array.isArray(db.e)) db = { v: FIT_CACHE_BUILD, e: [] };
+  db.e = db.e.filter((e) => e && typeof e.k === 'string' && e.k.startsWith(FIT_CACHE_BUILD + '|'));
+  return (FIT_CACHE_DB = db);
+};
+const fitCacheWrite = () => {
+  const db = fitCacheDb(); db.e.sort((a, b) => (b.t || 0) - (a.t || 0)); while (db.e.length > FIT_CACHE_MAX) db.e.pop();
+  let raw = JSON.stringify(db);
+  while (raw.length * 2 > FIT_CACHE_LIMIT && db.e.length) { db.e.pop(); raw = JSON.stringify(db); }
+  try { if (typeof localStorage !== 'undefined') localStorage.setItem(FIT_CACHE_STORE, raw); } catch (e) {
+    while (db.e.length > 1) { db.e.pop(); raw = JSON.stringify(db); try { localStorage.setItem(FIT_CACHE_STORE, raw); return; } catch (e2) {} }
+  }
+};
+const fitCacheKey = (c, hand, ids, pose) => [FIT_CACHE_BUILD, (c.bossFit || '') + c.id, hand === 'L' ? 'L' : 'R', pose ? 1 : 0].concat((ids || []).map(String).sort()).join('|');
+const fitCacheLoad = (key, memoKey, gKey) => {
+  const db = fitCacheDb(), e = db.e.find((x) => x.k === key); if (!e) { FIT_CACHE_MISSES++; return false; }
+  try {
+    if (memoKey && e.f !== undefined && !FIT_MEMO.has(memoKey)) FIT_MEMO.set(memoKey, fitCacheDecode(e.f));
+    if (gKey && e.g !== undefined && e.g !== null && !G10_MEMO.has(gKey)) G10_MEMO.set(gKey, fitCacheDecode(e.g));
+    e.t = Date.now(); FIT_CACHE_HITS++; FIT_CACHE_HIT = true; return true;
+  } catch (err) {
+    db.e = db.e.filter((x) => x !== e); fitCacheWrite(); return false;
+  }
+};
+const fitCacheFlush = () => {
+  FIT_CACHE_WRITE_SCHEDULED = false;
+  const it = FIT_CACHE_PENDING.entries().next();
+  if (it.done) return;
+  FIT_CACHE_PENDING.delete(it.value[0]);
+  const [key, memo, gm] = [it.value[0], it.value[1].memo, it.value[1].gm];
+  let f, g;
+  try { f = fitCacheEncode(memo); g = gm === undefined ? undefined : fitCacheEncode(gm); } catch (e) { if (FIT_CACHE_PENDING.size) setTimeout(fitCacheFlush, 0); return; }
+  const db = fitCacheDb(), e = { k: key, t: Date.now(), f }; if (g !== undefined) e.g = g;
+  if (JSON.stringify(e).length * 2 > FIT_CACHE_RECORD_LIMIT) { if (FIT_CACHE_PENDING.size) setTimeout(fitCacheFlush, 0); return; }
+  const old = db.e.findIndex((x) => x.k === key); if (old >= 0) db.e.splice(old, 1);
+  db.e.unshift(e); fitCacheWrite();
+  if (FIT_CACHE_PENDING.size) setTimeout(fitCacheFlush, 0);
+};
+const fitCachePut = (key, memo, gm) => {
+  if (!key || !memo || FIT_CACHE_HIT) return;
+  FIT_CACHE_PENDING.set(key, { memo, gm });
+  if (typeof setTimeout !== 'function') { fitCacheFlush(); return; }
+  if (!FIT_CACHE_WRITE_SCHEDULED) { FIT_CACHE_WRITE_SCHEDULED = true; setTimeout(fitCacheFlush, 0); }
+}; /* g11: cache node fallback */
 const G10_POSE = { R: [[0, 0, 0], [0.085, 0, -0.045], [0.34, 0.019, 0.007]], L: [[0, 0, 0], [0.002, 0, -0.045], [-0.34, 0.019, -0.007]] };   /* g10a: head against torso (yaw, pitch, roll) in the build pose, the ready stance and the serve hold */
 const G10_TB = {};   /* g10a: direction tables of the hull map, candidate lists of the rigid search (made once) */
 const g10Cand = (sided) => { const k9 = sided ? 'c1' : 'c0'; if (G10_TB[k9]) return G10_TB[k9]; const out = [];   /* g10a: rigid moves of a back item, cheapest first: [cost, lean back, lean to the side (+ outwards, - upright), lower, back, size]; lower / back cost less than lying down */
@@ -3030,6 +3131,8 @@ const g10Cand = (sided) => { const k9 = sided ? 'c1' : 'c0'; if (G10_TB[k9]) ret
   out.sort((p, q) => p[0] - q[0]); return (G10_TB[k9] = out); };
 function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false) {
   gearIds = bossWorn(gearIds);   // boss mode (apply-boss-client.py): a worn boss piece without a shape of its own is not drawn
+  FIT_CACHE_HIT = false;
+  let fitCacheKeyForBuild = null, fitMemoForCache = null, g10MemoForCache = null;
   const GL = {}, GI = {}; { const set = S.gearSet(gearIds); for (const k in set) { GL[k] = set[k].col; GI[k] = set[k].id; } }   // worn gear: colour and item id per slot
   const h = hand === 'L' ? 1 : -1;   // racket side: +x = left hand, -x = right hand (model faces +z)
   const P = Object.assign({ size: 1, torso: [1, 1.08, 0.88], head: 1.18, sq: [1.08, 0.95, 0.98], lift: 0, headY: 0, snout: 'cat', eye: 'big', foot: 1 }, SHAPES[c.id] || {});
@@ -4489,7 +4592,11 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
     const invSk = new THREE.Matrix4().copy(skull.matrixWorld).invert(), invUp = new THREE.Matrix4().copy(up.matrixWorld).invert(), loops = [];
     if (neckLate.length) { for (const f of neckLate) f(invSk); addOutlines(neckG, 0.018); root.updateMatrixWorld(true); }   /* p110 */
     // decisions of the searches below are remembered per character x outfit: a second build of the same outfit only applies them
-    const memoKey = [c.id, hand, displayPose ? 1 : 0].concat(gearIds || []).join('|'), memo = FIT_MEMO.get(memoKey) || {};
+    const memoKey = [(c.bossFit || '') + c.id, hand, displayPose ? 1 : 0].concat(gearIds || []).join('|');
+    fitCacheKeyForBuild = fitCacheKey(c, hand, gearIds, displayPose);
+    FIT_CACHE_HIT = fitCacheLoad(fitCacheKeyForBuild, memoKey, null);
+    const memo = FIT_MEMO.get(memoKey) || {};
+    fitMemoForCache = memo;
     // fit hinge (round 3): cut a part where it leaves its home (head / body); the stump stays, the rest rides on hinge groups.
     const homeHead = (p, e = 0) => fq.copy(p).applyMatrix4(invSk).length() < 0.34 + e,
       homeBody = (p, e = 0) => { fq.copy(p).applyMatrix4(invUp); if ((fq.x / (0.27 * tx + e)) ** 2 + ((fq.y - tc) / (0.27 * ty + e)) ** 2 + (fq.z / (0.27 * tz + e)) ** 2 < 1) return true; return fq.y > 0.30 && fq.y < 0.43 && (fq.x / (0.225 * tx + e)) ** 2 + (fq.z / (0.198 * tz + e)) ** 2 < 1; };
@@ -5582,7 +5689,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
         if (so) { const ng = new THREE.BufferGeometry(); ng.setAttribute('position', new THREE.BufferAttribute(so[0], 3)); ng.setAttribute('normal', new THREE.BufferAttribute(so[1], 3)); sl9.geometry.dispose(); sl9.geometry = ng; if (!so[0].length) sl9.visible = false;
           if (!so[3]) { const hw9 = sl9.getWorldScale(new THREE.Vector3()).x || 1; so[3] = so[2].map(([closed, fl]) => { const pts = []; for (let i = 0; i < fl.length; i += 3) pts.push(new THREE.Vector3(fl[i], fl[i + 1], fl[i + 2])); const tg = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, closed), pts.length * 3, 0.0045 / hw9, 5, closed); return [tg.attributes.position.array, tg.attributes.normal.array, tg.index.array]; }); }   // the rolled edge is worked out once; a repeat build wraps the same arrays
           for (const [p9, n9, i9] of so[3]) { const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.BufferAttribute(p9, 3)); tg.setAttribute('normal', new THREE.BufferAttribute(n9, 3)); tg.setIndex(new THREE.BufferAttribute(i9, 1)); const hem = new THREE.Mesh(tg, sl9.material); hem.userData.noOutline = true; hem.userData.fitSealHem = true; sl9.parent.add(hem); } } } }
-    FIT_MEMO.set(memoKey, memo);
+    FIT_MEMO.set(memoKey, memo); fitMemoForCache = memo;
   }
   { // pose round (pz02): the peach-branch sash lies round the chest - it does not go aside with the branch; a branch that the tail / wing fit
     // moved away is laid on the sash again (nearest point on the back) and leant outwards there, clear of the head
@@ -5602,7 +5709,10 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   }
   if (window.__g10off !== true && ((GI.head && (GI.back || GI.face)) || (GI.back && GI.neck))) {   /* g10a: worn items keep clear of each other (hat x back item, hat x face strap, neck item x back strap) */
     const gOff = String(window.__g10off || '');   // test switch: stages to skip
-    const gKey0 = c.id + '|' + hand + '|' + (displayPose ? 1 : 0) + '|', gKey = gKey0 + (gearIds || []).join('|'); let gm = G10_MEMO.get(gKey); if (!gm) G10_MEMO.set(gKey, gm = {});
+    const gKey0 = (c.bossFit || '') + c.id + '|' + hand + '|' + (displayPose ? 1 : 0) + '|', gKey = gKey0 + (gearIds || []).join('|');
+    FIT_CACHE_HIT = fitCacheLoad(fitCacheKeyForBuild || fitCacheKey(c, hand, gearIds, displayPose), null, gKey) || FIT_CACHE_HIT;
+    let gm = G10_MEMO.get(gKey); if (!gm) G10_MEMO.set(gKey, gm = {});
+    g10MemoForCache = gm;
     const gv = new THREE.Vector3(), gM = new THREE.Matrix4(), gB1 = new THREE.Box3(), gB2 = new THREE.Box3(), gB3 = new THREE.Box3();
     const gMeshes = (grp, all) => { const out = []; grp.traverse((m) => { if (!m.isMesh || !m.geometry.attributes.position || (!all && m.userData.isOutline)) return; for (let q = m; q && q !== grp.parent; q = q.parent) if (!q.visible) return; out.push(m); }); return out; };
     const gStrap = (m) => { for (let q = m; q && q !== backG; q = q.parent) if (q.userData.fitStrap || q.userData.fitLoop !== undefined || q.userData.fitSash) return true; return false; };
@@ -5826,6 +5936,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       if (cuts === 'hide') { for (const m of fm) m.visible = false; }
       else if (cuts) cuts.forEach((c9, i) => { if (c9 && fm[i]) gCutGeo(fm[i], c9); }); }
   }
+  fitCachePut(fitCacheKeyForBuild, fitMemoForCache, g10MemoForCache);
   for (const gg of [headGear, faceG, neckG, backG]) mergeStaticGroup(gg);
   root.traverse((m) => { if (m.isMesh && !m.userData.isOutline && !(m.material && m.material.transparent)) m.castShadow = true; });
   scene.add(root);
@@ -5951,6 +6062,111 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   return mdl;
 }
 
+let fitPrewarmQueue = [], fitPrewarmRunning = false, fitPrewarmKeys = new Set(), fitPrewarmEpoch = 0;
+let fitPrewarmModels = new Map();
+let botPrewarmSig = '', botPrewarmSlots = null;
+const fitPrewarmModelKey = (charId, hand, ids, teamColor) => fitCacheKey({ id: charId }, hand, ids, false) + '|tc' + teamColor;
+const fitPrewarmDropModels = () => { for (const mdl of fitPrewarmModels.values()) { try { scene.remove(mdl.root); disposeTree(mdl.root); } catch (e) {} } fitPrewarmModels.clear(); };
+const fitPrewarmIdle = (fn, delay = 80) => {
+  const run = () => {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 1200 });
+    else setTimeout(() => fn({ timeRemaining: () => 8 }), 32);
+  };
+  setTimeout(run, delay);
+}; /* g11: schedule final */
+const fitPrewarmInvalidate = () => {
+  fitPrewarmEpoch++;
+  for (const job of fitPrewarmQueue) fitPrewarmKeys.delete(job.key);
+  fitPrewarmQueue.length = 0;
+  fitPrewarmDropModels();
+};
+const fitPrewarmSchedule = (charId, gearIds, hands = ['R', 'L'], retainHand = null, teamColor = 0xff7a59) => {
+  if (session || !charId) return;
+  const ids = (gearIds || []).slice();
+  for (const hand of ['R', 'L']) {
+    if (hands.length && !hands.includes(hand)) continue;
+    for (const pose of [false, true]) {
+      const key = fitCacheKey({ id: charId }, hand, ids, pose);
+      const modelKey = !pose && retainHand === hand ? fitPrewarmModelKey(charId, hand, ids, teamColor) : null;
+      const jobKey = modelKey || key;
+      if (fitPrewarmKeys.has(jobKey) || (modelKey && fitPrewarmModels.has(modelKey))) continue;
+      fitPrewarmKeys.add(jobKey);
+      fitPrewarmQueue.push({ key: jobKey, charId, ids, hand, pose, modelKey, teamColor, epoch: fitPrewarmEpoch });
+    }
+  }
+  if (!fitPrewarmRunning) { fitPrewarmRunning = true; fitPrewarmIdle(fitPrewarmDrain); }
+};
+const fitPrewarmScheduleSlots = (slots) => {
+  if (!Array.isArray(slots)) return;
+  const split = slots.length === 4 ? 2 : 1;
+  for (let i = 0; i < slots.length; i++) {
+    const slot = slots[i]; if (!slot || !slot.char || slot.boss) continue;
+    // A selected bot lineup has fixed hands, so prioritize its exact models before generic wallet work.
+    fitPrewarmSchedule(slot.char, slot.gear || [], slot.hand ? [slot.hand] : ['R'], slot.hand || 'R', i < split ? 0xff7a59 : 0x6b8cff);
+  }
+  fitPrewarmQueue.sort((a, b) => (b.modelKey ? 1 : 0) - (a.modelKey ? 1 : 0));
+  if (fitPrewarmQueue.length && !fitPrewarmRunning) { fitPrewarmRunning = true; fitPrewarmIdle(fitPrewarmDrain, 0); }
+};
+const fitPrewarmWallet = () => {
+  if (!wallet) return;
+  for (const c of S.CHARS) if (isUnlocked(c)) fitPrewarmSchedule(c.id, myGear(c.id), ['R', 'L']);
+};
+function fitPrewarmDrain(deadline) {
+  if (session) {
+    for (const job of fitPrewarmQueue) fitPrewarmKeys.delete(job.key);
+    fitPrewarmQueue.length = 0; fitPrewarmRunning = false; return;
+  }
+  const job = fitPrewarmQueue.shift();
+  if (!job) { fitPrewarmRunning = false; return; }
+  if (job.epoch !== fitPrewarmEpoch) {
+    fitPrewarmKeys.delete(job.key);
+    if (fitPrewarmQueue.length) fitPrewarmIdle(fitPrewarmDrain, fitPrewarmQueue[0].modelKey ? 0 : 80); else fitPrewarmRunning = false;
+    return;
+  }
+  try {
+    const mdl = buildCharacter(charById(job.charId), job.teamColor, PLAYER_SCALE, job.hand, job.ids, job.pose);
+    if (job.modelKey && !job.pose) {
+      serveWarmStance(mdl);
+      mdl.__fitPrewarmed = true;
+      scene.remove(mdl.root);
+      fitPrewarmModels.set(job.modelKey, mdl);
+    } else {
+      scene.remove(mdl.root); disposeTree(mdl.root);
+    }
+  } catch (e) {}
+  if (fitPrewarmQueue.length) fitPrewarmIdle(fitPrewarmDrain, fitPrewarmQueue[0].modelKey ? 0 : 80); else fitPrewarmRunning = false;
+}
+const fitPrewarmBotSignature = (opts) => JSON.stringify([
+  opts.mode, opts.diff, opts.points, opts.games, opts.venue, opts.opp || '', opts.oppName || '',
+  profile.char, settings.hand, myGear(profile.char)
+]);
+function fitPrewarmBotLineup(opts) {
+  const sig = fitPrewarmBotSignature(opts);
+  if (botPrewarmSlots && botPrewarmSig === sig) return botPrewarmSlots;
+  const d = opts.diff;
+  const oppPool = S.CHARS.filter((c) => c.id !== profile.char && !c.unlock);
+  const pick = () => oppPool.splice(Math.floor(Math.random() * oppPool.length), 1)[0].id;
+  const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
+  const botHand = () => (Math.random() < 0.18 ? 'L' : 'R');
+  const dare = () => {
+    if (d < 4) return undefined;
+    const top = S.GEAR_SETS.filter((x) => S.GEAR.find((g) => g.set === x.id).rar >= 2);
+    const st = top[Math.floor(Math.random() * top.length)];
+    return S.GEAR.filter((g) => g.set === st.id).map((g) => g.id);
+  };
+  const slots = [{
+    name: profile.name, char: profile.char, ctrl: 'human',
+    assist: d >= 4 ? Math.min(1, settings.assist) : settings.assist,
+    hand: settings.hand, gear: myGear(profile.char)
+  }];
+  if (opts.mode === '2v2') slots.push({ name: names[0], char: pick(), ctrl: 'bot', diff: 3, hand: botHand() });
+  slots.push({ name: opts.oppName || names[1], char: opts.opp || pick(), ctrl: 'bot', diff: d, hand: botHand(), gear: dare() });
+  if (opts.mode === '2v2') slots.push({ name: names[2], char: pick(), ctrl: 'bot', diff: d, hand: botHand(), gear: dare() });
+  botPrewarmSig = sig;
+  botPrewarmSlots = slots;
+  fitPrewarmScheduleSlots(slots);
+  return slots;
+}
 function heldCork(mdl, target) {
   // Pin the near lip of the skirt to the fingers. The cork hangs outboard below it.
   mdl.freeWr.getWorldPosition(target);
@@ -6099,8 +6315,11 @@ function beginSession(kind, m, me, extra) {
   setVenue(m.opts.venue);
   const mates = new Set(m.athletes.filter((a) => a.team === session.myTeam).map((a) => a.i));
   session.models = m.athletes.map((a) => {
-    const model = a.boss ? buildBoss(a) : buildCharacter(charById(a.char), mates.has(a.i) ? 0xff7a59 : 0x6b8cff, PLAYER_SCALE, a.hand, a.gear);
-    serveWarmStance(model);   // A8: serve clouds and grids, once per match character (serve4. + legs and racket, in the serve stance)
+    const teamColor = mates.has(a.i) ? 0xff7a59 : 0x6b8cff;
+    const modelKey = fitPrewarmModelKey(a.char, a.hand, a.gear || [], teamColor) + (a.boss ? '|boss' : '');   // boss mode (apply-boss-client.py)
+    const model = a.boss ? buildBoss(a) : (fitPrewarmModels.get(modelKey) || buildCharacter(charById(a.char), teamColor, PLAYER_SCALE, a.hand, a.gear));
+    fitPrewarmModels.delete(modelKey);
+    if (!model.__fitPrewarmed) serveWarmStance(model);   // A8: serve clouds and grids, once per match character (serve4. + legs and racket, in the serve stance)
     const shadow = blob(0.95 * (a.scale || 1));
     let tag = null;
     if (kind !== 'local' || m.doubles) {
@@ -6169,15 +6388,13 @@ function endSession() {
 
 function startLocal(opts) {
   const d = opts.diff;
-  const oppPool = S.CHARS.filter((c) => c.id !== profile.char && !c.unlock);
-  const pick = () => oppPool.splice(Math.floor(Math.random() * oppPool.length), 1)[0].id;
-  const names = BOT_NAMES.slice().sort(() => Math.random() - 0.5);
-  const botHand = () => (Math.random() < 0.18 ? 'L' : 'R');
-  const slots = [{ name: profile.name, char: profile.char, ctrl: 'human', assist: d >= 4 ? Math.min(1, settings.assist) : settings.assist, hand: settings.hand, gear: myGear() }];   // against the challenger: no auto-hit
-  if (opts.mode === '2v2') slots.push({ name: names[0], char: pick(), ctrl: 'bot', diff: 3, hand: botHand() });   // the partner bot always plays at master level
-  const dare = () => { if (d < 4) return undefined; const top = S.GEAR_SETS.filter((x) => S.GEAR.find((g) => g.set === x.id).rar >= 2), st = top[Math.floor(Math.random() * top.length)]; return S.GEAR.filter((g) => g.set === st.id).map((g) => g.id); };   // challenger bots wear a random full set
-  slots.push({ name: opts.oppName || names[1], char: opts.opp || pick(), ctrl: 'bot', diff: d, hand: botHand(), gear: dare() });
-  if (opts.mode === '2v2') slots.push({ name: names[2], char: pick(), ctrl: 'bot', diff: d, hand: botHand(), gear: dare() });
+  const lineup = fitPrewarmBotLineup(opts);
+  const slots = lineup.map((slot) => Object.assign({}, slot));
+  slots[0] = Object.assign({}, slots[0], {
+    name: profile.name, char: profile.char, hand: settings.hand,
+    assist: d >= 4 ? Math.min(1, settings.assist) : settings.assist,
+    gear: myGear(profile.char)
+  });
   const openV = S.VENUES.map((v, i) => i).filter((i) => venueOpen(i) || opts.anyVenue);   // a random venue comes from the ones this player has opened
   const venueIdx = opts.venue < 0 ? openV[Math.floor(Math.random() * openV.length)] : opts.venue;
   const m = S.createMatch({ mode: opts.mode, points: opts.points, games: opts.games || 1, venue: venueIdx, slots, hitStop: settings.hitStop, autoSplit: settings.autoSplit, moveAssist: d >= 4 ? false : undefined, autoSave: d >= 4 ? false : undefined });   // challenger matches play by the online rules: no auto-run, no auto-return, no auto-save
@@ -6192,6 +6409,7 @@ function startLocal(opts) {
       for (const b of m.athletes) if (b.ctrl === 'bot' && b.diff >= 4) { b.learn.T = {}; for (const k in T0) b.learn.T[k] = T0[k].slice(); b.learn.mem = (G.mem || []).concat(store.get('sp.dareM', []) || []).map((r) => r.slice()); }   // every remembered shot: everyone's, then this player's own
       m.dare0.gT = gT; m.dare0.memT = MT; }
   }
+  fitPrewarmScheduleSlots(slots);
   beginSession('local', m, 0, { localOpts: opts, snapCam: true, tourRound: opts.tourRound });
 }
 
@@ -6880,7 +7098,9 @@ const shardReadyCount = () => (wallet && wallet.items ? Object.keys(wallet.sh ||
 // and one item is worn by ONE character at a time (the server enforces it; wallet.outfits tells who wears what).   [bagui 2026-11-28]
 function useChar(id) {
   if (id === profile.char || !isUnlocked(charById(id))) return false;
-  profile.char = id; saveAll(); Net.profile(); return true;
+  profile.char = id; saveAll(); Net.profile();
+  fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null;
+  fitPrewarmSchedule(id, myGear(id)); return true;
 }
 // item id -> the character wearing it
 function wearerMap() {
@@ -6889,12 +7109,24 @@ function wearerMap() {
   return m;
 }
 const whoFace = (cid, cls) => `<span class="who-face${cls ? ' ' + cls : ''}" title="${esc(charById(cid).name)} đang mặc">${faceImg(cid)}</span>`;
-const takeOff = (g, char) => { if (needNet()) Net.send({ t: 'equip', char: char || profile.char, slot: g.slot, id: null }); };
+const takeOff = (g, char) => {
+  const to = char || profile.char;
+  if (needNet()) Net.send({ t: 'equip', char: to, slot: g.slot, id: null });
+  const after = myGear(to).filter((id) => S.gearById(id).slot !== g.slot);
+  fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null;
+  fitPrewarmSchedule(to, after);
+};
 // put items on one character. Items another character wears are moved only after the player answers "Chuyển".
 function wearItems(list, char, done) {
   if (!needNet()) return;
   const to = char || profile.char, m = wearerMap(), taken = list.filter((g) => m[g.id] && m[g.id] !== to);
-  const send = () => { for (const g of list) { const msg = { t: 'equip', char: to, slot: g.slot, id: g.id }; if (m[g.id] && m[g.id] !== to) msg.move = true; Net.send(msg); } if (done) done(); };
+  const send = () => {
+    for (const g of list) { const msg = { t: 'equip', char: to, slot: g.slot, id: g.id }; if (m[g.id] && m[g.id] !== to) msg.move = true; Net.send(msg); }
+    const slots = new Set(list.map((g) => g.slot));
+    const after = myGear(to).filter((id) => !slots.has(S.gearById(id).slot)).concat(list.map((g) => wallet?.lv?.[g.id] ? g.id + '+' + wallet.lv[g.id] : g.id));
+    fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null;
+    fitPrewarmSchedule(to, after); if (done) done();
+  };
   if (taken.length) askMove(taken, to, send); else send();
 }
 // "Món này đang được A mặc. Chuyển sang B?"  (Chuyển / Hủy)
@@ -7202,6 +7434,7 @@ function onWallet(msg) {
   }
   store.set('sp.wallet', wallet);
   if (!isUnlocked(charById(profile.char))) { profile.char = 'cat'; saveAll(); Net.profile(); }
+  fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null; fitPrewarmWallet();
   const g = msg.grant;
   // Local results and manual claims get one ordered grant reply each. Online results
   // arrive unsolicited, before the final score; only match grants carry an XP field.
@@ -7221,7 +7454,7 @@ function onWallet(msg) {
   overLevel();
   const ch = msg.chest; if (ch && ch.ok) { Sound.ach(); chestPop(ch); } else if (ch) toast(ch.why, '', 'lock');
   const b = msg.bought;
-  if (b && b.ok) { profile.char = b.char; infoChar = b.char; saveAll(); Net.profile(); Sound.ach(); toast(charById(b.char).name, '−' + b.spent + ' vàng', 'check', 'Đã mở khóa nhân vật'); showPreview(true); }
+  if (b && b.ok) { profile.char = b.char; infoChar = b.char; saveAll(); Net.profile(); fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null; Sound.ach(); toast(charById(b.char).name, '−' + b.spent + ' vàng', 'check', 'Đã mở khóa nhân vật'); showPreview(true); }
   else if (b) toast(b.why, '', 'lock');
   const bg = msg.boughtGear;
   if (bg && bg.ok) { Sound.ach(); gotPop({ title: 'Đã mua', cost: costText(bg.spent, 'gold'), items: [S.gearById(bg.item)] }); } else if (bg) toast(bg.why, '', 'lock');
@@ -9065,7 +9298,9 @@ function showPreview(on) {
   if (on && !session) {
     setVenue(0);
     const id = screen === 'chars' && infoChar ? infoChar : profile.char;
-    preview = buildCharacter(charById(id), 0xff7a59, 1.35, settings.hand, screen === 'gear' || screen === 'shop' ? previewGear() : myGear(id), true); preview.root.position.set(0, 0.32, 3.2); preview.gearSig = id + ':' + myGear(id).join(',');
+    const previewIds = screen === 'gear' || screen === 'shop' ? previewGear() : myGear(id);
+    fitPrewarmSchedule(id, previewIds);
+    preview = buildCharacter(charById(id), 0xff7a59, 1.35, settings.hand, previewIds, true); preview.root.position.set(0, 0.32, 3.2); preview.gearSig = id + ':' + myGear(id).join(',');
     const pod = new THREE.Group(); pod.position.set(0, 0, 3.2);
     const p1 = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 0.22, 48), toon(0x2b2340)); p1.position.y = 0.11; pod.add(p1);
     const p2 = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.18, 0.12, 48), toon(0xfff6ea)); p2.position.y = 0.27; p2.receiveShadow = true; pod.add(p2);
@@ -9277,6 +9512,7 @@ $('charsDone').onclick = () => {
   profile.char = ic.id;
   saveAll();
   Net.profile();
+  fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null;
   showPreview(true);
   renderChars();
 };
@@ -9286,11 +9522,12 @@ function renderBot() {
     $('botDiff').querySelectorAll('button').forEach((b, i) => { if (!b.dataset.label) b.dataset.label = b.textContent; b.innerHTML = `<span>${esc(b.dataset.label)}</span>${win[i] ? `<small>+${win[i]} vàng</small>` : ''}`; }); }
   seg('botAssist', () => settings.assist, (v) => { settings.assist = +v; saveAll(); Net.profile(); });
   const save = () => store.set('sp.botOpts', botOpts);
-  seg('botMode', () => botOpts.mode, (v) => { botOpts.mode = v; save(); });
-  seg('botDiff', () => botOpts.diff, (v) => { botOpts.diff = +v; save(); if (botOpts.diff >= 4) dareSync(); });
-  seg('botPts', () => botOpts.points, (v) => { botOpts.points = +v; save(); });
-  seg('botGames', () => botOpts.games, (v) => { botOpts.games = +v; save(); });
-  venueCards($('botVenues'), () => botOpts.venue, (v) => { botOpts.venue = v; save(); }, true);
+  seg('botMode', () => botOpts.mode, (v) => { botOpts.mode = v; save(); fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null; fitPrewarmBotLineup(botOpts); });
+  seg('botDiff', () => botOpts.diff, (v) => { botOpts.diff = +v; save(); if (botOpts.diff >= 4) dareSync(); fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null; fitPrewarmBotLineup(botOpts); });
+  seg('botPts', () => botOpts.points, (v) => { botOpts.points = +v; save(); fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null; fitPrewarmBotLineup(botOpts); });
+  seg('botGames', () => botOpts.games, (v) => { botOpts.games = +v; save(); fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null; fitPrewarmBotLineup(botOpts); });
+  venueCards($('botVenues'), () => botOpts.venue, (v) => { botOpts.venue = v; save(); fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null; fitPrewarmBotLineup(botOpts); }, true);
+  fitPrewarmBotLineup(botOpts);
 }
 $('botStart').onclick = () => { Sound.init(); startLocal(Object.assign({}, botOpts)); };
 
@@ -9521,6 +9758,7 @@ const Net = {
         this.searching = false; $('searching').classList.add('hidden'); $('over').classList.add('hidden');
         this.rejoin = null; this.autoRejoin = null; $('rejoinBar').classList.add('hidden');
         const view = makeView(msg);
+        fitPrewarmScheduleSlots(msg.slots);
         if (msg.you >= 0) view.athletes[msg.you].assist = 1;   // server plays everyone at the same level online
         beginSession(msg.you >= 0 ? 'online' : 'watch', view, msg.you, { netId: msg.id, snapCam: true });
         netIn.h = netIn.j = netIn.d = netIn.e = 0;
@@ -9697,7 +9935,7 @@ const netBack = () => (Net.room ? roomScreen() : lastViewBoss ? 'boss' : 'online
 // (one per body part and colour) with one outline shell each. Looks only: nothing here is read by the simulation.
 function buildBoss(a, baseScale, displayPose, ownScale) {
   const b = a.boss, L = BOSS_LOOK[b.id] || {}, B = bossById(b.id);
-  const c = Object.assign({}, charById(a.char), L.coat);                     // the species keeps its shape and face, the coat is the boss's own
+  const c = Object.assign({}, charById(a.char), L.coat, { bossFit: 'boss:' + b.id + ':' + (b.tier || 1) + '~' });   // the species keeps its shape and face, the coat is the boss's own; bossFit = its own gear-fit memo / device-cache key
   const k = ownScale !== undefined ? ownScale : (a.scale || b.scale || 1);
   const model = buildCharacter(c, L.kit || (B ? B.col : 0x6b8cff), (baseScale || PLAYER_SCALE) * k, a.hand || 'R', [], !!displayPose);
   try { bossDress(model, b.id, b.tier || 1); bossBake(model); } catch (e) { console.warn('boss dress', b.id, e); }
@@ -10243,9 +10481,11 @@ const roomParam = new URLSearchParams(location.search).get('room');
 if (roomParam) { Net.pendingJoin = roomParam.toUpperCase(); go('online'); } else go('home');
 askName();
 Net.connect();   // the wallet (gold, owned characters, rewards) lives on the server, so connect from the start
+setTimeout(() => { fitPrewarmInvalidate(); fitPrewarmWallet(); fitPrewarmBotLineup(botOpts); }, 2500);
 window.__sp = () => session && { kind: session.kind, state: session.m.state, score: session.m.score.slice(), me: session.me, last: session.m.shuttle.last, rally: session.m.rally, over: session.over };
+window.__fitCacheStats = () => ({ hits: FIT_CACHE_HITS, misses: FIT_CACHE_MISSES, entries: fitCacheDb().e.length });
 window.__spDebug = { fmtN, toast, Net, startLocal, go, contactFit: fitMatchRacket, matchClips: () => ({ enabled: matchClipsEnabled, clips: session ? session.models.map(md => md.matchClip || null) : [] }),
-  lab: { THREE, scene, buildCharacter, buildBoss, bossDress, charById, setVenue, disposeTree, hideScreens, camera, setFree: (c) => { freeCam = c; }, chars: S.CHARS }, setCam: (o) => { camOverride = o; }, speed: (k) => { debugSpeed = k; }, pose: (p) => { debugPose = p; }, meter: () => (tm.shown ? tm.t : null),
+  lab: { THREE, scene, buildCharacter, buildBoss, bossDress, fitPrewarm: () => ({ queue: fitPrewarmQueue.length, running: fitPrewarmRunning, models: fitPrewarmModels.size }), fitPrewarmScheduleSlots, charById, setVenue, disposeTree, hideScreens, camera, setFree: (c) => { freeCam = c; }, chars: S.CHARS }, setCam: (o) => { camOverride = o; }, speed: (k) => { debugSpeed = k; }, pose: (p) => { debugPose = p; }, meter: () => (tm.shown ? tm.t : null),
   // camera placed in the player's own frame (x = its left, z = forward)
   camAt: (pos, look, fov) => { const r = session.models[session.me].model.root; r.updateMatrixWorld(true); const P = r.localToWorld(new THREE.Vector3(...pos)), L = r.localToWorld(new THREE.Vector3(...look)); freeCam = { pos: [P.x, P.y, P.z], look: [L.x, L.y, L.z], fov: fov || 40 }; },
   // racket rig in the player's own frame (x = its left, y up, z = forward) for a given pose
@@ -10265,3 +10505,17 @@ requestAnimationFrame(frame);
 // render every character's portrait in the background (menus use them; each is ~1 small render)
 setTimeout(() => { queuePortrait(profile.char); S.CHARS.forEach((c) => queuePortrait(c.id)); }, 200);
 })();
+
+/* g11: schedule final fixup */
+
+/* g11: schedule invalidate gear */
+
+/* g11: cache hit reset */
+
+/* g11: retained model prewarm */
+
+/* g11: priority exact lineup */
+
+/* g11: cache record cap */
+
+/* g11: cache build version r11retain3 */
