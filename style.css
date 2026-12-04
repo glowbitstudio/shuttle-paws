@@ -1862,3 +1862,10 @@ img.boss-gi{border-radius:22%}
   .boss-set .set-ics .ic{width:41px}
   .boss-set .set-ics .ic img{width:38px;height:38px}
 }
+
+/* phone held upright (2026-12-04): the score box sits top-left there, so wind / ping / fps go under it instead of on top of it */
+@media (orientation:portrait){
+  .touchui #wind{top:max(55px,calc(env(safe-area-inset-top) + 52px))}
+  .touchui #ping{top:max(76px,calc(env(safe-area-inset-top) + 73px))}
+  .touchui #fps{top:max(94px,calc(env(safe-area-inset-top) + 91px))}
+}

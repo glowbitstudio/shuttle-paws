@@ -9868,7 +9868,7 @@ function bossNetPaint0(text, ok) {
   const el = $('bossNet'); if (el) { el.textContent = text; el.classList.toggle('ok', !!ok); }
   if (!ok && screen === 'bossroom' && !session) go('boss'); else if (screen === 'boss' && !session) renderBoss();
 }
-function bossHomeLine() { const el = $('homeBoss'); if (!el) return; const bi = bossInfo(), B = bi && bossById(bi.today); el.textContent = B ? 'Hôm nay: ' + B.name : '6 boss · rơi bộ đồ riêng'; }
+function bossHomeLine() { const el = $('homeBoss'); if (!el) return; const bi = bossInfo(), B = bi && bossById(bi.today); el.textContent = B ? 'Hôm nay gặp ' + B.name : '6 boss · rơi bộ đồ riêng'; }
 // what one win would pay right now: { first, daily, gold, xp, gems, roll: 'full' | 'repeat' | null }
 function bossPay(bi, id, tier, slots) {
   const R = bi.rules, t = tier - 1, first = !(bi.clears || {})[id + tier], daily = bi.today === id, share = Math.floor(R.pot[t] / slots), xs = Math.floor(R.xp[t] / slots), k = daily ? R.dayBonus : 1;
@@ -9909,7 +9909,7 @@ function renderBoss() {
     $('bossTitle').textContent = 'Đấu Boss';
     const T = bossById(bi.today), rl = bi.rollsLeft || [0, 0, 0];
     body.innerHTML = off + `<div class="boss-today"><span class="bp">${bossFaceImg(bi.today, 1)}</span><div><b>Boss hôm nay: ${esc(T ? T.name : '')}</b><small>Thắng lần đầu mỗi cấp: vàng, XP và mảnh ×${bi.rules.dayBonus}, thêm ${bi.rules.gems.join(' / ')} kim cương cho cấp I / II / III.</small></div></div>` +
-      `<p class="boss-left">Hôm nay còn: ${cashIcon('gold')}<b>${fullN(bi.goldLeft)}</b> vàng thưởng boss · rương boss: cấp I <b>${rl[0]}</b> · II <b>${rl[1]}</b> · III <b>${rl[2]}</b></p>` +
+      `<p class="boss-left">Hôm nay bạn còn nhận được ${cashIcon('gold')}<b>${fullN(bi.goldLeft)}</b> vàng từ boss. Số rương boss còn mở được: <b>${rl[0]}</b> rương cấp I, <b>${rl[1]}</b> rương cấp II, <b>${rl[2]}</b> rương cấp III.</p>` +
       `<div class="boss-grid">${S.BOSSES.map((B) => {
         const won = bi.wins[B.id] || 0, today = bi.today === B.id, items = wallet.items || [], L = BOSS_LINE[B.id] || ['', ''];
         const tiers = [1, 2, 3].map((t) => { const open = bossTierOpen(bi, B.id, t), done = (bi.clears || {})[B.id + t] > 0; return `<i class="${open ? (done ? 'done' : 'open') : 'lock'}" title="${open ? (done ? 'Hôm nay đã thắng' : 'Chưa thắng hôm nay') : 'Chưa mở'}">${BOSS_TN[t - 1]}${open ? (done ? '✓' : '') : icon('lock')}</i>`; }).join('');
