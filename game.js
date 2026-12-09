@@ -6319,6 +6319,7 @@ function beginSession(kind, m, me, extra) {
     const modelKey = fitPrewarmModelKey(a.char, a.hand, a.gear || [], teamColor) + (a.boss ? '|boss' : '');   // boss mode (apply-boss-client.py)
     const model = a.boss ? buildBoss(a) : (fitPrewarmModels.get(modelKey) || buildCharacter(charById(a.char), teamColor, PLAYER_SCALE, a.hand, a.gear));
     fitPrewarmModels.delete(modelKey);
+    if (model.root.parent !== scene) scene.add(model.root);   // a prewarmed model was stored outside the scene: without this the player or bot is invisible
     if (!model.__fitPrewarmed) serveWarmStance(model);   // A8: serve clouds and grids, once per match character (serve4. + legs and racket, in the serve stance)
     const shadow = blob(0.95 * (a.scale || 1));
     let tag = null;
