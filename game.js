@@ -6150,7 +6150,7 @@ function fitPrewarmBotLineup(opts) {
   const botHand = () => (Math.random() < 0.18 ? 'L' : 'R');
   const dare = () => {
     if (d < 4) return undefined;
-    const top = S.GEAR_SETS.filter((x) => S.GEAR.find((g) => g.set === x.id).rar >= 2);
+    const top = S.GEAR_SETS.filter((x) => !x.boss && S.GEAR.find((g) => g.set === x.id).rar >= 2);   // boss sets are boss-mode loot, not challenger outfits
     const st = top[Math.floor(Math.random() * top.length)];
     return S.GEAR.filter((g) => g.set === st.id).map((g) => g.id);
   };
