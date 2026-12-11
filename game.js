@@ -133,12 +133,13 @@ function renderGearIcon(key) {
   scene.remove(mdl.root); portraitScene.add(mdl.root);
   if (slot !== 'racket') mdl.wrist.visible = false;
   else { mdl.root.visible = false; portraitScene.add(mdl.wrist); mdl.wrist.position.set(0, 0, 0); mdl.wrist.rotation.set(Math.PI, 0.25, 0.4); mdl.wrist.updateMatrixWorld(true); }   // the racket alone, head up
-  mdl.root.rotation.y = slot === 'back' ? Math.PI - 0.5 : slot === 'wrist' ? -0.5 : 0.42;
+  mdl.root.rotation.y = slot === 'back' && it.boss === 'giant' ? -2.32 : slot === 'back' ? Math.PI - 0.5 : slot === 'wrist' ? -0.5 : 0.42;
   mdl.root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   const parts = slot === 'racket' ? [mdl.wrist] : slot === 'shoes' ? mdl.feet : slot === 'shirt' ? [mdl.gear.torso] : slot === 'shorts' ? [mdl.gear.shorts] : slot === 'wrist' ? [mdl.gear.wristGear[0]]
     : slot === 'head' ? [mdl.head] : slot === 'face' ? [mdl.gear.face] : slot === 'neck' ? [mdl.gear.neck] : [mdl.gear.back, mdl.gear.torso];
-  for (const p of parts) box.expandByObject(p);
+  if (slot === 'back' && it.boss === 'giant') box.setFromObject(mdl.gear.back);
+  else for (const p of parts) box.expandByObject(p);
   if (slot === 'shorts') box.min.y -= 0.2;
   if (slot === 'neck') { box.min.y -= 0.16; box.max.y += 0.04; }
   if (slot === 'shirt') box.expandByScalar(0.09);
@@ -162,7 +163,7 @@ function drainGearIcons() {
   if (gearIconQueue.length) setTimeout(drainGearIcons, 0);
 }
 const gearIconImg = (id) => {
-  { const bi = bossGearIcon(id); if (bi) return bi; }   // boss mode (apply-boss-client.py): no model to photograph yet
+  { const gi = S.gearById(id); if (!gi || gi.boss !== 'giant') { const bi = bossGearIcon(id); if (bi) return bi; } }   // boss mode (apply-boss-client.py): no model to photograph yet
   const key = id + '@' + profile.char, u = gearIconCache.get(key);
   if (u === undefined && !gearIconQueue.includes(key)) { gearIconQueue.push(key); if (gearIconQueue.length === 1) setTimeout(drainGearIcons, 0); }
   return `<img class="gi-ic" data-gi="${key}" alt="" src="${u || BLANK_IMG}">`;
@@ -1291,6 +1292,7 @@ function buildHeadGear(kind, teamColor, accent, P, fy, at, worn = {}) {
     const rr = (y) => Math.sqrt(Math.max(0.01, 1 - y * y)) * off;
     const b = mk(new THREE.CylinderGeometry(rr(d + w / 2), rr(d - w / 2), w, 36, 1, true), mat, 0, d * Math.cos(tilt), -d * Math.sin(tilt), fit); b.rotation.x = -tilt; return b;
   };
+  if (kind === 'giantStone') return gr;
   if (kind === 'bow') {   // two rounded lobes, a knot and two short tails, pinned beside the ear
     const bg = new THREE.Group(); gr.add(bg); bg.rotation.set(-0.3, 0.35, -0.45);
     if (at) bg.position.set(at[0] * P.sq[0] / 1.08, at[1] * fy, at[2] * P.sq[2] / 0.98); else bg.position.set(AX[0] * 0.45 * 1.08, AX[1] * 0.8 * 1.08, AX[2] * 0.4 * 1.08);
@@ -3023,7 +3025,7 @@ const fitClipTris = (ge, M, gF, lv) => { const ix = ge.index ? ge.index.array : 
 const FIT_MEMO = new Map();   // fit pass: remembered search results (character x outfit)
 const G10_MEMO = new Map();   /* g10a: item x item clearance results (character x hand x outfit, and character x hand x item pair) */
 /* g11: device fit cache v1 */
-const FIT_CACHE_BUILD = 'gear11-cache-v2-r11retain3-e8d0a6df3f86807e0f6ffc0bfe58174e';
+const FIT_CACHE_BUILD = 'gear11-cache-v2-r11retain3-e8d0a6df3f86807e0f6ffc0bfe58174e-bossgear-giant-r5-fit19';
 const FIT_CACHE_STORE = 'sp.fitMemoCache.v1';
 const FIT_CACHE_MAX = 300, FIT_CACHE_LIMIT = 1572864, FIT_CACHE_RECORD_LIMIT = 65536;
 const FIT_CACHE_TYPES = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array };
@@ -3134,6 +3136,13 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   FIT_CACHE_HIT = false;
   let fitCacheKeyForBuild = null, fitMemoForCache = null, g10MemoForCache = null;
   const GL = {}, GI = {}; { const set = S.gearSet(gearIds); for (const k in set) { GL[k] = set[k].col; GI[k] = set[k].id; } }   // worn gear: colour and item id per slot
+  const giantHead = /^bg[123]_head$/.test(GI.head);
+  const giantShirt = /^bg[123]_shirt$/.test(GI.shirt);
+  const giantShorts = /^bg[123]_pants$/.test(GI.shorts);
+  const giantRacket = /^bg[123]_racket$/.test(GI.racket);
+  if (giantShirt) GL.shirt = 0x395934;
+  if (giantShorts) GL.shorts = 0x35452e;
+  if (giantRacket) GL.racket = 0x5d6457;
   const h = hand === 'L' ? 1 : -1;   // racket side: +x = left hand, -x = right hand (model faces +z)
   const P = Object.assign({ size: 1, torso: [1, 1.08, 0.88], head: 1.18, sq: [1.08, 0.95, 0.98], lift: 0, headY: 0, snout: 'cat', eye: 'big', foot: 1 }, SHAPES[c.id] || {});
   teamColor = teamColor || 0xff7a59;
@@ -3142,7 +3151,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   root.add(body); body.scale.setScalar((scale || 1.0) * (1 + (P.size - 1) * 0.5));   // species size differences kept subtle
   const mBody = toon(c.body), mBelly = toon(c.belly), mDark = toon(0x2b2220), mEarIn = toon(c.earIn);
   const mEar = c.earCol ? toon(c.earCol) : mBody;
-  const mJersey = toon(teamColor), mTrim = toon(0xffffff), mShorts = toon(GL.shorts !== undefined ? GL.shorts : shadeHex(teamColor, -0.62)), mKit = GL.shirt !== undefined ? mJersey : toon(V.accent), mShirt = GL.shirt !== undefined ? toon(GL.shirt) : mJersey;   // a worn shirt colours the whole shirt; its trims then carry the team colour
+  const mJersey = toon(teamColor), mTrim = toon(0xffffff), mShorts = toon(GL.shorts !== undefined ? GL.shorts : shadeHex(teamColor, -0.62)), mKit = giantShirt ? toon(0x37562f) : GL.shirt !== undefined ? mJersey : toon(V.accent), mShirt = GL.shirt !== undefined ? toon(GL.shirt) : mJersey;   // a worn shirt colours the whole shirt; its trims then carry the team colour
   const mShoe = GL.shoes !== undefined ? toon(GL.shoes) : mTrim, mWristG = GL.wrist !== undefined ? toon(GL.wrist) : null;
   const limbMat = c.patches ? mDark : mBody;
   const pawMat = P.darkPaws ? toon(P.darkPaws) : limbMat;
@@ -3170,7 +3179,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
     const pk = ({ nj_pants: 'p_flex', hr_pants: 'p_flex', bc_pants: 'p_light', ry_pants: 'p_pro', as_pants: 'p_pro', pr_pants: 'p_pro', wz_pants: 'p_pro', cb_pants: 'p_pro', ch_pants: 'p_pro', wn_pants: 'p_flex', dv_pants: 'p_flex', rk_pants: 'p_flex', dt_pants: 'p_pro', rb_pants: 'p_pro', an_pants: 'p_pro', sm_pants: 'p_pro', dm_pants: 'p_flex', pk_pants: 'p_flex', be_pants: 'p_light', fa_pants: 'p_light', dn_pants: 'p_pro', po_pants: 'p_pro', bx_pants: 'p_pro', fb_pants: 'p_light' })[GI.shorts] || GI.shorts, tight = pk === 'p_flex';
     const lgLen = 0.08 + (pk === 'p_light' ? Math.min(L1 * 0.4, 0.05) : Math.min(L1 * 0.9, 0.12)), lgR = tight ? 0.092 : pk === 'p_pro' ? 0.138 : pk === 'p_light' ? 0.116 : 0.122;
     const lg = add(new THREE.CylinderGeometry(tight ? 0.096 : 0.1, lgR, lgLen, 16), mShorts, 0, 0.08 - lgLen / 2, 0, thigh); lg.rotation.z = s * 0.08;
-    if (!tight) { const lgHem = add(new THREE.TorusGeometry(lgR - 0.001, pk === 'p_pro' ? 0.013 : 0.009, 6, 20), pk === 'p_pro' ? toon(0x2a1f5a) : mTrim, 0, 0.08 - lgLen + 0.012, 0, thigh); lgHem.rotation.set(Math.PI / 2, s * 0.08, 0); noOL(lgHem); }
+    if (!tight && !giantShorts) { const lgHem = add(new THREE.TorusGeometry(lgR - 0.001, pk === 'p_pro' ? 0.013 : 0.009, 6, 20), pk === 'p_pro' ? toon(0x2a1f5a) : mTrim, 0, 0.08 - lgLen + 0.012, 0, thigh); lgHem.rotation.set(Math.PI / 2, s * 0.08, 0); noOL(lgHem); }
     if (pk === 'p_pro') { const st = add(new THREE.BoxGeometry(0.012, lgLen * 0.92, 0.05), toon(0x2a1f5a), s * 0.118, 0.08 - lgLen / 2, 0, thigh); st.rotation.z = s * 0.2; noOL(st); }
     if (pk === 'p_light') { const sl = add(new THREE.SphereGeometry(0.03, 8, 6), mTrim, s * 0.108, 0.08 - lgLen + 0.03, 0.01, thigh); sl.scale.set(0.35, 1.2, 1.3); noOL(sl); }
     add(new THREE.CapsuleGeometry(tight ? 0.081 : 0.078, Math.max(0.01, L1 - 0.04), 4, 12), tight ? mShorts : legMat, 0, -L1 / 2, -0.005, thigh);   // thigh
@@ -3955,7 +3964,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       const rt = add(new THREE.SphereGeometry(0.06, 10, 8), toon(0xffffff), sd * 0.03, 0, 0, wg2); rt.scale.set(1, 1.1, 0.5); noOL(rt);
     }
   }
-  const setHead = { nj_head: ['ninja', 0xc22a3a], bc_head: ['straw', 0xe0303a], pr_head: ['tricorn', 0xf2c230], as_head: ['astro', 0x4f8fe8], ry_head: ['royal', 0xfff3c4], hr_head: ['hero', 0xffd23f], wz_head: ['wizard', 0xf2c230], cb_head: ['cowboy', 0x3a2a1a], wn_head: ['beanie', 0xffffff], ch_head: ['chef', 0xdfe5ee], dv_head: ['diver', 0xff8a3d], rk_head: ['mohawk', 0x7dff9a], dt_head: ['deer', 0x5a3d22], rb_head: ['robot', 0xffd23f], an_head: ['halo', 0xffe18a], sm_head: ['kabuto', 0xf2c230], dm_head: ['horns', 0xffe9c4], be_head: ['antenna', 0xffd23f], dn_head: ['dino', 0xffd23f], po_head: ['police', 0xf2c230], fa_head: ['flowers', 0xffffff], pk_head: ['pumpkin', 0x4f8f3a], dc_head: ['mirror', 0xc9d2e0], bx_head: ['pad', 0xffffff], tt_head: ['turban', 0xf2c230], kn_head: ['hero', 0xc22a3a], ic_head: ['crown', 0xffffff], hu_head: ['cowboy', 0x5a3d22] }[GI.head];
+  const setHead = { nj_head: ['ninja', 0xc22a3a], bc_head: ['straw', 0xe0303a], pr_head: ['tricorn', 0xf2c230], as_head: ['astro', 0x4f8fe8], ry_head: ['royal', 0xfff3c4], hr_head: ['hero', 0xffd23f], wz_head: ['wizard', 0xf2c230], cb_head: ['cowboy', 0x3a2a1a], wn_head: ['beanie', 0xffffff], ch_head: ['chef', 0xdfe5ee], dv_head: ['diver', 0xff8a3d], rk_head: ['mohawk', 0x7dff9a], dt_head: ['deer', 0x5a3d22], rb_head: ['robot', 0xffd23f], an_head: ['halo', 0xffe18a], sm_head: ['kabuto', 0xf2c230], dm_head: ['horns', 0xffe9c4], be_head: ['antenna', 0xffd23f], dn_head: ['dino', 0xffd23f], po_head: ['police', 0xf2c230], fa_head: ['flowers', 0xffffff], pk_head: ['pumpkin', 0x4f8f3a], dc_head: ['mirror', 0xc9d2e0], bx_head: ['pad', 0xffffff], tt_head: ['turban', 0xf2c230], kn_head: ['hero', 0xc22a3a], ic_head: ['crown', 0xffffff], hu_head: ['cowboy', 0x5a3d22] }[GI.head] || (giantHead ? ['giantStone', 0x3f7a35] : null);
   // ---- outfit sets: shirt details and back pieces
   const decal = (geo, mat, x, y, lift, par) => { const z = chestZ(x, y), n = new THREE.Vector3(x / Math.pow(0.27 * tx, 2), (y - tc) / Math.pow(0.27 * ty, 2), z / Math.pow(0.27 * tz, 2)).normalize();
     const m = add(geo, mat, x + n.x * lift, y + n.y * lift, z + n.z * lift, par || up); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n); if (!par) { if (!geo.boundingBox) geo.computeBoundingBox(); const bb = geo.boundingBox; chestB.push({ c: new THREE.Vector3(x, y, z), R: Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.y, bb.max.y)) + 0.004, top: lift + Math.max(0, bb.max.z) + 0.0005 }); }   /* p110 */ return noOL(m); };
@@ -4436,7 +4445,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
     else if (P.wool && ['bandana', 'antenna', 'mirror', 'horns', 'flowers'].includes(hk)) { headGear.scale.x *= ['antenna', 'mirror', 'horns', 'bandana'].includes(hk) ? 1.12 : 1.07; if (hk === 'flowers') headGear.scale.z *= 1.07; else { headGear.scale.z *= 1.0 + (hk === 'bandana' ? 0.02 : 0); headGear.position.z += (0.006 + (hk === 'bandana' ? 0.004 : 0)) * P.sq[2]; } }   /* p158: bands lie on the wool */   /* p187 */   /* p192 */
     if (cover && c.ear !== 'bunny' && c.ear !== 'floppy' && c.id !== 'koala') for (const e of earAll) e.visible = false;   /* p170 */   /* round 7b: the chef hat hid the bunny's ears */
     if (['chef', 'pumpkin', 'beanie', 'turban', 'dino', 'visor', 'ninja', 'hero', 'robot', 'pad'].includes(hk) && c.id !== 'unicorn' /* p191 */) for (const h of hornParts) h.visible = false;   // round 4: not in the glass bubble any more (the bubble is made tall enough)   // the unicorn's horn: under closed hats and inside the glass bubble
-    if (cover) for (const m of maneTop.concat(markTop)) m.visible = false;
+    if (cover || giantHead) for (const m of maneTop.concat(markTop)) m.visible = false;
     if (hk === 'royal' && c.id === 'duck') for (const m of markTop) m.visible = false;   /* p160: the duck's curl goes under the velvet cap (for all characters it also hid the penguin's side tufts and the koala's twig) */
     if (hk === 'crown' || hk === 'royal') { if (c.id === 'unicorn') { /* p171: normal size, seated behind the horn by the fit pass */ if (GI.head === 'ic_head') headGear.traverse((o) => { if (o.isGroup && o.position.y === 0.84 && o.rotation.x === -0.1) { o.scale.y *= 1.3; o.scale.x *= 1.1; o.scale.z *= 1.1; } }); } else if (P.eye === 'frog') { headGear.scale.set(0.8, 1.45, 0.8); headGear.position.y -= hk === 'royal' ? 0.035 : 0.045; } }   // fit 2026-11-22: seated on the head (it hovered 3-4 cm)   // crown: wide enough to ring the horn; tall and narrow between the frog's eyes
     if (hk === 'mohawk') for (const m of maneAll) m.visible = false; }   // a mohawk takes the place of the mane down the back of the head   // top locks of the mane, hair tuft, crest, curl, leaf sprig: under the hat
@@ -4554,10 +4563,10 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   const throat = add(new THREE.ConeGeometry(0.032, 0.09, 8), mJersey, 0, -0.53, 0, wrist); noOL(throat); // T-joint
   // racket head. Gear: r_light = slim teardrop, r_heavy = thick frame with weights at the top, r_pro = black and gold with tinted strings
   const rkS = ({ bc_racket: ['r_light', 'rings', 0xffffff], wn_racket: ['r_light', 'rings', 0xffffff], dv_racket: ['r_light', 'leaf', 0xff7a9a], be_racket: ['r_light', 'rings', 0x23232b], nj_racket: ['r_light', 'guard', 0xc22a3a], pr_racket: ['r_heavy', 'gem', 0xf2c230], cb_racket: ['r_heavy', 'star', 0xf2c230], ch_racket: ['r_heavy', 'rings', 0xc9d2e0], rk_racket: ['r_heavy', 'spikes', 0xc9d2e0], dt_racket: ['r_light', 'guard', 0x5a3d22], po_racket: ['r_heavy', 'star', 0xf2c230], pk_racket: ['r_heavy', 'leaf', 0x4f8f3a], as_racket: ['r_heavy', 'flame', 0xff8a3d], ry_racket: ['r_pro', 'gem', 0xc22a3a], hr_racket: ['r_heavy', 'star', 0xffd23f], wz_racket: ['r_light', 'star', 0xffe18a], rb_racket: ['r_heavy', 'cog', 0x5ad1ff], dn_racket: ['r_heavy', 'teeth', 0xffffff], fa_racket: ['r_light', 'bow', 0xffffff], an_racket: ['r_light', 'wings', 0xffe18a], sm_racket: ['r_pro', 'guard', 0xf2c230], dm_racket: ['r_pro', 'horns', 0xffb84d], kn_racket: ['r_pro', 'guard', 0x3f6fd9], ic_racket: ['r_light', 'gem', 0xffffff] })[GI.racket];   // set rackets: [frame shape, ornament, accent colour]
-  const rk = rkS ? rkS[0] : GI.racket, fTube = rk === 'r_light' ? 0.011 : rk === 'r_heavy' ? 0.025 : rk === 'r_pro' ? 0.018 : 0.016, fSx = rk === 'r_light' ? 0.72 : rk === 'r_heavy' ? 0.86 : 0.8, fSy = rk === 'r_light' ? 1.2 : rk === 'r_heavy' ? 1.08 : 1.12;
+  const rk = giantRacket ? 'r_heavy' : rkS ? rkS[0] : GI.racket, fTube = rk === 'r_light' ? 0.011 : rk === 'r_heavy' ? 0.025 : rk === 'r_pro' ? 0.018 : 0.016, fSx = rk === 'r_light' ? 0.72 : rk === 'r_heavy' ? 0.86 : 0.8, fSy = rk === 'r_light' ? 1.2 : rk === 'r_heavy' ? 1.08 : 1.12;
   const frame = add(new THREE.TorusGeometry(0.15, fTube, 8, 32), toon(rk === 'r_pro' ? 0x23202e : GL.racket !== undefined ? GL.racket : 0x2f2f3a), 0, -0.71, 0, wrist); frame.scale.set(fSx, fSy, 1);   // string face looks forward (toward the net) like a forehand grip
   const paint = add(new THREE.TorusGeometry(0.15, rk === 'r_pro' ? 0.011 : 0.007, 6, 32, Math.PI * (rk === 'r_pro' ? 1.25 : 0.9)), rk === 'r_pro' ? toon(GL.racket) : rk ? mTrim : mJersey, 0, -0.71, 0, wrist); paint.scale.set(fSx * 1.05, fSy * 1.035, 1.12); paint.rotation.set(0, 0, Math.PI * (rk === 'r_pro' ? 0.875 : 1.05)); noOL(paint);
-  if (rk === 'r_heavy') for (const sd of [-1, 1]) noOL(add(new THREE.SphereGeometry(0.03, 10, 8), toon(0x3a3a46), sd * 0.085, -0.71 - 0.135, 0, wrist));
+  if (rk === 'r_heavy' && !giantRacket) for (const sd of [-1, 1]) noOL(add(new THREE.SphereGeometry(0.03, 10, 8), toon(0x3a3a46), sd * 0.085, -0.71 - 0.135, 0, wrist));
   if (rk === 'r_pro') { const gl = add(new THREE.TorusGeometry(0.15, 0.03, 6, 32), new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0.22, depthWrite: false }), 0, -0.71, 0, wrist); gl.scale.set(fSx, fSy, 0.4); noOL(gl); noOL(add(new THREE.CylinderGeometry(0.0125, 0.0095, 0.34, 8), toon(GL.racket), 0, -0.34, 0, wrist)); }
   const strings = add(new THREE.CircleGeometry(0.145, 22), new THREE.MeshBasicMaterial({ map: stringTex, color: rk === 'r_pro' ? 0xffe9a8 : rk === 'r_light' ? 0xd8f3ff : rk === 'r_heavy' ? 0xffd0c8 : 0xffffff, transparent: true, opacity: rk ? 0.92 : 0.8, side: THREE.DoubleSide, depthWrite: false }), 0, -0.71, 0, wrist);
   strings.scale.set(fSx, fSy, 1);
@@ -4578,6 +4587,8 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       case 'bow': for (const sd of [-1, 1]) { const lb = W(new THREE.ConeGeometry(0.035, 0.065, 4), ac, sd * 0.04, thr + 0.03, 0, true); lb.rotation.z = sd * Math.PI / 2; lb.scale.z = 0.45; } W(new THREE.SphereGeometry(0.016, 8, 6), toon(0xffd23f), 0, thr + 0.03, 0.01); break;
     }
   }
+  bossGearNative(gearIds, { P, c, headGear, wrist, frame, paint, throat, collar2, strings, up, upH,
+    shoulders: h < 0 ? [A.sh, F.sh] : [F.sh, A.sh], backG, tc, tx, ty, tz, bz, surfZ, feet });
   addOutlines(body, 0.018);
   backG.traverse((o) => {
     if (o.isMesh && o.geometry?.type === 'TorusGeometry' && o.geometry.parameters.radius >= .25) o.renderOrder = 6;
@@ -4749,7 +4760,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
         // round 2: the ITEM is seated where it crosses the visible ears / horn / mane / crest least. Six seatings are measured.
         const parts = sticking.slice(); for (const m of maneAll.concat(markTop)) { let vis = true; for (let q = m; q && q !== root; q = q.parent) if (!q.visible) vis = false; if (vis) m.traverse((o) => { if (o.isMesh && !o.userData.isOutline && o.visible && !parts.includes(o)) parts.push(o); }); }
         const coversEars = ['visor', 'ninja', 'straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'beanie', 'kabuto', 'police', 'pumpkin', 'hero', 'turban', 'dino', 'pad', 'robot', 'deer'].includes(hkind);
-        if (parts.length && (c.ear !== 'bunny' || hkind === 'crown' || hkind === 'royal') && (!coversEars || c.id === 'unicorn' || c.ear === 'floppy') && !(hkind === 'diver' && P.eye !== 'frog' && !GI.face)) {
+        if (!giantHead && parts.length && (c.ear !== 'bunny' || hkind === 'crown' || hkind === 'royal') && (!coversEars || c.id === 'unicorn' || c.ear === 'floppy') && !(hkind === 'diver' && P.eye !== 'frog' && !GI.face)) {
           const gm = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.isOutline) gm.push(m); });
           const gtri = gm.reduce((sm, m) => sm + (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3, 0), rdiv = gtri > 6000 ? 8 : 24;   // heavy head items: fewer rays
           const segG = gm.map((m) => { const ge = m.geometry; if (!ge.boundingSphere) ge.computeBoundingSphere(); return { m, pa: ge.attributes.position.array, ix: ge.index ? ge.index.array : null, n: ge.index ? ge.index.count : ge.attributes.position.count, bs: ge.boundingSphere, inv: new THREE.Matrix4(), cull: m.material.side === THREE.FrontSide, back: m.material.side === THREE.BackSide }; }), sA = new THREE.Vector3(), sB = new THREE.Vector3();   /* p165: yes / no segment test, first hit ends it */
@@ -4897,9 +4908,9 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
             const hem = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true), 40, 0.0075 / hsc, 5, true), hemM); hem.userData.noOutline = true; headGear.add(hem); }
           root.updateMatrixWorld(true); } }
       { const hk3 = hkind || (GI.head === 'h_focus' ? 'visor' : '');   /* p151: real ear openings in closed hats (bunny, dog) */
-        const COVER = ['visor', 'ninja', 'straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'beanie', 'kabuto', 'police', 'pumpkin', 'hero', 'turban', 'dino', 'pad', 'robot', 'deer'], cutEars = (((c.ear === 'bunny' && !V.lop) || c.ear === 'floppy' || c.id === 'koala') && COVER.includes(hk3)) || (c.ear === 'bunny' && !V.lop && hkind === 'royal'), cutHair = c.id === 'unicorn' && hkind !== 'astro' && hkind !== 'halo', band9 = GI.head === 'h_band' || ['antenna', 'mirror', 'horns', 'flowers'].includes(hkind), cutNew = (band9 || hkind === 'crown' || hkind === 'royal') && c.ear !== 'bunny';   /* p161 */   // unicorn: the mane locks / forelock lie OVER a band and come out of a slot at the back of a hood
-        const cutSheep = c.id === 'sheep' && COVER.includes(hk3) && hk3 !== 'chef' && hk3 !== 'tricorn';   /* p163: openings for the curled horns */
-        if (fittedFrogHat && memo.frogTilt) { let fc = memo.frogCut; const ms = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.fitHem) ms.push(m); });   /* p182: openings for the eye domes */   /* h02: hulls too */
+        const COVER = ['visor', 'ninja', 'straw', 'tricorn', 'wizard', 'cowboy', 'chef', 'beanie', 'kabuto', 'police', 'pumpkin', 'hero', 'turban', 'dino', 'pad', 'robot', 'deer'], cutEars = giantHead || (((c.ear === 'bunny' && !V.lop) || c.ear === 'floppy' || c.id === 'koala') && COVER.includes(hk3)) || (c.ear === 'bunny' && !V.lop && hkind === 'royal'), cutHair = c.id === 'unicorn' && hkind !== 'astro' && hkind !== 'halo', band9 = GI.head === 'h_band' || ['antenna', 'mirror', 'horns', 'flowers'].includes(hkind), cutNew = giantHead || (band9 || hkind === 'crown' || hkind === 'royal') && c.ear !== 'bunny';   /* p161 */   // unicorn: the mane locks / forelock lie OVER a band and come out of a slot at the back of a hood
+        const cutSheep = c.id === 'sheep' && (giantHead || COVER.includes(hk3)) && hk3 !== 'chef' && hk3 !== 'tricorn';   /* p163: openings for the curled horns */
+        if ((giantHead && P.eye === 'frog') || (fittedFrogHat && memo.frogTilt)) { let fc = memo.frogCut; const ms = []; headGear.traverse((m) => { if (m.isMesh && !m.userData.fitHem) ms.push(m); });   /* p182: openings for the eye domes */   /* h02: hulls too */
           if (hkind === 'turban') { root.updateMatrixWorld(true); const iH = new THREE.Matrix4().copy(hs.matrixWorld).invert(), mT = new THREE.Matrix4(), iT = new THREE.Matrix4(), ax = 0.34 * P.sq[0], ay = 0.34 * P.sq[1], az = 0.34 * P.sq[2];   /* g10b: the cloth on the crown lies on the flat skull of the frog (lowered with the rolls it sank to the skull: the dark patch on the frog's crown showed through it from behind) */
             for (const m of ms) { if (m.geometry.type !== 'SphereGeometry') continue; const pa = m.geometry.attributes.position; mT.multiplyMatrices(iH, m.matrixWorld); iT.copy(mT).invert(); let ch = false;
               for (let i = 0; i < pa.count; i++) { fq.fromBufferAttribute(pa, i).applyMatrix4(mT); const R = Math.sqrt((fq.x / ax) ** 2 + (fq.y / ay) ** 2 + (fq.z / az) ** 2); if (R < 1.06 && R > 0.3) { fq.multiplyScalar(1.06 / R).applyMatrix4(iT); pa.setXYZ(i, fq.x, fq.y, fq.z); ch = true; } }
@@ -5936,6 +5947,13 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       if (cuts === 'hide') { for (const m of fm) m.visible = false; }
       else if (cuts) cuts.forEach((c9, i) => { if (c9 && fm[i]) gCutGeo(fm[i], c9); }); }
   }
+  if (/^bg[123]_back$/.test(GI.back) && GI.shirt && !giantShirt)
+    bossFitArmorLayers({ root, backG, waist:up, torso, collar, hem, fitSlab:true, memo:fitMemoForCache });
+  if ((giantShirt || giantShorts) && (GI.back || GI.neck || (giantShorts && GI.shirt && !giantShirt) || (giantShirt && GI.head === 'as_head')))
+    bossFitArmorLayers({root, neckG, backG, shirt:giantShirt, shorts:giantShorts,
+      back:GI.back, neck:GI.neck, memo:fitMemoForCache,
+      waist:giantShorts && GI.shirt && !giantShirt ? up : null, torso, collar, hem,
+      helmet:giantShirt && GI.head === 'as_head' ? headGear : null});
   fitCachePut(fitCacheKeyForBuild, fitMemoForCache, g10MemoForCache);
   for (const gg of [headGear, faceG, neckG, backG]) mergeStaticGroup(gg);
   root.traverse((m) => { if (m.isMesh && !m.userData.isOutline && !(m.material && m.material.transparent)) m.castShadow = true; });
@@ -6025,6 +6043,12 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   }
   for (const leg of legs) SPAnim.legIK(mdl, leg, new THREE.Vector3(leg.hx, ankleY, 0.03), 0, 0);   // stand: feet flat on the floor
   setArm(mdl, 'arm', POSE.ready, 0, 0); setArm(mdl, 'free', FREE.rest, 0, 0);
+  // Opening the elbow keeps the Giant oval clear of any visible head gear.
+  if (giantRacket && GI.head && !giantHead) {
+    mdl.brimReady = true;
+    mdl.fitReady = mixPose(POSE.ready, POSE.hitLo, 0.7);
+    if (!displayPose) setArm(mdl, 'arm', mdl.fitReady, 0, 0);
+  }
   // secondary motion: tail and soft ears lag behind the body like springs (call once per frame after posing)
   const sp = { x: 0, vx: 0, z: 0, vz: 0, e: 0, ve: 0, prev: null, pyaw: null };
   const wpos = new THREE.Vector3(), wq = new THREE.Quaternion(), hq = new THREE.Quaternion(), eul = new THREE.Euler();
@@ -8395,7 +8419,8 @@ function animateAthlete(a, md, dt, t, m) {
     mdl.body.position.y = 0;
     mdl.body.rotation.x = 0; mdl.body.rotation.z = 0;
     SPAnim.apply(mdl, SPAnim.sample(name, clipTime), { noJump: true });
-    if (RO[0]) mdl.arm.rotation.z += RO[0] * mdl.h;   // the clip snaps the racket arm to POSE.ready: same clearance as RDY
+    if (mdl.brimReady) setArm(mdl, 'arm', mdl.fitReady, 0, 0);
+    else if (RO[0]) mdl.arm.rotation.z += RO[0] * mdl.h;   // the clip snaps the racket arm to POSE.ready: same clearance as RDY
     if(md.readyHandoff) {
       const handoff=md.readyHandoff, u=clamp(handoff.elapsed/0.22,0,1), blend=u*u*(3-2*u);
       for(const prev of handoff.nodes) {
@@ -9903,6 +9928,539 @@ $('copyLink').onclick = () => {
   (navigator.clipboard ? navigator.clipboard.writeText(link) : Promise.reject(new Error('no clipboard'))).then(() => toast('Đã sao chép link', link), () => toast('Link phòng', link));
 };
 
+/* Giant Moss gear. Geometry is built in the native item spaces before fitting. */
+const BOSSGEAR_NATIVE_MARK = 'bossgear native giant 2026-12-05';
+
+function bossFitArmorLayers(rig) {
+  const { root, neckG, backG, shirt, shorts, neck, back, memo, waist, helmet } = rig;
+  const slab = rig.fitSlab;
+  if (!slab && (!(shirt || shorts) || !(neck || back || waist || helmet))) return;
+  root.updateMatrixWorld(true);
+  const collect = (group, predicate) => {
+    const out = [];
+    group.traverseVisible(o => {
+      if (o.isMesh && !o.userData.isOutline && o.material !== OUTLINE &&
+          !o.material.transparent && o.geometry.attributes.position && predicate(o)) out.push(o);
+    });
+    return out;
+  };
+  const shirtMeshes = shirt ? collect(root, o => o.userData.bossGearSlot === 'shirt') : [];
+  const skirtMeshes = shorts ? collect(root, o => o.userData.bossGearSlot === 'shorts') : [];
+  const targets = slab ? collect(backG, o => o.userData.bossGearSlot === 'back')
+                       : [...skirtMeshes, ...shirtMeshes];
+  const memoKey = slab ? 'bossSlabCuts' : 'bossArmorCuts';
+  const applyCut = (m, cut) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(cut[0], 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(cut[1], 3));
+    for (const child of m.children)
+      if (child.isMesh && child.geometry === m.geometry) child.geometry = g;
+    m.geometry = g;
+    if (!cut[0].length) m.visible = false;
+  };
+  const obstacles = [];
+  if (waist) obstacles.push(...waist.children.filter(o => o.isMesh && o.visible &&
+    !o.userData.isOutline && !o.userData.bossGearSlot && o.material !== OUTLINE &&
+    !o.material.transparent && ['TorusGeometry', 'BoxGeometry', 'CircleGeometry', 'SphereGeometry', 'TubeGeometry'].includes(o.geometry.type) &&
+    o !== rig.torso && (slab || (o !== rig.collar && o !== rig.hem))));
+  if (helmet) obstacles.push(...collect(helmet, () => true));
+  if (neck) obstacles.push(...collect(neckG, () => true));
+  if (back) obstacles.push(...collect(backG, () => true));
+  const inverse = root.matrixWorld.clone().invert();
+  // Stored cuts are only valid where the neighbours lie as they did when the
+  // cuts were made: a strap is laid again at every build and can land
+  // elsewhere (another player scale), so the record carries their positions.
+  const cutSig = (() => {
+    let h = 2166136261 >>> 0;
+    const v = new THREE.Vector3(), mx = new THREE.Matrix4();
+    const mix = n => { h ^= n & 0xffff; h = Math.imul(h, 16777619) >>> 0; };
+    for (const group of [obstacles, targets]) for (const m of group) {
+      const pos = m.geometry.attributes.position, step = Math.max(1, Math.floor(pos.count / 96));
+      mx.multiplyMatrices(inverse, m.matrixWorld);
+      mix(pos.count);
+      for (let i = 0; i < pos.count; i += step) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(mx);
+        mix(Math.round(v.x * 250)); mix(Math.round(v.y * 250)); mix(Math.round(v.z * 250));
+      }
+    }
+    return h;
+  })();
+  if (memo && memo[memoKey]?.length === targets.length && memo[memoKey + 'Sig'] === cutSig) {
+    memo[memoKey].forEach((cut, i) => { if (cut) applyCut(targets[i], cut); });
+    return;
+  }
+  const coords = mesh => {
+    const pos = mesh.geometry.attributes.position, ix = mesh.geometry.index;
+    const matrix = new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld);
+    const points = Array.from({length: pos.count}, (_, i) =>
+      new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(matrix));
+    const triangles = [];
+    for (let i = 0, n = ix ? ix.count : pos.count; i < n; i += 3) {
+      const [a,b,c] = [i,i+1,i+2].map(j => points[ix ? ix.getX(j) : j]);
+      const t = new THREE.Triangle(a,b,c);
+      const box = new THREE.Box3().setFromPoints([a,b,c]);
+      triangles.push({t,box});
+    }
+    return triangles;
+  };
+  
+  const margin = neck === 'n_pearl' ? 0.040 : 0.014, cell = 0.035;
+  const cellId=(x,y,z)=>(x+128)*65536+(y+128)*256+z+128;
+  const range = (b,fn) => {
+    for(let x=Math.floor(b.min.x/cell);x<=Math.floor(b.max.x/cell);x++)
+      for(let y=Math.floor(b.min.y/cell);y<=Math.floor(b.max.y/cell);y++)
+        for(let z=Math.floor(b.min.z/cell);z<=Math.floor(b.max.z/cell);z++) fn(cellId(x,y,z));
+  };
+  const index = new Map();
+  const register = (meshes) => {
+    for (const m of meshes) for (const rec of coords(m)) {
+      rec.box.expandByScalar(margin);
+      range(rec.box, key => { if(!index.has(key))index.set(key,[]);index.get(key).push(rec); });
+    }
+  };
+  const trim = m => {
+    const g=m.geometry, pa=g.attributes.position, na=g.attributes.normal, ix=g.index;
+    const matrix=new THREE.Matrix4().multiplyMatrices(inverse,m.matrixWorld);
+    const input=Array.from({length:pa.count},(_,i)=>{
+      const p=new THREE.Vector3().fromBufferAttribute(pa,i);
+      return {p,n:new THREE.Vector3().fromBufferAttribute(na,i),w:p.clone().applyMatrix4(matrix)};
+    });
+    const bounds = new THREE.Box3(), marks = new Set(), P=[],N=[];
+    let touched=false;
+    const midpoint = (a,b)=>({p:a.p.clone().lerp(b.p,.5),w:a.w.clone().lerp(b.w,.5),n:a.n.clone().lerp(b.n,.5).normalize()});
+    const append = (a,b,c)=>{for(const v of [a,b,c]){P.push(v.p.x,v.p.y,v.p.z);N.push(v.n.x,v.n.y,v.n.z);}};
+    const visit = (a,b,c,obstacles,level)=>{
+      bounds.setFromPoints([a.w,b.w,c.w]).expandByScalar(margin);
+      const near=obstacles.filter(o=>bounds.intersectsBox(o.box)&&bounds.intersectsTriangle(o.t));
+      if(!near.length){append(a,b,c);return;}
+      touched=true;
+      const la=a.w.distanceToSquared(b.w),lb=b.w.distanceToSquared(c.w),lc=c.w.distanceToSquared(a.w);
+      if(level>=10||Math.max(la,lb,lc)<.018*.018)return;
+      if(la>=lb&&la>=lc){const d=midpoint(a,b);visit(a,d,c,near,level+1);visit(d,b,c,near,level+1);}
+      else if(lb>=lc){const d=midpoint(b,c);visit(a,b,d,near,level+1);visit(a,d,c,near,level+1);}
+      else{const d=midpoint(c,a);visit(a,b,d,near,level+1);visit(d,b,c,near,level+1);}
+    };
+    for(let i=0,n=ix?ix.count:pa.count;i<n;i+=3){
+      const [a,b,c]=[i,i+1,i+2].map(j=>input[ix?ix.getX(j):j]);
+      bounds.setFromPoints([a.w,b.w,c.w]).expandByScalar(margin);
+      marks.clear();range(bounds,key=>{for(const rec of index.get(key)||[])marks.add(rec);});
+      visit(a,b,c,[...marks],0);
+    }
+    return touched ? [new Float32Array(P), new Float32Array(N)] : null;
+  };
+  register(obstacles);
+  const cuts = targets.map(trim);
+  cuts.forEach((cut, i) => { if (cut) applyCut(targets[i], cut); });
+  if (memo) { memo[memoKey] = cuts; memo[memoKey + 'Sig'] = cutSig; }
+}
+
+function bossGearNative(ids, rig) {
+  const items = {};
+  for (const id of ids || []) {
+    const item = S.gearById(id);
+    if (item && item.boss === 'giant') items[item.slot] = item;
+  }
+  if (!Object.keys(items).length) return;
+  const { P, c, tx, ty, tz, tc, surfZ, headGear, wrist, up, upH, backG } = rig;
+  // Exposed slabs lighten with each tier. Lichen, recessed slate and vines
+  // retain their own values so seams remain visible from the match camera.
+  const palettes = [
+    [0x969d8c, 0x5d655a, 0x7b8273, 0x78ac51, 0x497a3c],
+    [0xa9b3a6, 0x59675d, 0x84958a, 0x91c45e, 0x447e40],
+    [0xb7b9a7, 0x565f56, 0x879385, 0xa0c96a, 0x3c7441]
+  ];
+  const vine = toon(0x466532);
+  let stone, slate, shale, moss, darkMoss;
+  const bark = toon(0x705039), amber = toon(0xf2c230), capRed = toon(0xc46642);
+  const tau = Math.PI * 2;
+  let slot;
+  const selectSlot = (name) => {
+    slot = name;
+    const palette = palettes[items[slot].tier - 1];
+    stone = toon(palette[0]);
+    slate = toon(palette[1]);
+    shale = toon(palette[2]);
+    moss = toon(palette[3]);
+    darkMoss = toon(palette[4]);
+  };
+  const add = (parent, geo, mat, x, y, z, outline = true) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.userData.bossGearSlot = slot;
+    if (!outline) mesh.userData.noOutline = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  const rock = (parent, mat, x, y, z, rx, ry, rz, outline = true) => {
+    const mesh = add(parent, new THREE.DodecahedronGeometry(1, 0), mat, x, y, z, outline);
+    mesh.scale.set(rx, ry, rz);
+    return mesh;
+  };
+  const leaf = (parent, mat, x, y, z, width, height, depth, angle) => {
+    const mesh = add(parent, new THREE.SphereGeometry(1, 7, 5), mat, x, y, z, false);
+    mesh.scale.set(width, height, depth);
+    mesh.rotation.z = angle;
+    return mesh;
+  };
+  const mushroom = (parent, x, y, z, r) => {
+    add(parent, new THREE.CylinderGeometry(r * 0.35, r * 0.45, r, 6), bark, x, y + r * 0.38, z, false);
+    add(parent, new THREE.SphereGeometry(r, 9, 5, 0, tau, 0, Math.PI / 2), capRed, x, y + r * 0.8, z, false).scale.y = 0.72;
+  };
+  const band = (parent, radius, tube, mat, x, y, z, sx, sz) => {
+    const mesh = add(parent, new THREE.TorusGeometry(radius, tube, 5, 20), mat, x, y, z, false);
+    mesh.rotation.x = Math.PI / 2;
+    mesh.scale.set(sx, sz, 1);
+    return mesh;
+  };
+  const rune = (parent, x, y, z, w, h, facingBack = false) => {
+    const mesh = add(parent, new THREE.OctahedronGeometry(1), amber, x, y, z, false);
+    mesh.scale.set(w, h, 0.009);
+    mesh.rotation.y = facingBack ? Math.PI : 0;
+  };
+
+  // A shallow, closed plate follows the garment on both faces. The inner
+  // rim seats on the cloth; the bevel and crown bring out its facets.
+  const rearPlate = (parent, material, outline, surface, thickness) => {
+    const points = outline.map(([x,y]) => new THREE.Vector2(x,y));
+    if (!THREE.ShapeUtils.isClockWise(points)) points.reverse();
+    const center = points.reduce((sum,p) => sum.add(p), new THREE.Vector2()).divideScalar(points.length);
+    const positions = [], triangles = [];
+    const vertex = (x,y,lift) => positions.push(x,y,surface(x,y)-lift);
+    for (const [scale,lift] of [[1,-0.003],[1,thickness * 0.53],[0.82,thickness]]) {
+      for (const p of points) vertex(center.x + scale*(p.x-center.x),center.y + scale*(p.y-center.y),lift);
+    }
+    const n = points.length;
+    vertex(center.x,center.y,thickness * 1.24);
+    vertex(center.x,center.y,-0.003);
+    for (let i=0; i<n; i++) {
+      const j=(i+1)%n;
+      triangles.push(3*n,2*n+i,2*n+j,3*n+1,j,i);
+      for (const k of [0,n]) triangles.push(k+i,k+j,k+n+j,k+i,k+n+j,k+n+i);
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geom.setIndex(triangles);
+    const faceted = geom.toNonIndexed();
+    faceted.computeVertexNormals();
+    const panel = add(parent,faceted,material,0,0,0,false);
+    panel.userData.bossRearPlate = true;
+    return panel;
+  };
+
+  if (items.head) {
+    selectSlot('head');
+    const tier = items.head.tier;
+    const dome = new THREE.Group();
+    // Sheep wool already expands the skull envelope. Keep the cap close enough
+    // to the visible wool that its rim does not enter the head probe.
+    const wool = P.wool ? 1.28 : 1;
+    dome.scale.set(...P.sq.map(axis => axis * 0.34 * wool));
+    dome.rotation.x = -0.19;
+    if (P.wool) dome.position.y = 0.041;
+    headGear.add(dome);
+    // The six slabs share a dark, solid rim and sub-shell. Raised faces reveal
+    // narrow seams around the crown. Stone and moss use the same skull axes.
+    const skin = (material, radius, start, arc, polar, length, segments, rows) =>
+      add(dome, new THREE.SphereGeometry(radius, segments, rows, start, arc, polar, length),
+          material, 0, 0, 0, false);
+    const rim = 1.33, phase = Math.PI / 6;
+    skin(slate, 1.053, 0, tau, 0, rim + 0.03, 36, 9);
+    for (let i = 0; i < 6; i++) {
+      const at = phase + i * tau / 6;
+      skin(i % 3 === 1 ? shale : stone, 1.085, at + 0.022, tau / 6 - 0.044, 0.09, rim - 0.19, 6, 5);
+    }
+    skin(shale, 1.09, 0, tau, rim - 0.085, 0.092, 36, 2);
+    const ringRadius = 1.09 * Math.sin(rim);
+    const rimLip = add(dome, new THREE.CylinderGeometry(ringRadius, ringRadius * 0.99, 0.066, 36, 1, true),
+      slate, 0, 1.09 * Math.cos(rim) - 0.025, 0, false);
+    rimLip.material = slate;
+    const rimBase = add(dome, new THREE.RingGeometry(ringRadius - 0.075, ringRadius, 36), slate,
+      0, 1.09 * Math.cos(rim) - 0.055, 0, false);
+    rimBase.rotation.x = Math.PI / 2;
+    skin(darkMoss, 1.10, 0, tau, 0, 0.50, 30, 4);
+    for (let i = 0; i < 5; i++) {
+      const a = i * tau / 5;
+      skin(i % 2 ? darkMoss : moss, 1.108, a, 1.23, 0.06, (tier >= 2 ? 0.69 : 0.47) + (i % 3) * 0.08, 7, 5);
+    }
+    for (const side of [-1, 1]) {
+      leaf(dome, moss, side * 0.085, 1.14, 0.02, 0.075, 0.16, 0.06, -side * 0.9);
+    }
+    if (tier >= 2) mushroom(dome, -0.17, 1.084, 0.04, 0.13);
+    if (tier >= 3) {
+      const medallion = rock(dome, slate, 0, 0.44, 0.985, 0.23, 0.17, 0.058, false);
+      medallion.rotation.x = -0.39;
+      const gem = add(dome, new THREE.OctahedronGeometry(1), amber, 0, 0.44, 1.022, false);
+      gem.scale.set(0.14, 0.11, 0.036);
+      gem.rotation.x = -0.39;
+    }
+  }
+
+  if (items.racket) {
+    selectSlot('racket');
+    const tier = items.racket.tier;
+    const { frame, paint, throat, collar2, strings } = rig;
+    // The stock heavy racket was built with its original torus, string texture
+    // and wrist space. The serve planner locates this same CircleGeometry.
+    frame.material = slate;
+    paint.material = moss;
+    throat.material = stone;
+    collar2.material = vine;
+    strings.material.color.setHex(0xffedc5);
+    for (const m of wrist.children) {
+      if (!m.isMesh) continue;
+      m.userData.bossGearSlot = slot;
+      if (m.geometry.type === 'CylinderGeometry') {
+        m.material = m.position.y === 0 ? slate : m === collar2 ? vine : bark;
+      }
+    }
+    const center = frame.position, rx = frame.geometry.parameters.radius * frame.scale.x;
+    const ry = frame.geometry.parameters.radius * frame.scale.y;
+    for (let i = 0; i < 6; i++) {
+      const a = i * tau / 6 + 0.06;
+      const wrap = add(wrist, new THREE.TorusGeometry(0.15, 0.0265, 7, 5, tau / 6 - 0.11),
+        i % 2 ? shale : stone, center.x, center.y, center.z, false);
+      // Apply the angle to the local circle before its elliptic scale.
+      wrap.geometry.rotateZ(a);
+      wrap.scale.copy(frame.scale);
+    }
+    for (const side of [-1, 1]) {
+      leaf(wrist, moss, side * rx * 0.87, center.y - ry * 0.50, 0.014,
+        0.024, 0.042, 0.017, -side * 0.45);
+    }
+    rock(wrist, slate, 0, 0, 0, 0.027, 0.018, 0.027, false);
+    const path = [];
+    const turns = tier >= 2 ? 5 : 3;
+    for (let i = 0; i <= turns * 8; i++) {
+      const a = i * tau / 8;
+      path.push(new THREE.Vector3(0.0105 * Math.cos(a), -0.174 - 0.33 * i / (turns * 8), 0.0105 * Math.sin(a)));
+    }
+    add(wrist, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), turns * 8, 0.0045, 4), darkMoss, 0, 0, 0, false);
+    if (tier >= 2) leaf(wrist, darkMoss, -rx * 0.98, center.y - 0.018, 0.012, 0.014, 0.034, 0.016, 0.20);
+    if (tier >= 3) rune(wrist, 0, -0.54, 0.022, 0.017, 0.025);
+  }
+
+  if (items.shirt) {
+    selectSlot('shirt');
+    const tier = items.shirt.tier;
+    // The shoulder plates mount on the cuirass when a back strap shares the arm hinge.
+    // The hamster's short, wide torso brings the kilt's front tile up under the
+    // chest stone: with the kilt on, the stone is a little shorter and higher.
+    const squat = c.id === 'hamster' && items.shorts;
+    rock(up, stone, 0, tc + (squat ? 0.032 : 0.025), surfZ(tc + 0.025) - 0.004, 0.199 * tx, (squat ? 0.121 : 0.131) * ty, 0.049);
+    const bellyY = items.shorts ? tc - 0.046 * ty : tc - 0.103;
+    rock(up, shale, 0, bellyY, surfZ(bellyY) - 0.005, 0.170 * tx, (items.shorts ? 0.045 : 0.081) * ty, 0.041);
+    const backEquipped = ids.some(id => id === 'as_head' || S.gearById(id)?.slot === 'back');
+    // The weighted wrist cuff sits at the shoulder hinge in the build pose.
+    // Give the stone shoulder a small outward relief only for that mixed outfit.
+    const wristGear = ids.some(id => S.gearById(id)?.slot === 'wrist');
+    const shoulderClear = wristGear ? 0.75 : 1;
+    const shoulderX = wristGear ? 0.155 : 0.214;
+    const shoulderScale = (P.wool ? 0.55 : 1) * (backEquipped ? 0.6 : 1);
+    const offset = backEquipped ? 0.06 : 0;
+    for (const side of [-1, 1]) {
+      const plate = rock(up, stone, side * shoulderX * tx, tc + (items.shorts ? 0.022 : -0.018),
+        (wristGear ? 0.164 : 0.102) * tz, 0.084 * tx * shoulderClear, 0.122 * ty * shoulderClear, 0.038 * shoulderClear);
+      plate.rotation.y = side * 1.06;
+      // The two halves form the cuirass back. The menhir occupies their
+      // centre when equipped. A high inner corner clears the tail root.
+      const inner = items.back ? 0.121 : c.id === 'dragon' || c.id === 'unicorn' ? 0.050 : 0.012;
+      const heel = c.id === 'fox' || c.id === 'sheep' ? 0.117 : 0.081;
+      const vertices = [[inner,0.097],[0.09,0.136],[0.181,0.11],[0.216,0.049],
+        [0.200,-0.038],[0.137,-0.070],[heel,-0.035],[Math.max(inner,0.043),0.024]];
+      rearPlate(up, side < 0 ? shale : stone, vertices.map(([x,y]) =>
+        [side * x * tx, tc + y * ty]), (x,y) => -Math.sqrt(Math.max(0.001,
+          surfZ(y)**2 - (x * tz/tx)**2)), 0.021);
+      let sh = rig.shoulders[side < 0 ? 0 : 1];
+      if (backEquipped) {
+        const mount = new THREE.Group();
+        mount.position.copy(sh.position);
+        up.add(mount);
+        sh = mount;
+      }
+      rock(sh, stone, side * (backEquipped ? offset + 0.009 * shoulderScale : 0.009), -0.007, 0, 0.095 * shoulderScale, 0.074 * shoulderScale, 0.091 * shoulderScale);
+      leaf(sh, moss, side * (backEquipped ? offset + 0.014 * shoulderScale : 0.014), 0.041, 0.023, 0.077 * shoulderScale, 0.029 * shoulderScale, 0.063 * shoulderScale, -side * 0.13);
+      if (!P.wool) leaf(up, darkMoss, side * 0.125 * tx, tc + 0.139 * ty, surfZ(tc + 0.139 * ty) * 0.78,
+        0.092 * tx, 0.037, 0.036, -side * 0.42);
+      if (tier >= 2) leaf(sh, darkMoss, side * (backEquipped ? offset + 0.065 * shoulderScale : 0.065), 0.009, 0.038, 0.033 * shoulderScale, 0.034 * shoulderScale, 0.036 * shoulderScale, side * 0.32);
+      if (tier >= 3) rock(sh, shale, side * (backEquipped ? offset + 0.048 * shoulderScale : 0.048), -0.014, 0, 0.071 * shoulderScale, 0.046 * shoulderScale, 0.075 * shoulderScale);
+    }
+    const front = surfZ(tc + 0.035) + 0.040;
+    const disc = add(up, new THREE.CylinderGeometry(0.049, 0.043, 0.014, 8), slate, 0, tc + 0.035, front, false);
+    disc.rotation.x = Math.PI / 2;
+    if (tier >= 3) rune(up, 0, tc + 0.035, front + 0.011, 0.029, 0.035);
+  }
+
+  if (items.shorts) {
+    selectSlot('shorts');
+    const tier = items.shorts.tier;
+    // Each tapered tile has an outer face, bevel and closed side walls. The
+    // dark under-kilt is visible between plates when viewed at match scale.
+    const beltY = c.id === 'frog' && items.shirt ? 0.341 : 0.373;
+    const hasTail = !!c.tail || ['dragon', 'otter', 'duck', 'penguin'].includes(c.id);
+    if (!hasTail) band(upH, 0.234, 0.013, vine, 0, beltY + 0.015, 0, tx, tz * 0.99);
+    const tileAngles = hasTail
+      ? [-2.27, -1.53, -0.84, -0.28, 0.28, 0.84, 1.53, 2.27]
+      : Array.from({ length: 8 }, (_, index) => index * tau / 8);
+    for (let i = 0; i < tileAngles.length; i++) {
+      // Two narrower rear-quarter tiles frame the opening on tailed species.
+      const a = tileAngles[i], tile = new THREE.Shape();
+      if (hasTail && Math.abs(a) > 2) {
+        const side = Math.sign(a);
+        const roundTail = ['sheep','bunny','otter','dragon'].includes(c.id);
+        const gap = roundTail ? (c.id === 'sheep' ? 0.129 : 0.108) / tx : c.id === 'fox' ? 0.098 : 0.067;
+        const outline = [[gap+0.011,0.377],[0.163,0.386],[0.202,0.345],[0.193,0.247],
+          [0.150,0.223],[roundTail ? gap*0.88 : 0.045,0.237],[roundTail ? gap : 0.039,0.292],[gap,0.341]];
+        rearPlate(upH, side < 0 ? shale : stone, outline.map(([x,y]) => [side*x*tx,y]),
+          (x,y) => -tz * Math.sqrt(Math.max(0.002, 0.236**2 - (x/tx)**2)) - (0.37-y)*0.08, 0.019);
+        continue;
+      }
+      const width = hasTail && Math.abs(a) > 2 ? 0.053 : 0.075;
+      tile.moveTo(-width, 0.017);
+      tile.lineTo(width, 0.017); tile.lineTo(width * 1.1, -0.105);
+      tile.lineTo(width * 0.63, -0.145); tile.lineTo(-width * 0.67, -0.149);
+      tile.lineTo(-width * 1.1, -0.105); tile.closePath();
+      const geometry = new THREE.ExtrudeGeometry(tile, {depth: 0.021, bevelEnabled: true,
+        bevelSegments: 1, steps: 1, bevelSize: 0.007, bevelThickness: 0.007, curveSegments: 1});
+      const panel = add(upH, geometry, i % 2 ? shale : stone, Math.sin(a) * 0.239 * tx,
+        beltY - (i % 2) * 0.012, (Math.cos(a) * 0.223 + (hasTail ? 0.028 : 0)) * tz, false);
+      panel.scale.x = Math.hypot(Math.cos(a) * tx, Math.sin(a) * tz);
+      panel.rotation.order = 'YXZ'; panel.rotation.y = a; panel.rotation.x = -0.14;
+      if (tier >= 2 && i % 2 === 0)
+        leaf(panel, darkMoss, -0.028, 0.006, 0.025, 0.040, 0.018, 0.01, 0.22);
+      if (tier >= 3 && (i === 0 || i === 4)) rune(panel, 0, -0.067, 0.029, 0.012, 0.026);
+    }
+  }
+
+  if (items.shoes) {
+    selectSlot('shoes');
+    const shortShin = P.lift < 0 && ids.some(id => {
+      const item = S.gearById(id);
+      return item && item.boss !== 'giant' && (item.slot === 'shorts' || item.slot === 'shirt');
+    });
+    for (const ankle of rig.feet) {
+      const tights = ankle.parent.children.some(o => o.isMesh && o.geometry.type === 'TorusGeometry' &&
+        Math.abs(o.geometry.parameters.radius - .07) < 1e-5);
+      const lowCuff = shortShin || tights;
+      for (const m of [...ankle.children]) if (m.isMesh) ankle.remove(m);
+      rock(ankle, stone, 0, lowCuff ? -0.046 : -0.025, shortShin && tights ? 0.122 : lowCuff ? 0.083 : 0.05, 0.102, lowCuff ? 0.048 : 0.094, 0.108);
+      const sole = add(ankle, new THREE.SphereGeometry(0.11, 12, 7), slate, 0, -0.04, shortShin && tights ? 0.145 : 0.10);
+      sole.scale.set(1.08, 0.48, shortShin && tights ? 0.96 : 1.55);
+      for (const side of [-1, 0, 1])
+        rock(ankle, side === 0 ? stone : shale, side * 0.058, -0.046, 0.208 - Math.abs(side) * 0.019, 0.047, 0.040, 0.050, false);
+      band(ankle, 0.083, 0.014, moss, 0, shortShin ? -0.023 : tights ? -0.01 : 0.035, shortShin ? 0.130 : tights ? 0.087 : 0, 1, shortShin ? 0.56 : 1);
+      if (items.shoes.tier >= 2) leaf(ankle, darkMoss, 0.060, shortShin ? -0.030 : tights ? -0.018 : 0.029, shortShin ? 0.158 : tights ? 0.130 : 0.046, 0.036, 0.023, 0.036, -0.4);
+      if (items.shoes.tier >= 3) rune(ankle, 0, 0.005, 0.182, 0.015, 0.017);
+    }
+  }
+
+  if (items.back) {
+    selectSlot('back');
+    const tier = items.back.tier;
+    const winged = c.id === 'dragon';
+    const fox = c.id === 'fox';
+    const half = (fox ? .254 : winged ? 0.102 : c.id === 'unicorn' ? 0.122 : 0.143) * tx;
+    const base = tc + (c.id === 'fox' ? .110 : c.id === 'sheep' ? .012 : c.id === 'duck' ? -.020 : -.067) * ty;
+    const tall = (c.id === 'fox' ? 0.055 : c.id === 'sheep' ? .113 : c.id === 'duck' ? .119 : winged ? .231 : .213) * ty;
+    const seat = new THREE.Group();
+    backG.add(seat);
+    // The back of each facet follows the rounded jersey. The lower edge forms
+    // a shallow arch above the tail, widening the stone over the shoulder blades.
+    const surface = (x, y) => -0.27 * tz * Math.sqrt(Math.max(0.02,
+      1 - (x / (0.27 * tx)) ** 2 - ((y - tc) / (0.27 * ty)) ** 2));
+    if (ids.some(id => S.gearById(id)?.slot === 'shirt') && !items.shirt) {
+      let outset = 0;
+      for (const mesh of up.children) {
+        if (!mesh.isMesh || !mesh.visible || !['BoxGeometry','TorusGeometry'].includes(mesh.geometry.type)) continue;
+        mesh.updateMatrix();
+        const geo = mesh.geometry, pos = geo.attributes.position, ix = geo.index;
+        const pts = Array.from({length: pos.count}, (_,i) =>
+          new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(mesh.matrix));
+        for (let i=0; i < (ix ? ix.count : pos.count); i+=3) {
+          const tri = [0,1,2].map(j => pts[ix ? ix.getX(i+j) : i+j]);
+          if (tri.every(p => p.x < -half-.013) || tri.every(p => p.x > half+.013) ||
+              tri.every(p => p.y < base-.017) || tri.every(p => p.y > base+tall+.017) ||
+              tri.every(p => p.z > 0)) continue;
+          for (const p of tri)
+            if (Math.abs(p.x) < half+.06 && p.y >= base-.05 && p.y <= base+tall+.05)
+              outset = Math.max(outset, surface(p.x,p.y) - p.z + .013);
+        }
+      }
+      seat.position.z = -outset;
+    }
+    const yAt = v => base + tall * v;
+    const vertex = (u, v, thickness) => {
+      const x = half * u;
+      const flare = fox ? Math.max(0, Math.min(1,(Math.abs(u)-.48)/.45)) : 0;
+      const y = yAt(v) - (.244 - .153*v)*flare;
+      return [x, y, surface(x, y) - thickness];
+    };
+    const outline = [[-.72,.07],[-.49,0],[-.20,.025],[0,.10],[.20,.025],[.49,0],[.74,.08],
+      [.96,.61],[.76,.90],[.16,1],[-.61,.96],[-1,.76]];
+    const center = vertex(0,.54,.024);
+    // Closed tapered wedges give the native fitter separate bounds on either
+    // side of the tail arch while rendering a single continuous carved stone.
+    if (fox) {
+      const columns = [-1,-.90,-.75,-.62,-.51,-.40,-.25,0,.25,.40,.51,.62,.75,.90,1];
+      const edge = (u,top) => top ? 1 - .42 * Math.abs(u)**3 : .04 + .12 * Math.abs(u)**6;
+      for(let i=0;i<columns.length-1;i++) {
+        const u=columns[i], w=columns[i+1], pos=[];
+        for(let j=0;j<3;j++) {
+          const v=j/3,t=(j+1)/3;
+          const xyz=(x,y,d) => vertex(x,edge(x,0)*(1-y)+edge(x,1)*y,d);
+          const thick=(x,y) => .010+.017*Math.min(1,(1-Math.abs(x))/.21,Math.min(1-y,y)/.22);
+          const a=xyz(u,v,thick(u,v)), b=xyz(w,v,thick(w,v)), c=xyz(w,t,thick(w,t)), d=xyz(u,t,thick(u,t));
+          const e=xyz(u,v,-.002), f=xyz(w,v,-.002), g=xyz(w,t,-.002), h=xyz(u,t,-.002);
+          pos.push(a,c,b,a,d,c,e,f,g,e,g,h);
+          if (!j) pos.push(a,b,e,b,f,e);
+          if (j===2) pos.push(d,h,c,c,h,g);
+          if (!i) pos.push(a,e,d,d,e,h);
+          if (i===columns.length-2) pos.push(b,c,f,c,g,f);
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position',new THREE.Float32BufferAttribute(pos.flat(),3));
+        geo.computeVertexNormals();
+        add(seat,geo,stone,0,0,0,false);
+      }
+    } else for (let i = 0; i < outline.length; i++) {
+      const [u,v] = outline[i], [w,t] = outline[(i+1) % outline.length];
+      const a = vertex(u,v,.010), b = vertex(w,t,.010);
+      const a1 = vertex(u*.81,.54+(v-.54)*.83,.024), b1 = vertex(w*.81,.54+(t-.54)*.83,.024);
+      const a0 = vertex(u,v,-.005), b0 = vertex(w,t,-.005);
+      const inner = vertex(0,.54,-.005);
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(
+        [a1,center,b1, a,a1,b, a1,b1,b, a0,b0,inner, a,b,a0, b,b0,a0].flat(),3));
+      geo.computeVertexNormals();
+      add(seat,geo,stone,0,0,0,false);
+    }
+    for (const side of [-1,1]) {
+      const [x,y,z] = vertex(side*(fox ? .78 : .62),fox ? .57 : .73,.022);
+      leaf(seat,side < 0 ? darkMoss : moss,x,y,z,half*(fox ? .20 : .40),.024,.018,side*.18);
+    }
+    const [cx,cy,cz] = vertex(-.28,.82,.018);
+    leaf(seat,moss,cx,cy,cz,.026,.042,.013,-.65);
+    if (tier >= 2) {
+      const [x,y,z] = vertex(.48,.71,.023);
+      mushroom(seat,x,y,z,.021);
+    }
+    if (tier >= 3) {
+      const [x,y,z] = vertex(0,.54,.026);
+      rune(seat,x,y,z,.024,.035,true);
+      if (fox) for (const side of [-1,1]) {
+        const [fx,fy,fz] = vertex(side*.81,.40,.031);
+        rune(seat,fx,fy,fz,.015,.029,true);
+      }
+    }
+    // Short vines run from the bevel down onto the jersey on both sides.
+    for (const side of [-1,1]) {
+      const path = [[.80,.66,.020],[.92,.62,.017],[1.03,.56,.008],[1.08,.49,.004]]
+        .map(([u,v,d]) => new THREE.Vector3(...vertex(side*u,v,d)));
+      const strap = add(seat,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),5,.007,5),vine,0,0,0,false);
+      strap.userData.fitStrap = true;
+    }
+  }
+}
+
 // ================================================================ boss mode (apply-boss-client.py)
 // Screens 'boss' (six boss cards -> one boss: tiers, gear gate, today's rewards, chest odds, its three sets) and 'bossroom' (the fight
 // lobby: slot 1 = you, slot 2 = a friend by room code or the server's bot). The fight runs on the server like any online match;
@@ -9996,7 +10554,7 @@ function bossDress(mdl, id, tier) {
     m.customProgramCacheKey = () => 'bossRim' + k + '_' + pw; return m; };
   const lean = (n, k) => new THREE.Quaternion().setFromUnitVectors(Y1, n.clone().add(new V3(0, k, 0)).normalize());   // "up" for something growing out of a surface
   const tailRoot = () => upH.children.find((o) => o.isGroup && o.position.z < -0.05 && o.children.length && o.children[0].isGroup) || null;
-  const coil = (parent, len, r, tube, turns, mat) => { const pts = [], n = Math.max(4, Math.round(turns * 12)); for (let i = 0; i <= n; i++) { const a = i / 12 * PI * 2; pts.push(new V3(Math.cos(a) * r, -len * i / n, Math.sin(a) * r)); } return put(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, tube, 6, false), mat, 0, 0, 0); };
+  const coil = (parent, len, r, tube, turns, mat) => { const pts = [], n = Math.max(4, Math.round(turns * 12)); for (let i = 0; i <= n; i++) { const a = i / 12 * PI * 2; pts.push(new V3(Math.cos(a) * r, -len * i / n, Math.sin(a) * r)); } return put(parent, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), n, tube, 6, false), mat, 0, 0, 0, false); };
   // the racket in the paw (children of the wrist group, in the order buildCharacter adds them): frame shape and colours, size.
   // returns at(a, out): a point on the frame line, a = angle from the far end of the head
   const racket = (o) => {
@@ -10134,7 +10692,7 @@ function bossDress(mdl, id, tier) {
       break; }
     case 'cannon': {   // one arm is a cannon barrel with an oversized racket in its muzzle; a targeting eyepiece over one eye
       const red = toon(0xc7362f), red2 = toon(0x9e2a27), gold = toon(0xf2b632), iron = toon(0x4a3a44), dark = toon(0x2a2030), brown = toon(0x5a3a2a);
-      const s = Math.sign(mdl.arm.position.x) || 1, el = mdl.armEl, bar = grp(el, s * 0.035, 0, 0); mdl.arm.position.x += s * 0.06;   // the barrel arm sits further out: the hanging barrel clears the body
+      const s = Math.sign(mdl.arm.position.x) || 1, el = mdl.armEl, bar = grp(el, s * 0.075, 0, 0); mdl.arm.position.x += s * 0.1;   // the barrel arm sits further out: the hanging barrel clears the body
       put(bar, new THREE.CylinderGeometry(0.112, 0.128, 0.36, 16), red, 0, -0.14, 0);
       ring(bar, 0.128, 0.026, gold, 0, -0.318, 0); put(bar, new THREE.CylinderGeometry(0.11, 0.11, 0.012, 16), dark, 0, -0.324, 0, false);
       ring(bar, 0.118, 0.03, iron, 0, 0.01, 0); for (let i = 0; i < 6; i++) { const a = i / 6 * PI * 2; put(bar, new THREE.SphereGeometry(0.022, 6, 5), gold, Math.sin(a) * 0.142, 0.01, Math.cos(a) * 0.142, false); }
@@ -10241,7 +10799,7 @@ function bossDress(mdl, id, tier) {
 function bossWorn(ids) {
   if (!ids || !ids.length) return ids;
   const noShape = { racket: 1, head: 1, back: 1 };   // (inside the function: buildCharacter may run before this block is reached)
-  return ids.filter((id) => { const g = S.gearById(id); return !(g && g.boss && noShape[g.slot]); });
+  return ids.filter((id) => { const g = S.gearById(id); return !(g && g.boss && g.boss !== 'giant' && noShape[g.slot]); });
 }
 // icon of a boss item: its colour and the glyph of its slot (no model to photograph yet); pips = the tier that drops it
 const BOSS_GLYPH = {
@@ -10265,7 +10823,7 @@ function bossGearIcon(id) {
   }
   return `<img class="gi-ic boss-gi" data-bgi="${it.id}" alt="" src="${url}">`;
 }
-const bossShapeTag = (it) => (it && it.boss ? '<span class="boss-soon" title="Món này đang được cộng chỉ số đầy đủ; hình 3D riêng của nó sẽ có sau">Hình dáng sắp có</span>' : '');
+const bossShapeTag = (it) => (it && it.boss && it.boss !== 'giant' ? '<span class="boss-soon" title="Món này đang được cộng chỉ số đầy đủ; hình 3D riêng của nó sẽ có sau">Hình dáng sắp có</span>' : '');
 // where the shards of a boss piece come from (shown instead of the "buy shards" boxes)
 function bossSourceHtml(item) {
   const B = bossById(item.boss); return `<div class="up-sources boss-src"><b>Cách kiếm mảnh</b><p>Món của bộ boss: mảnh và nguyên món chỉ rơi từ rương boss khi thắng <b>${esc(B ? B.name : 'boss')} cấp ${BOSS_TN[(item.tier || 1) - 1]}</b>. Không bán trong cửa hàng, không có trong rương thường.</p><button type="button" class="pill" data-boss-nav="${esc(item.boss)}">Đến Đấu Boss</button></div>`;

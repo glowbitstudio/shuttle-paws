@@ -555,7 +555,14 @@ function restAll(m, amt, deep) { for (const a of m.athletes) a.sta = clamp(a.sta
 const ctlErr = (a) => 1 / (a.st.control * tired.control(a));
 // a heavy smash (power stat, taken high, hitter not tired) is harder to control for whoever has to return it
 const HEAVY_REF = 1.05;
-function heavyOf(m, a) { const s = m.shuttle; return s.heavy && s.lastTeam !== a.team ? s.heavy : 0; }
+function heavyOf(m, a) {
+  const s = m.shuttle, load = s.heavy && s.lastTeam !== a.team ? s.heavy : 0;
+  if (a.boss && a.boss.id === 'wall' && a.boss.tier === 3 && !m.doubles && s.lastTeam !== a.team && s.lastShotName === 'smash') {
+    const height = clamp((s.contactHeight - 2.70) / 0.45, 0, 1);
+    return load + 0.9 * height * height * (3 - 2 * height);
+  }
+  return load;
+}
 
 // ------------------------------------------------------------------ boss mode (apply-boss-sim.py)
 // A boss is a bot with a DIFF row of its own (a.d) and stat multipliers on top of a neutral body (3 in every stat; `char` is only its look).
@@ -570,42 +577,69 @@ const dRow = (a) => a.d || DIFF[a.diff];
 const dVal = (a, k, arr) => (a.d && a.d[k] !== undefined ? a.d[k] : arr[a.diff || 0]);
 const BOSS_TIERS = [{ n: 1, name: 'I', diff: 2, k: 0.6 }, { n: 2, name: 'II', diff: 3, k: 1 }, { n: 3, name: 'III', diff: 4, k: 1.25 }];
 const BOSS_DUO = { speed: 1.1, reach: 1.1, miss: 0.7 };
+// Long exchanges in these one-against-two matchups give both teams less margin for error.
+const LONG_RALLY = { after: 18, max: 2.2 };
+const DUO_RALLY = { spring: { 3: LONG_RALLY }, blur: { 2: LONG_RALLY, 3: LONG_RALLY },
+  wall: { 2: LONG_RALLY, 3: { after: 14, max: 3.2 } }, glass: { 2: LONG_RALLY, 3: { after: 18, max: 2.25 } } };
+function rallyPressure(m) {
+  const rule = m.duoRally;
+  if (!rule || m.rally <= rule.after) return 1;
+  return Math.min(rule.max, 1 + 0.8 * (m.rally - rule.after));
+}
 const BOSSES = [
   { id: 'giant', name: 'Khổng Lồ Rêu', char: 'bear', col: 0x5f8f4a, mul: { speed: 0.75, accel: 0.6, reach: 1.4, power: 1.2 }, scale: 1.6, reachH: 2.3, reachLo: 0.4, flags: { noDive: true },
     desc: 'To như quả núi phủ rêu: tay dài, đập nặng, nhưng chậm và không lao người được.', weak: 'Bỏ nhỏ sát lưới và hai góc lưới, kéo nó chạy.',
-    tune: [{ mul: { speed: 0.82, accel: 0.7, reach: 1.175, power: 1.1 }, duo: { speed: 1.1493, reach: 1.2386, miss: 0.2682, accel: 1.374, power: 1.38, endurance: 0.7494, control: 1.1771, react: 0.5126 } },
-      { mul: { speed: 0.7515, accel: 0.6658, reach: 1.2852, power: 1.2654, endurance: 0.9432, control: 1.0336 }, dMul: { miss: 0.7658, react: 0.8733 }, duo: { speed: 1.2142, reach: 1.2378, miss: 0.1573, accel: 1.5939, power: 1.3718, endurance: 0.6899, control: 1.2374, react: 0.391 } },
-      { mul: { speed: 0.6916, accel: 0.5084, reach: 1.4832, power: 1.2619, endurance: 0.9884, control: 1.0066 }, dMul: { miss: 0.948, react: 0.9733 }, duo: { speed: 1.443, reach: 1.0784, miss: 0.0358, accel: 2.7966, power: 1.3868, endurance: 0.5059, control: 1.5018, react: 0.1844 } }] },
+    tune: [{ scale: 1.7, mul: { speed: 0.82, accel: 0.7, reach: 1.175, power: 1.1 }, duo: { speed: 1.1623, reach: 1.2603, miss: 0.241, accel: 1.41, power: 1.4165, endurance: 0.732, control: 1.1927, react: 0.4856 } },
+      { scale: 1.8, mul: { speed: 0.755, accel: 0.6749, reach: 1.2663, power: 1.2514, endurance: 0.9405, control: 1.0327 }, dMul: { miss: 0.7612, react: 0.8707 }, duo: { speed: 1.2128, reach: 1.2558, miss: 0.1573, accel: 1.5854, power: 1.3868, endurance: 0.691, control: 1.2379, react: 0.391 } },
+      { scale: 1.9, mul: { speed: 0.6987, accel: 0.5235, reach: 1.44, power: 1.25, endurance: 0.9711, control: 1.0158 }, dMul: { miss: 0.92, react: 0.936 }, duo: { speed: 1.3949, reach: 1.099, miss: 0.0469, accel: 2.5244, power: 1.4, endurance: 0.5261, control: 1.4424, react: 0.2116 } }] },
   { id: 'spring', name: 'Chân Cót', char: 'frog', col: 0xe0b23a, mul: { jumpVy: 1.6, endurance: 1.25 }, scale: 1.1, dSet: { smash: 1 }, sta: { jumpCost: 2.5 },
     desc: 'Cỗ máy lò xo: quả nào cũng bật lên đập. Mỗi lần bật tốn sức gấp mấy lần người thường.', weak: 'Kéo dài pha cầu cho nó cạn dây cót; lúc nó đang lơ lửng thì đặt cầu sang góc kia.',
-    tune: [{ mul: { jumpVy: 1.36, endurance: 1.4 }, sta: { jumpCost: 3.5 }, duo: { speed: 1.2399, reach: 1.1821, miss: 0.2588, power: 1.3757, accel: 1.4008, control: 1.2225, react: 0.4241, endurance: 1 } },
-      { mul: { jumpVy: 1.45, endurance: 1.2, power: 1.08, speed: 1.0448, reach: 1.0412, accel: 1.0847, control: 1.0497 }, sta: { jumpCost: 2 }, dMul: { miss: 0.7218, react: 0.8131 }, duo: { speed: 1.2945, reach: 1.2681, miss: 0.1226, power: 1.5329, accel: 1.599, control: 1.3229, react: 0.264, endurance: 1 } },
-      { mul: { jumpVy: 1.4, endurance: 1, speed: 1.22, reach: 1.13, power: 1, accel: 1, control: 1 }, sta: { jumpCost: 1.2 }, dMul: { miss: 0.6 }, duo: { speed: 1.1628, reach: 1.2158, miss: 0.1183, power: 1.6548, accel: 1.7027, control: 1.3733, react: 0.2581, endurance: 1 } }] },
+    tune: [{ mul: { jumpVy: 1.36, endurance: 1.4 }, sta: { jumpCost: 3.5 }, duo: { speed: 1.2827, reach: 1.2138, miss: 0.2091, power: 1.4468, accel: 1.4774, control: 1.2619, react: 0.3704 } },
+      { mul: { jumpVy: 1.45, endurance: 1.2, power: 1.0705, speed: 1.0394, reach: 1.0358, accel: 1.0775, control: 1.0431 }, sta: { jumpCost: 2 }, dMul: { miss: 0.7479, react: 0.8316 }, duo: { speed: 1.3098, reach: 1.2821, miss: 0.1142, power: 1.5679, accel: 1.6321, control: 1.3412, react: 0.2523 } },
+      { mul: { jumpVy: 1.4, endurance: 1, speed: 1.1898, reach: 1.1058, power: 0.9749, accel: 0.9828, control: 0.9805 }, sta: { jumpCost: 1.2 }, dMul: { miss: 0.6756, react: 1.0782 }, singles: { mul: { speed: 1.4, reach: 0.86, power: 1.33 }, dMul: { miss: 0.46 } }, duo: { speed: 1.1794, reach: 1.2308, miss: 0.1183, power: 1.6931, accel: 1.7227, control: 1.3917, react: 0.2581 } }] },
   { id: 'blur', name: 'Bóng Nhoè', char: 'fox', col: 0x6f7cff, mul: { speed: 1.35, accel: 1.6, power: 0.8, reach: 0.9 }, scale: 0.9, dMul: { react: 0.5 }, flags: { noJumpSmash: true },
     desc: 'Nhanh tới mức chỉ thấy cái bóng. Tay ngắn, đánh nhẹ, vội nên hay hỏng, không bao giờ nhảy đập.', weak: 'Đừng đua tốc độ: phông cao sâu rồi tự mình dứt điểm, nó không có đòn kết liễu.',
-    tune: [{ mul: { speed: 1.075, accel: 1.3, power: 0.78, reach: 0.85 }, dMul: { miss: 2.3 }, duo: { speed: 1.2701, reach: 1.1528, miss: 0.5051, accel: 1.2671, power: 1.1153, control: 1.1353, endurance: 0.8556, react: 0.5817 } },
-      { mul: { speed: 1.1525, accel: 1.3998, power: 0.7475, reach: 0.8594, control: 1.0405, endurance: 0.9524 }, dMul: { miss: 2.3426, react: 0.8442 }, duo: { speed: 1.3648, reach: 1.2996, miss: 0.2779, accel: 1.4644, power: 1.2403, control: 1.2433, endurance: 0.762, react: 0.3621 } },
-      { mul: { speed: 1.2628, accel: 1.5422, power: 0.7974, reach: 0.8737, control: 0.9886, endurance: 1.0089 }, dMul: { miss: 1.9055, react: 1.0462 }, duo: { speed: 1.2632, reach: 1.457, miss: 0.1511, accel: 1.4265, power: 1.3412, control: 1.4328, endurance: 0.646, react: 0.2234 } }] },
+    tune: [{ mul: { speed: 1.075, accel: 1.3, power: 0.78, reach: 0.85 }, dMul: { miss: 2.3 }, duo: { speed: 1.2701, reach: 1.0995, miss: 0.241, accel: 1.3712, power: 1.5285, control: 1.3733, endurance: 0.8556, react: 0.4054 } },
+      { mul: { speed: 1.1455, accel: 1.3871, power: 0.7547, reach: 0.8663, control: 1.0406, endurance: 0.9471 }, dMul: { miss: 2.3095, react: 0.8347 }, duo: { speed: 1.2986, reach: 1.1532, miss: 0.1102, accel: 1.5356, power: 1.9826, control: 1.5376, endurance: 0.8003, react: 0.2467 } },
+      { mul: { speed: 1.2455, accel: 1.5207, power: 0.8065, reach: 0.8838, control: 0.9949, endurance: 0.996 }, dMul: { miss: 1.8347, react: 1.0152 }, duo: { speed: 1.2356, reach: 1.24, miss: 0.067, accel: 1.4467, power: 2.22, control: 1.6082, endurance: 0.7448, react: 0.1798 } }] },
   { id: 'cannon', name: 'Pháo Lệch', char: 'tiger', col: 0x8a2f2f, mul: { power: 1.35, control: 0.75, speed: 0.9 }, scale: 1.15, dMul: { miss: 2.5 },
     desc: 'Bắn cầu như đạn pháo nhưng ngắm lệch: rất hay đánh hỏng.', weak: 'Trả cầu an toàn và chờ nó tự bắn ra ngoài; đừng đứng sát lưới.',
-    tune: [{ dMul: { miss: 0.95 }, mul: { power: 1.21, control: 0.85, speed: 0.94 }, duo: { speed: 1.1953, reach: 1.106, miss: 0.7547, power: 1.2188, control: 1.3118, accel: 1.2354, endurance: 0.8304, react: 0.5966 } },
-      { mul: { power: 1.4246, control: 0.8371, speed: 0.9586, accel: 1.0701, reach: 1.0328, endurance: 0.9422 }, dMul: { miss: 0.868, react: 0.8474 }, duo: { speed: 1.2561, reach: 1.1553, miss: 0.6485, power: 1.185, control: 1.5335, accel: 1.3462, endurance: 0.77, react: 0.4518 } },
-      { mul: { power: 1.45, control: 0.82, speed: 0.97, reach: 1.05, accel: 1, endurance: 1 }, dMul: { miss: 0.65 }, duo: { speed: 1.2324, reach: 1.1519, miss: 0.6434, power: 1.1711, control: 1.5671, accel: 1.3926, endurance: 0.7474, react: 0.4453 } }] },
+    tune: [{ dMul: { miss: 0.95 }, mul: { power: 1.21, control: 0.85, speed: 0.94 }, duo: { speed: 1.221, reach: 1.15, miss: 0.7298, power: 1.27, control: 1.3547, accel: 1.2669, endurance: 0.8123, react: 0.5611 } },
+      { mul: { power: 1.4017, control: 0.8329, speed: 0.9544, accel: 1.0643, reach: 1.0286, endurance: 0.9469 }, dMul: { miss: 0.8766, react: 0.8628 }, duo: { speed: 1.2453, reach: 1.1492, miss: 0.6614, power: 1.191, control: 1.5088, accel: 1.331, endurance: 0.7777, react: 0.4684 } },
+      { mul: { power: 1.45, control: 0.8338, speed: 0.9776, reach: 1.0555, accel: 1.0124, endurance: 0.9892 }, dMul: { miss: 0.7, react: 0.9703 }, singles: { mul: { speed: 1.065584, power: 1.6675, reach: 0.958 }, cap: 0.20, slope: 0.30 }, duo: { speed: 1.2238, reach: 1.147, miss: 0.6485, power: 1.1622, control: 1.5375, accel: 1.3773, endurance: 0.7547, react: 0.4518 } }] },
   { id: 'wall', name: 'Tường Trăm Mắt', char: 'panda', col: 0xc96a4a, mul: { reach: 1.25, control: 1.2, power: 0.75 }, scale: 1.2, dMul: { miss: 0.1 }, dSet: { smash: 0, attack: 2, jump: false }, flags: { noJump: true },
     desc: 'Bức tường biết đánh cầu: gần như không bao giờ hỏng, chỉ chặn và đẩy cầu lại. Không đập, không nhảy, chậm chân.', weak: 'Kéo nó từ góc này sang góc kia, phông qua đầu rồi bỏ nhỏ: nó không tự ghi điểm bằng đòn mạnh.',
-    tune: [{ mul: { reach: 1.15, control: 1.12, power: 0.85, speed: 0.815 }, d: { reach: 1 }, duo: { speed: 1.1994, reach: 1.1317, miss: 0.7007, control: 1.1431, power: 1.1144, accel: 1.1941, endurance: 0.8556, react: 0.6367 } },
-      { mul: { reach: 1.1935, control: 1.2665, power: 0.913, speed: 0.8599, accel: 1.0767, endurance: 0.9493 }, d: { reach: 0.99 }, dMul: { miss: 0.8371, react: 0.7979 }, duo: { speed: 1.2594, reach: 1.1855, miss: 0.5762, control: 1.1455, power: 1.1633, accel: 1.283, endurance: 0.7996, react: 0.4967 } },
-      { mul: { reach: 1.2065, control: 1.2597, power: 0.8178, speed: 0.9114, accel: 1.0124, endurance: 0.9914 }, d: { reach: 1.05 }, dMul: { miss: 0.9708, react: 0.9631 }, duo: { speed: 1.2467, reach: 1.2032, miss: 0.5366, control: 1.1699, power: 1.2211, accel: 1.3575, endurance: 0.7638, react: 0.4538 } }] },
+    tune: [{ mul: { reach: 1.15, control: 1.12, power: 0.85, speed: 0.815 }, d: { reach: 1 }, duo: { speed: 1.1921, reach: 1.1137, miss: 0.597, control: 1.214, power: 1.4239, accel: 1.2391, endurance: 0.8601, react: 0.5196 } },
+      { mul: { reach: 1.1935, control: 1.2665, power: 0.913, speed: 0.8599, accel: 1.0767, endurance: 0.9493 }, d: { reach: 0.99 }, dMul: { miss: 0.8371, react: 0.7979 }, duo: { speed: 1.073, reach: 1.073, miss: 0.005, power: 2.5, accel: 2.2, control: 1.8, endurance: 0.35, react: 0.05 } },
+      { mul: { reach: 1.19, control: 1.24, power: 0.84, speed: 0.9162, accel: 1.0198, endurance: 0.9851 }, d: { reach: 1.05 }, dMul: { miss: 0.9565, react: 0.9452 }, singles: { mul: { reach: 1.24 } }, duo: { speed: 1.066, reach: 1.065, miss: 0.005, power: 2.72, accel: 2.3, control: 1.8, endurance: 0.35, react: 0.05 } }] },
   { id: 'glass', name: 'Thuỷ Tinh Nứt', char: 'unicorn', col: 0x9fe0ff, mul: { speed: 1.25, power: 1.15, control: 1.1, endurance: 1.8 }, scale: 1, sta: { restMul: 0.5, tiredMul: 3 },
     desc: 'Mấy điểm đầu nhanh và mạnh khủng khiếp, rồi nứt dần: mau mệt, nghỉ không lại sức.', weak: 'Sống sót qua mấy điểm đầu, kéo pha cầu thật dài; càng về cuối nó càng vỡ.',
-    tune: [{ mul: { speed: 1.15, power: 1.09, control: 1.06, endurance: 1.48 }, duo: { speed: 1.2309, reach: 1.0726, miss: 0.2427, power: 1.4238, control: 1.3597, accel: 1.2654, react: 0.4072, endurance: 1 } },
-      { mul: { speed: 1.3074, power: 1.228, control: 1.1527, endurance: 1.6, accel: 1.0767, reach: 1.0298 }, sta: { restMul: 0.6, tiredMul: 2.5 }, dMul: { miss: 0.7889, react: 0.8603 }, duo: { speed: 1.2667, reach: 1.1873, miss: 0.2277, power: 1.4125, control: 1.2914, accel: 1.5189, react: 0.391, endurance: 1 } },
-      { mul: { speed: 1.3571, power: 1.2632, control: 1.1595, endurance: 1.2, accel: 1.0149, reach: 1.0059 }, sta: { restMul: 0.8, tiredMul: 2.2 }, dMul: { miss: 0.9537, react: 0.9703 }, duo: { speed: 1.1754, reach: 1.2451, miss: 0.1665, power: 1.3854, control: 1.3557, accel: 1.7304, react: 0.3205, endurance: 1 } }] },
+    tune: [{ mul: { speed: 1.15, power: 1.09, control: 1.06, endurance: 1.48 }, duo: { speed: 1.2757, reach: 1.18, miss: 0.4508, power: 1.38, control: 1.1888, accel: 1.2819, react: 0.6031 } },
+      { mul: { speed: 1.3067, power: 1.2267, control: 1.1505, endurance: 1.6, accel: 1.0815, reach: 1.0316 }, sta: { restMul: 0.6, tiredMul: 2.5 }, dMul: { miss: 0.7842, react: 0.8571 }, duo: { speed: 1.1847, reach: 1.1073, miss: 0.1102, power: 1.4266, control: 1.3907, accel: 1.3912, react: 0.2467 } },
+      { mul: { speed: 1.3258, power: 1.2466, control: 1.1502, endurance: 1.2, accel: 1.0245, reach: 1.0067 }, sta: { restMul: 0.8, tiredMul: 2.2 }, dMul: { miss: 0.9402, react: 0.9616 }, singles: { mul: { speed: 1.55, reach: 0.835, power: 1.62 }, dMul: { miss: 0.51711 } }, duo: { speed: 1.2032, reach: 1.2147, miss: 0.2032, power: 1.4038, control: 1.3195, accel: 1.6184, react: 0.3637 } }] },
 ];
+// Keep the stored lesson private to the authoritative sim. The client receives only `boss` below.
+function bossLearnWeight(s) {
+  if (!s.boss || s.boss.tier !== 3) return 1;
+  const row = BOSSES.find((b) => b.id === s.boss.id), tune = row && row.tune && row.tune[2];
+  const solo = !s.boss.duo && tune && tune.singles;
+  const cap = solo && solo.cap || 0.30, slope = solo && solo.slope || cap;
+  const records = s.learn && Array.isArray(s.learn.mem) ? s.learn.mem.length : 0;
+  return clamp(records / 300 * slope, 0.004, cap);
+}
+function bossLearnCopy(L) {
+  if (!L || typeof L !== 'object') return { front: 0, bad: {} };
+  const out = { front: +L.front || 0, bad: Object.assign({}, L.bad || {}), pos: Object.assign({}, L.pos || {}), T: {}, mem: [] };
+  for (const k in L.T || {}) if (Array.isArray(L.T[k])) out.T[k] = L.T[k].slice();
+  if (Array.isArray(L.mem)) out.mem = L.mem.filter((r) => Array.isArray(r)).map((r) => r.slice());
+  return out;
+}
 // the slot of a boss for createMatch (and for the start message: the client builds the same athlete from it)
-function bossSlot(id, tier, duo) {
+function bossSlot(id, tier, duo, learn) {
   const B = BOSSES.find((b) => b.id === id), T = BOSS_TIERS[(tier | 0) - 1]; if (!B || !T) return null;
-  const tn = (B.tune && B.tune[T.n - 1]) || {}, k = T.k, sc = (v) => 1 + (v - 1) * k, r4 = (v) => Math.round(v * 10000) / 10000;
+  const original = (B.tune && B.tune[T.n - 1]) || {}, singles = !duo && original.singles;
+  const tn = singles ? { ...original, mul: { ...original.mul, ...singles.mul }, dMul: { ...original.dMul, ...singles.dMul } } : original;
+  const k = T.k, sc = (v) => 1 + (v - 1) * k, r4 = (v) => Math.round(v * 10000) / 10000;
   const mul = {}; for (const s in B.mul) mul[s] = sc(B.mul[s]); Object.assign(mul, tn.mul);
   const D = duo ? Object.assign({}, BOSS_DUO, B.duo, tn.duo) : {}, ROW = { miss: 1, react: 1, skill: 1, smash: 1, judge: 1 };   // duo: row keys multiply the row, the others the stats
   for (const s in D) if (!ROW[s]) mul[s] = (mul[s] || 1) * D[s];
@@ -621,6 +655,7 @@ function bossSlot(id, tier, duo) {
   for (const s in d) if (typeof d[s] === 'number') d[s] = r4(d[s]);
   const sta = {}; for (const s in B.sta || {}) sta[s] = r4(sc(B.sta[s])); Object.assign(sta, tn.sta);
   return { name: B.name, char: B.char, hand: B.hand || 'R', ctrl: 'bot', diff: Math.min(3, T.diff), team: 1, gear: GEAR.filter((g) => g.boss === B.id && g.tier === T.n).map((g) => g.id),
+    ...(learn ? { learn: bossLearnCopy(learn) } : {}),
     boss: { id: B.id, tier: T.n, duo: !!duo, mul, scale: r4(tn.scale || sc(B.scale || 1)), reachH: r4(tn.reachH || lerp(REACH_H, B.reachH || REACH_H, k)), reachLo: r4(tn.reachLo || lerp(0.15, B.reachLo || 0.15, k)), d, flags: Object.assign({}, B.flags, tn.flags), sta } };
 }
 // physical stats of a slot: charStats, or for a boss the neutral body times its multipliers (its worn set is only for show)
@@ -676,6 +711,7 @@ function createMatch(opts) {
     m.athletes.push({
       perks, perksUsed: {},
       i, team, name: s.name || (s.ctrl === 'bot' ? 'Bot' : 'Người chơi'), char: s.char, hand: s.hand === 'L' ? 'L' : 'R', ctrl: s.ctrl, diff: s.diff || 0,
+      ...(s.learn ? { learn: bossLearnCopy(s.learn) } : ((s.learnCollect || s.boss) ? { learn: { front: 0, bad: {} } } : {})), learnActive: s.learnActive !== undefined ? !!s.learnActive : (!!s.boss && s.boss.tier === 3) || (!s.boss && (s.diff || 0) >= 4), learnCollect: s.learnCollect !== undefined ? !!s.learnCollect : !!s.boss || (!s.boss && (s.diff || 0) >= 4), learnWeight: s.learnWeight !== undefined ? clamp(+s.learnWeight || 0, 0, 1) : bossLearnWeight(s),
       sta: 1, reachT0: -1, hitQueue: 0, hitPower: undefined, ignoreHit: false, st: slotStats(s), gear: Object.values(gearSet(s.gear)).map(g => g.lv ? g.id + '+' + g.lv : g.id), assist: s.ctrl === 'human' ? clamp(s.assist === undefined ? 1 : s.assist | 0, 0, 2) : 0,
       x: 0, z: sgn(team) * 4, vx: 0, vz: 0, jumpY: 0, vy: 0,
       swingT: -1, swingHigh: true, swingHit: false,
@@ -690,6 +726,10 @@ function createMatch(opts) {
   for (let t = 0; t < 2; t++) {
     const mem = m.athletes.filter((a) => a.team === t);
     if (doubles && mem.length === 1) mem[0].solo = true;   // one against two on the doubles court
+    if (doubles && opts.slots.length === 3 && mem.length === 1 && mem[0].boss && mem[0].boss.duo) {
+      const b = mem[0].boss;
+      m.duoRally = (DUO_RALLY[b.id] || {})[b.tier];
+    }
     m.right[t] = mem[0].i; m.left[t] = (mem[1] || mem[0]).i;
   }
   m.shuttle = { p: { x: 0, y: 1, z: 2 }, v: { x: 0, y: 0, z: 0 }, live: false, held: true, last: -1, lastTeam: -1, netted: false, landed: false, pred: null };
@@ -728,7 +768,7 @@ function startServe(m) {
     if (a.i === m.serverIdx) { a.x = courtX(T, right) * 1.0; a.z = sgn(T) * (d ? 2.5 : 2.5); }
     else if (a.i === m.receiverIdx) { a.x = courtX(R, right) * 1.0; a.z = sgn(R) * (d ? 2.6 : 3.0); }
     else { a.x = courtX(a.team, !right) * 1.35; a.z = sgn(a.team) * 4.4; }
-    a.home = { x: d && !a.solo ? courtX(a.team, myRight) * 1.3 : 0, z: sgn(a.team) * (d && !a.solo ? 3.4 : 3.7) }; if (a.learn) a.home.z = sgn(a.team) * clamp(Math.abs(a.home.z) - a.learn.front * 0.8, 2.5, 4.5);   // the challenger's learned base position
+    a.home = { x: d && !a.solo ? courtX(a.team, myRight) * 1.3 : 0, z: sgn(a.team) * (d && !a.solo ? 3.4 : 3.7) }; if (a.learnActive && a.learn) a.home.z = sgn(a.team) * clamp(Math.abs(a.home.z) - a.learn.front * 0.8 * (a.learnWeight === undefined ? 1 : a.learnWeight), 2.5, 4.5);   // the challenger's learned base position
     a.tx = a.x; a.tz = a.z;
   }
   const s = m.shuttle;
@@ -810,7 +850,7 @@ function doHit(m, a, shotName, target, q, label, pw) {
   // how far off target a shot lands. Players: Perfect = exactly where aimed, Good = ~15-20 cm off,
   // poor timing = ~0.5-0.7 m off (so aiming at the lines with a poor hit is risky)
   const human = a.ctrl === 'human';
-  const off = human ? (q > 0.9 ? 0 : Math.pow(err, 1.1) * 1.75 * ctlErr(a)) : err * 1.1 * ctlErr(a);   // Good ~25-30 cm, poor ~0.7-0.9 m
+  const off = human ? (q > 0.9 ? 0 : Math.pow(err, 1.1) * 1.75 * ctlErr(a) * rallyPressure(m)) : err * 1.1 * ctlErr(a);   // Good ~25-30 cm, poor ~0.7-0.9 m
   const t = { x: target.x + randn() * off, z: target.z + randn() * off * (human ? 1.25 : 1.1) };
   let blunder = 0;
   if (a._blunder) {   // bot unforced error: into the net, or wide / long
@@ -823,7 +863,7 @@ function doHit(m, a, shotName, target, q, label, pw) {
   const from = { x: s.p.x, y: s.p.y, z: s.p.z };
   // challenger matches keep a full record of every rally (m.dareLog): each hit with who played it, from where, which shot, aimed
   // where, and where the other player stood and whether they were down. [who, x, z, shot, aim x, aim z, other x, other z, other down]
-  if (m.dareOn === undefined) m.dareOn = m.athletes.some((x) => x.ctrl === 'bot' && x.diff >= 4);
+  if (m.dareOn === undefined) m.dareOn = m.athletes.some((x) => x.learnCollect || (x.ctrl === 'bot' && x.diff >= 4));
   if (m.dareOn) { const o = m.athletes.find((x) => x.team !== a.team), r1 = (v) => Math.round(v * 10) / 10, cur = m.dareCur || (m.dareCur = []);
     // ... then: match clock, seconds since the previous hit (how rushed), contact point of the shuttle x z y (= where the previous shot really
     // arrived), jump height, hit quality 0..1, stamina of the hitter and of the other player, where this shot will really go x z, forced error
@@ -857,6 +897,7 @@ function doHit(m, a, shotName, target, q, label, pw) {
   if (blunder) mult *= rand(0.5, 0.65);
   s.v.x = v.x * mult; s.v.y = v.y * mult; s.v.z = v.z * mult;
   s.live = true; s.held = false; s.netted = false; s.last = a.i; s.lastTeam = a.team;
+  s.contactHeight = from.y;
   s.heavy = shotName === 'smash' ? a.st.power * tired.power(a) * hf / HEAVY_REF - 1 : 0;
   m.serveShot = shotName === 'serveHigh' || shotName === 'serveShort';
   m.rally++;
@@ -878,7 +919,7 @@ function doHit(m, a, shotName, target, q, label, pw) {
   for (const o of m.athletes) if (o.team === a.team && o.ctrl === 'bot') { o.plan = null; o.tx = o.home.x; o.tz = o.home.z; o.jumpAt = -1; }
   // singles only: these learned waiting spots are built from one-against-one rallies and pull the bot toward the centre line; in doubles
   // they overrode the pair's court coverage (coverHomes above) and made the challenger pair lose to the level below it
-  if (a.ctrl === 'bot' && a.learn && a.lastShot && !m.doubles) {   // the challenger goes where the reply to this shot, in this situation, usually comes back
+  if (a.ctrl === 'bot' && a.learnActive && a.learn && a.lastShot && !m.doubles) {   // the challenger goes where the reply to this shot, in this situation, usually comes back
     const R = a.learn.T && a.lastKey && a.learn.T['r|' + a.lastKey + '|' + a.lastShot], n = R ? R[0] + R[1] + R[2] : 0, P = a.learn.pos && a.learn.pos[a.lastShot];
     if (n >= 3) a.tz = sgn(a.team) * clamp(Math.abs(a.home.z) - ((R[0] - R[2]) / n) * 1.2, 2.3, 4.7); else if (P) a.tz = sgn(a.team) * clamp(Math.abs(a.home.z) - P * 0.8, 2.3, 4.7);
     // the reasons it lost after this shot in this situation: beaten wide -> wait on the centre line; beaten for pace -> wait half a step deeper
@@ -892,6 +933,10 @@ function doHit(m, a, shotName, target, q, label, pw) {
     // ...but never far from the middle: waiting at one side leaves the other corner open. After a high ball (the opponent will attack)
     // it may lean 0.5 m at most, after anything else 1.2 m.
     { const lim = a.lastShot === 'lift' || a.lastShot === 'clear' ? 0.5 : 1.2; a.tx = clamp(a.tx, -lim, lim); }
+    if (a.boss) {
+      a.tx = lerp(a.home.x, a.tx, a.learnWeight);
+      a.tz = lerp(a.home.z, a.tz, a.learnWeight);
+    }
   }   // the challenger's learned spot after this very shot
 }
 
@@ -962,8 +1007,9 @@ function planTeam(m, team, r, landIn) {
   for (const b of bots) {
     b.plan = null; b.jumpAt = -1; b._cand = null;
     const d = dRow(b), rh = b.reachH || REACH_H;
-    if (rcv && b !== rcv) { b.plan = { leave: true, t0: m.clock, react: d.react }; b.tx = b.home.x; b.tz = b.home.z; continue; }
-    if (!landIn && margin > 0.12 && Math.random() < d.judge) { b.plan = { leave: true, t0: m.clock, react: d.react }; b.tx = b.home.x; b.tz = b.home.z; continue; }
+    const contactReact = b.boss && b.boss.id === 'blur' && b.boss.tier === 3 && !m.doubles && m.shuttle.lastShotName === 'smash' ? clamp((m.shuttle.p.y - 2.85) * 0.32, 0, 0.16) : 0;
+    if (rcv && b !== rcv) { b.plan = { leave: true, t0: m.clock, react: d.react + contactReact }; b.tx = b.home.x; b.tz = b.home.z; continue; }
+    if (!landIn && margin > 0.12 && Math.random() < d.judge) { b.plan = { leave: true, t0: m.clock, react: d.react + contactReact }; b.tx = b.home.x; b.tz = b.home.z; continue; }
     const spd = d.speed * botPace(b) * tired.move(b);
     const jv = b.st.jumpVy * tired.jump(b);
     const yMax = d.jump ? rh + jv * jv / 26 : rh - 0.1;
@@ -972,7 +1018,7 @@ function planTeam(m, team, r, landIn) {
       const p = r.pts[i];
       if (p.z * sg < 0.35 || p.y < (b.reachLo ? b.reachLo + 0.15 : 0.3) || p.y > yMax) continue;
       const dist = Math.max(0, Math.hypot(p.x - b.x, p.z - b.z) - 0.75 * b.st.reach * dVal(b, 'reach', BOT_REACH));
-      if (dist / spd + d.react <= p.t) cands.push(p);
+      if (dist / spd + d.react + contactReact <= p.t) cands.push(p);
     }
     let pick, slack = 0;
     if (cands.length) {
@@ -986,7 +1032,7 @@ function planTeam(m, team, r, landIn) {
     }
     const dist = Math.hypot(pick.x - b.x, pick.z - b.z);
     const cost = dist - slack * 0.002 + (cands.length ? 0 : 2.5);   // a mate who can really get there goes before one who would have to lunge
-    b._cand = { pick, cost, dist, react: d.react };
+    b._cand = { pick, cost, dist, react: d.react + contactReact };
     if (!best || cost < best._cand.cost) best = b;
   }
   if (!best) return;
@@ -1045,23 +1091,26 @@ function dareCompact(M, max) {
   return M; }
 function botChooseShot(m, b) {
   let shot = botChooseShot0(m, b);
-  if (b.diff >= 4) {
+  if (b.learnCollect) {
+    const lw = b.learnWeight === undefined ? 1 : b.learnWeight;
     const L = b.learn || (b.learn = { front: 0, bad: {} }), s = m.shuttle.p, az = Math.abs(b.z), key = dareKey(m, b), T = L.T || (L.T = {});
     if (b.lastKey && b.lastShot) { dareCell(L, 'r|' + b.lastKey + '|' + b.lastShot, 3)[dareZone(az)]++; dareCell(L, 'x|' + b.lastKey + '|' + b.lastShot, 3)[dareSide(b.x * sgn(b.team))]++; }   // the reply to its last shot came back to where it stands now
-    const ok = (x) => (x === 'smash' ? s.y > 1.58 && az < 5.6 : x === 'drive' ? s.y >= 1.5 : x === 'drop' ? s.y >= 1.75 : x === 'clear' ? s.y >= 1.05 : x === 'net' ? s.y < 1.75 && az < 3 : s.y < 1.5);
+    const ctx = dareCtx(m, b);
+    if (b.learnActive) {
+    const ok = (x) => (x === 'smash' ? s.y > 1.58 && az < 5.6 && (!b.boss || (b.d.smash > 0 && b.sta >= 0.15 && !(b.flags.noJumpSmash && b.jumpY > 0.05))) : x === 'drive' ? s.y >= 1.5 && !(b.flags && b.flags.noDrive) : x === 'drop' ? s.y >= 1.75 : x === 'clear' ? s.y >= 1.05 : x === 'net' ? s.y < 1.75 && az < 3 : s.y < 1.5);
     const rate = (x) => { const c = T['c|' + key + '|' + x]; return c ? (c[1] + 1) / (c[0] + 2) : 0.5; }, c0 = T['c|' + key + '|' + shot], n = L.bad[shot] || 0;
-    if (c0 && c0[0] >= 3) {            // enough rallies seen in this very situation: play what has won most here
+    if (c0 && c0[0] >= 3 && (!b.boss || bossLearnChance(m, b, lw))) {            // enough rallies seen in this very situation: play what has won most here
       let best = shot, bs = rate(shot); for (const x of DARE_SHOTS) if (x !== shot && ok(x) && rate(x) > bs + 0.08) { bs = rate(x); best = x; }
-      if (best !== shot && Math.random() < 0.8) shot = best;
-    } else if (n >= 2 && s.y >= 1.05 && Math.random() < Math.min(0.3, n * 0.05)) {   // no data for this situation yet: only a weak nudge from the plain "this shot keeps failing" memory
+      if (best !== shot && bossLearnChance(m, b, 0.8 * lw)) shot = best;
+    } else if (n >= 2 && s.y >= 1.05 && Math.random() < Math.min(0.3 * lw, n * 0.05 * lw)) {   // no data for this situation yet: only a weak nudge from the plain "this shot keeps failing" memory
       const alt = ['clear', 'drop', 'drive', 'smash'].filter((x) => x !== shot && (L.bad[x] || 0) <= n && ok(x));
       if (alt.length) shot = alt[Math.floor(Math.random() * alt.length)];
     }
-    const ctx = dareCtx(m, b);
     { const sum = {}, win = {}; dareNear(L, ctx, (r, k) => { const x = DARE_SHOTS[r[6]]; sum[x] = (sum[x] || 0) + k; win[x] = (win[x] || 0) + k * r[10]; });   // what happened in the moments most like this one
       const sc = (x) => ((win[x] || 0) + 0.5) / ((sum[x] || 0) + 1);
-      if ((sum[shot] || 0) >= 1.2) { let best = shot, bs = sc(shot); for (const x of DARE_SHOTS) if (x !== shot && ok(x) && (sum[x] || 0) >= 0.6 && sc(x) > bs + 0.1) { bs = sc(x); best = x; } if (best !== shot && Math.random() < 0.85) shot = best; } }
+      if ((sum[shot] || 0) >= 1.2 && (!b.boss || bossLearnChance(m, b, lw))) { let best = shot, bs = sc(shot); for (const x of DARE_SHOTS) if (x !== shot && ok(x) && (sum[x] || 0) >= 0.6 && sc(x) > bs + 0.1) { bs = sc(x); best = x; } if (best !== shot && bossLearnChance(m, b, 0.85 * lw)) shot = best; } }
     if (Math.random() < 0.05) { const any = DARE_SHOTS.filter(ok); if (any.length) shot = any[Math.floor(Math.random() * any.length)]; }   // now and then something else, so untried shots get a chance
+    }
     b.prevShot = b.lastShot || null; b.prevKey = b.lastKey || null; b.lastShot = shot; b.lastKey = key;
     { const H = b.hist || (b.hist = []), pv = H[H.length - 1]; if (pv && pv[3]) { pv[3][11] = ctx[0]; pv[3][12] = ctx[1]; }   // the reply to its previous shot came back to exactly here
       H.push([key, shot, undefined, ctx.concat([DARE_SHOTS.indexOf(shot), 0, 0, 0, 0, -9, -9, ctx.dt, ctx.sta])]); if (H.length > 6) H.shift(); }   // its shots of this rally, oldest first
@@ -1079,26 +1128,39 @@ function botLesson(L, key, sign) {
 }
 // Direction: 's|sit|shot' = [played away from the opponent, rallies won, played at the opponent, rallies won]. Once a situation has
 // been seen often enough and one direction clearly wins more, the target is moved to that side (the far side line, or the opponent's body).
+function bossLearnChance(m, b, p) {
+  if (!b.boss) return Math.random() < p;
+  let h = 2166136261; const s = b.boss.id + '|' + b.boss.tier + '|' + Math.floor(m.clock * 10) + '|' + (b.lastKey || '') + '|' + (b.lastShot || '') + '|' + ((b.learn && b.learn.mem && b.learn.mem.length) || 0);
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0) / 4294967296 < p;
+}
 function dareAim(m, b, shot, t) {
   if (!b.learn || !b.lastKey) return t;
+  const lw = b.learnWeight === undefined ? 1 : b.learnWeight;
   let o = null; for (const x of m.athletes) if (x.team !== b.team && (!o || Math.abs(x.z) < Math.abs(o.z))) o = x;
   const W = m.halfW - 0.4, c = dareCell(b.learn, 's|' + b.lastKey + '|' + shot, 4), rA = (c[1] + 1) / (c[0] + 2), rS = (c[3] + 1) / (c[2] + 2);
   let away = Math.abs(t.x - o.x) > 1.2;
-  if (c[0] + c[2] >= 4 && Math.abs(rA - rS) > 0.12 && Math.random() < 0.8 && (rA > rS) !== away) { away = !away; t.x = clamp(away ? (o.x > 0 ? -W : W) : o.x, -W, W); }
+  if (!b.learnActive) {
+    const last = b.hist[b.hist.length - 1];
+    last[2] = away ? 0 : 1;
+    last[3][7] = t.x * sgn(b.team); last[3][8] = Math.abs(t.z);
+    return t;
+  }
+  if (c[0] + c[2] >= 4 && Math.abs(rA - rS) > 0.12 && bossLearnChance(m, b, 0.8 * lw) && (rA > rS) !== away) { away = !away; t.x = clamp(away ? (o.x > 0 ? -W : W) : o.x, -W, W); }
   const h = b.hist && b.hist[b.hist.length - 1]; if (h) h[2] = away ? 0 : 1;
   const mr = h && h[3], sg = sgn(b.team);
   if (mr && b.learn.mem) {      // where did this shot, from about here, against an opponent standing about there, win? its own aim, either side line or the middle
     const cand = [t.x * sg, -W, 0, W], S = [0, 0, 0, 0], V = [0, 0, 0, 0];
     dareNear(b.learn, mr, (r, k) => { if (r[6] !== mr[6]) return; for (let i = 0; i < 4; i++) { const g = k * Math.exp(-Math.pow((r[7] - cand[i]) / 0.9, 2)); S[i] += g; V[i] += g * r[10]; } });
     let bi = 0, bs = (V[0] + 0.5) / (S[0] + 1); for (let i = 1; i < 4; i++) { const v = (V[i] + 0.5) / (S[i] + 1); if (S[i] >= 0.8 && v > bs + 0.12) { bs = v; bi = i; } }
-    if (bi && Math.random() < 0.85) t.x = clamp(cand[bi] * sg, -W, W);
+    if (bi && bossLearnChance(m, b, 0.85 * lw)) t.x = clamp(cand[bi] * sg, -W, W);
   }
   if (mr) { mr[7] = t.x * sg; mr[8] = Math.abs(t.z); }
   return t;
 }
 function botLearn(m, winner) {
   if (m.dareOn) { const s0 = m.shuttle.p, r1 = (v) => Math.round(v * 10) / 10, log = m.dareLog || (m.dareLog = []); log.push({ w: winner, last: m.shuttle.lastTeam, land: [r1(s0.x), r1(s0.z)], sc: m.score.slice(0, 2), t: Math.round(m.clock * 10) / 10, why: m.lastReason || "", ev: m.dareCur || [] }); if (log.length > 60) log.shift(); m.dareCur = []; }
-  for (const b of m.athletes) if (b.ctrl === 'bot' && b.diff >= 4) {
+  for (const b of m.athletes) if (b.learnCollect) {
     const L = b.learn || (b.learn = { front: 0, bad: {} }), sg = sgn(b.team), s = m.shuttle.p, sz = Math.abs(s.z), bz = Math.abs(b.z), won = winner === b.team, own = m.shuttle.lastTeam === b.team;
     const rec = (key, shot, wt) => { if (key && shot) { const c = dareCell(L, 'c|' + key + '|' + shot, 2); c[0] += wt; if (won) c[1] += wt; } };
     // every shot it played in this rally shares in the result: the last one fully, each earlier one half as much as the one after it
@@ -1435,8 +1497,8 @@ function tickBot(m, a, dt) {
         // a bot playing alongside a human is a dependable partner: far fewer unforced errors, steadier hands
         const partner = m.athletes.some((o) => o.team === a.team && o.ctrl === 'human');
         if (partner) q = clamp(q + 0.06, 0.15, 1);
-        if (Math.random() < d.miss * (desperate ? 2.5 : 1) * (m.serveShot ? 0.3 : 1) * (partner ? 0.35 : m.doubles && !a.solo ? 1.9 : 1) * clamp(1 + (ctlErr(a) - 1) * 1.2, 0.5, 2) * clamp(1 + heavy * 2, 0.4, 2)) { q = 0.12; a._blunder = true; }
-        doHit(m, a, shot, a.diff >= 4 ? dareAim(m, a, shot, chooseTarget(m, a, shot, 0)) : chooseTarget(m, a, shot, 0), q, shot === 'smash' ? 'smash' : null);
+        if (Math.random() < d.miss * rallyPressure(m) * (desperate ? 2.5 : 1) * (m.serveShot ? 0.3 : 1) * (partner ? 0.35 : m.doubles && !a.solo ? 1.9 : 1) * clamp(1 + (ctlErr(a) - 1) * 1.2, 0.5, 2) * clamp(1 + heavy * 2, 0.4, 2)) { q = 0.12; a._blunder = true; }
+        doHit(m, a, shot, a.learnCollect ? dareAim(m, a, shot, chooseTarget(m, a, shot, 0)) : chooseTarget(m, a, shot, 0), q, shot === 'smash' ? 'smash' : null);
       }
     }
   }

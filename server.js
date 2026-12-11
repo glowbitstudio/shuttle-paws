@@ -362,7 +362,14 @@ function startMsg0(m, you) {
 function tickMatch(m) {
   if (m.ended) return;
   Sim.step(m.sim); Sim.step(m.sim);
-  if (m.boss) bossTrack(m);
+  if (m.boss) {
+    bossTrack(m);
+    for (let i = 0; i < m.players.length; i++) {
+      const hits = m.sim.athletes[i].stats.hits;
+      if (m.players[i]) m.ownHits[i] += hits - m.seenHits[i];
+      m.seenHits[i] = hits;
+    }
+  }
   m.tick++;
   if (m.tick % 2 === 0 || m.sim.events.length) {
     const msg = JSON.stringify({ t: 'snap', id: m.id, s: Sim.snapshot(m.sim), ev: m.sim.events.map(stripEv, m.sim.clock) });
@@ -378,6 +385,8 @@ function endMatch(m) {
   m.ended = true; clearInterval(m.timer); clearTimeout(m.graceTimer);
   for (const l of m.left) if (l) for (const o of clients) if (o.id === l.id && !o.match) send(o, { t: 'rejoinOffer', id: null });   // too late to rejoin
   const w = m.sim.winner;
+  const bossReport = m.boss ? bossLearnCopyDelta(m) : null;
+  if (bossReport) bossLearnAccept(m, bossReport);
   m.sim.athletes.forEach((a, i) => {
     const c = m.players[i];
     if (!c || !data.players[c.id]) return;
@@ -390,7 +399,7 @@ function endMatch(m) {
     if (c.match === m.id) send(c, Object.assign(Eco.view(p, Date.now(), c.char), { grant }));
   });
   save();
-  const summary = { t: 'over', boss: m.boss || undefined, id: m.id, winner: w, score: m.sim.score, games: m.sim.games, gameScores: m.sim.gameScores, stats: m.sim.athletes.map((a) => ({ name: a.name, ...a.stats })), longest: m.sim.longest };
+  const summary = { t: 'over', boss: m.boss || undefined, bossLearn: m.boss ? { match: m.id, accepted: !!m.bossLearnAccepted } : undefined, id: m.id, winner: w, score: m.sim.score, games: m.sim.games, gameScores: m.sim.gameScores, stats: m.sim.athletes.map((a) => ({ name: a.name, ...a.stats })), longest: m.sim.longest };
   for (const c of m.players) if (c && c.match === m.id) send(c, summary);
   for (const c of m.spectators) { send(c, summary); c.spectating = null; }
   m.spectators.clear();
@@ -469,7 +478,7 @@ const handlers = {
     Eco.setChar(data.players[id], c.char, Date.now());   // outfits are per character: the wallet and the worn list follow the character in use
     c.assist = Sim.clamp(msg.assist | 0, 0, 2);
     data.players[id].name = c.name;
-    send(c, { t: 'welcome', id, secret, dareN: (data.dare && data.dare.n) || 0, dareLog: dareLogWant(), online: onlineCount(), wins: data.players[id].wins || 0, played: data.players[id].played || 0 });
+    send(c, { t: 'welcome', id, secret, dareN: (data.dare && data.dare.n) || 0, dareLog: dareLogWant(), bossLearnV: bossLearnVersion, online: onlineCount(), wins: data.players[id].wins || 0, played: data.players[id].played || 0 });
     if (!process.env.NO_TEST_GIFT) Eco.testGift(data.players[id], Date.now());   // temporary test money, see economy.js
     if (reviewWallet || testSiteWallet) {
       const wallet = Eco.ensure(data.players[id], Date.now());
@@ -722,8 +731,236 @@ function bossLocked(c, b, tier) { send(c, { t: 'error', text: 'Phải thắng ' 
 // A bot in the second slot plays at the level the tier is tuned for (Khó / Cao thủ / Thách đấu), without gear. Simulated 2026-11-25: one
 // level lower made the two-slot fight with a bot far harder than fighting alone (its share of the pot is burned as well).
 const BOSS_PARTNER_DIFF = [2, 3, 4];
-function bossAddSlot(slots, opts) { for (const s of slots) { s.team = 0; if (s.ctrl === 'bot') s.diff = BOSS_PARTNER_DIFF[opts.boss.tier - 1]; } slots.push(Sim.bossSlot(opts.boss.id, opts.boss.tier, slots.length === 2)); }
-function bossInit(m, opts, players) { m.boss = { id: opts.boss.id, tier: opts.boss.tier, fight: players.length }; m.ctrlPts = players.map(() => 0); m.ptsSeen = 0; m.humanTeams = [players.some(Boolean), false]; }
+const BOSS_LEARN_IDS = ['giant', 'spring', 'blur', 'cannon', 'wall', 'glass'];
+const BOSS_LEARN_SHOTS = ['smash', 'clear', 'drop', 'drive', 'net', 'lift', 'serve'];
+const BOSS_LEARN_MAX_MEM = 300, BOSS_LEARN_MAX_T = 400, BOSS_LEARN_MAX_BYTES = 1900000;
+const bossLearnNum = (v, lo, hi) => Sim.clamp(Number.isFinite(v) ? v : 0, lo, hi);
+const bossLearnBlank = () => ({ n: 0, front: 0, bad: {}, pos: {}, T: {}, mem: [], log: [] });
+function bossLearnTScore(k, v) {
+  const total = v.reduce((a, x) => a + (Number.isFinite(x) ? Math.max(0, x) : 0), 0);
+  if (k[0] === 'c' && total > 0) return ((v[1] || 0) + 1) / (total + 2) * Math.log1p(total);
+  return total;
+}
+function bossLearnRecordScore(r) {
+  return (Number.isFinite(r[9]) ? r[9] : 0) + (r[11] > -8 ? 0.25 : 0);
+}
+const bossLearnTLen = { c: 2, r: 3, y: 5, s: 4, x: 3 };
+function bossLearnCleanMap(src, lo, hi) {
+  const out = {};
+  for (const k of BOSS_LEARN_SHOTS) out[k] = bossLearnNum(src && src[k], lo, hi);
+  return out;
+}
+function bossLearnCleanT(src) {
+  const out = {}, valid = /^[crysx]\|[0-2][0-2][01][0-2]\|(smash|clear|drop|drive|net|lift)$/;
+  if (!src || typeof src !== 'object' || Array.isArray(src)) return out;
+  for (const [k, value] of Object.entries(src)) {
+    if (!valid.test(k) || !Array.isArray(value)) continue;
+    const n = bossLearnTLen[k[0]];
+    out[k] = Array.from({ length: n }, (_, i) => bossLearnNum(value[i], 0, 300));
+  }
+  return out;
+}
+function bossLearnState(id) {
+  if (!BOSS_LEARN_IDS.includes(id)) return null;
+  const all = data.bossLearn || (data.bossLearn = {}), old = all[id];
+  if (!old || typeof old !== 'object' || Array.isArray(old)) all[id] = bossLearnBlank();
+  const G = all[id];
+  if (!G.bad || typeof G.bad !== 'object' || Array.isArray(G.bad)) G.bad = {};
+  if (!G.pos || typeof G.pos !== 'object' || Array.isArray(G.pos)) G.pos = {};
+  G.n = Math.trunc(bossLearnNum(G.n, 0, 1000000));
+  if (!Array.isArray(G.mem)) G.mem = [];
+  if (!Array.isArray(G.log)) G.log = [];
+  if (!G.T || typeof G.T !== 'object' || Array.isArray(G.T)) G.T = {};
+  return G;
+}
+function bossLearnValidRecord(r) {
+  return Array.isArray(r) && (r.length === 13 || r.length === 15)
+    && (r[4] === 0 || r[4] === 1) && Number.isInteger(r[5]) && r[5] >= 0 && r[5] <= 2
+    && Number.isInteger(r[6]) && r[6] >= 0 && r[6] <= 5 && (r[10] === 0 || r[10] === 1)
+    && r.every((x, i) => Number.isFinite(x) && (i === 9 ? x > 0 && x <= 40 : Math.abs(x) < 20));
+}
+function bossLearnEvidence(kind, cell) {
+  if (kind === 'c') return cell[0]; // attempts, wins
+  if (kind === 's') return cell[0] + cell[2]; // attempts and wins for each side
+  return cell.reduce((total, count) => total + count, 0);
+}
+function bossLearnSeedTable(anchor, current) {
+  const table = {};
+  let count = 0;
+  for (const [key, oldCell] of Object.entries(bossLearnCleanT(anchor))) {
+    if (count === BOSS_LEARN_MAX_T) break;
+    const cell = current[key];
+    if (cell) {
+      const oldSize = bossLearnEvidence(key[0], oldCell), size = bossLearnEvidence(key[0], cell);
+      // Keep the decision thresholds calibrated to the original evidence mass while updating the distribution.
+      const scale = oldSize && size ? oldSize / size : 1;
+      table[key] = oldCell.map((value, i) => Math.min(300, value * 0.75 + cell[i] * scale * 0.25));
+    } else table[key] = oldCell;
+    count++;
+  }
+  if (count < BOSS_LEARN_MAX_T) {
+    const entries = Object.entries(current).sort((a, b) => bossLearnTScore(b[0], b[1]) - bossLearnTScore(a[0], a[1]));
+    for (const [key, cell] of entries) {
+      if (table[key]) continue;
+      table[key] = cell.slice();
+      if (++count === BOSS_LEARN_MAX_T) break;
+    }
+  }
+  return table;
+}
+function bossLearnRecordClass(r) {
+  // An exemplar only moves toward evidence from the same shot, context, outcome and record format.
+  return [r[4], r[5], r[6], r[10], r.length].join('|');
+}
+function bossLearnSeedRecords(anchor, current) {
+  const groups = new Map();
+  for (const record of current) {
+    const key = bossLearnRecordClass(record);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(record);
+  }
+  return anchor.map((record) => {
+    let nearest = null, distance = 1;
+    for (const sample of groups.get(bossLearnRecordClass(record)) || []) {
+      let difference = 0;
+      for (const i of [0, 1, 2, 3, 7, 8]) difference = Math.max(difference, Math.abs(sample[i] - record[i]));
+      if (difference < distance) { nearest = sample; distance = difference; }
+    }
+    const result = record.slice();
+    if (nearest) {
+      for (const i of [0, 1, 2, 3, 7, 8, 9, 13, 14]) {
+        if (i < record.length) result[i] += 0.25 * (nearest[i] - record[i]);
+      }
+      if (nearest[11] > -8 && record[11] > -8) {
+        for (const i of [11, 12]) result[i] += 0.25 * (nearest[i] - record[i]);
+      }
+    }
+    return result;
+  });
+}
+function bossLearnSeed(id) {
+  const G = bossLearnState(id); if (!G) return null;
+  const current = G.mem.filter(bossLearnValidRecord).slice(-BOSS_LEARN_MAX_MEM);
+  if (G.n <= 200) {
+    const T = Object.fromEntries(Object.entries(bossLearnCleanT(G.T)).slice(-BOSS_LEARN_MAX_T));
+    return { front: bossLearnNum(G.front, -0.8, 1.25), bad: Object.assign({}, G.bad), pos: Object.assign({}, G.pos), T, mem: current.map((r) => r.slice()) };
+  }
+  const A = G.anchor && !Array.isArray(G.anchor) && typeof G.anchor === 'object' ? G.anchor : null;
+  const exemplars = A && Array.isArray(A.mem) ? A.mem.filter(bossLearnValidRecord).slice(0, BOSS_LEARN_MAX_MEM) : [];
+  const T = bossLearnSeedTable(A && A.T, bossLearnCleanT(G.T));
+  const anchorShare = G.n <= 1000 ? 0.40 : 0.30;
+  const anchorSlots = Math.round(BOSS_LEARN_MAX_MEM * anchorShare);
+  const pool = exemplars.length ? exemplars.slice(0, anchorSlots).concat(current.slice(0, BOSS_LEARN_MAX_MEM - anchorSlots)) : current;
+  const mem = bossLearnSeedRecords(pool, current);
+  const blend = (a, b) => A ? (a || 0) * 0.20 + (b || 0) * 0.80 : b;
+  const map = (key, lo, hi) => Object.fromEntries(BOSS_LEARN_SHOTS.map((shot) =>
+    [shot, bossLearnNum(blend(A && A[key] && A[key][shot], G[key] && G[key][shot]), lo, hi)]));
+  return { front: bossLearnNum(blend(A && A.front, G.front), -0.8, 1.25), bad: map('bad', 0, 6), pos: map('pos', -0.8, 1.25), T, mem };
+}
+function bossLearnTrim() {
+  if (!data.bossLearn) return;
+  const perBossBytes = Math.floor((BOSS_LEARN_MAX_BYTES - 256) / BOSS_LEARN_IDS.length);
+  for (const key of Object.keys(data.bossLearn)) if (!BOSS_LEARN_IDS.includes(key)) delete data.bossLearn[key];
+  for (const id of BOSS_LEARN_IDS) {
+    if (!data.bossLearn[id]) continue;
+    const G = bossLearnState(id);
+    for (const key of Object.keys(G)) if (!['n', 'front', 'bad', 'pos', 'T', 'mem', 'log', 'anchor'].includes(key)) delete G[key];
+    G.n = Math.trunc(bossLearnNum(G.n, 0, 1000000));
+    G.front = bossLearnNum(G.front, -0.8, 1.25);
+    G.log = G.log.slice(-60);
+    const ranked = G.n >= 200;
+    // For older saves, remove unexpected keys without adding zeros to the early seed.
+    for (const [name, lo, hi] of [['bad', 0, 6], ['pos', -0.8, 1.25]]) {
+      const map = bossLearnCleanMap(G[name], lo, hi);
+      if (!ranked) for (const shot of BOSS_LEARN_SHOTS) if (!Object.hasOwn(G[name] || {}, shot)) delete map[shot];
+      G[name] = map;
+    }
+    const entries = Object.entries(bossLearnCleanT(G.T));
+    const records = G.mem.filter(bossLearnValidRecord);
+    if (ranked) {
+      entries.sort((a, b) => bossLearnTScore(b[0], b[1]) - bossLearnTScore(a[0], a[1]) || a[0].localeCompare(b[0]));
+      records.sort((a, b) => bossLearnRecordScore(b) - bossLearnRecordScore(a));
+    }
+    G.T = Object.fromEntries(ranked ? entries.slice(0, BOSS_LEARN_MAX_T) : entries.slice(-BOSS_LEARN_MAX_T));
+    G.mem = ranked ? records.slice(0, BOSS_LEARN_MAX_MEM) : records.slice(-BOSS_LEARN_MAX_MEM);
+    const bytes = () => Buffer.byteLength(JSON.stringify(G));
+    if (bytes() <= perBossBytes) continue;
+    // Old saves can contain extra fields or malformed records even inside the anchor.
+    if (G.anchor) {
+      const A = G.anchor;
+      if (typeof A === 'object' && !Array.isArray(A)) {
+        const mem = Array.isArray(A.mem) ? A.mem.filter(bossLearnValidRecord).slice(0, BOSS_LEARN_MAX_MEM) : [];
+        G.anchor = { front: bossLearnNum(A.front, -0.8, 1.25), bad: bossLearnCleanMap(A.bad, 0, 6),
+          pos: bossLearnCleanMap(A.pos, -0.8, 1.25), T: Object.fromEntries(Object.entries(bossLearnCleanT(A.T)).slice(0, BOSS_LEARN_MAX_T)), mem };
+      } else delete G.anchor;
+    }
+    while (G.log.length && bytes() > perBossBytes) G.log.shift();
+    while (G.mem.length > 1 && bytes() > perBossBytes) {
+      if (ranked) G.mem.pop(); else G.mem.shift();
+    }
+    const keys = Object.keys(G.T);
+    while (keys.length > 1 && bytes() > perBossBytes) delete G.T[ranked ? keys.pop() : keys.shift()];
+    // All numeric maps, record dimensions, and anchor counts are capped. Preserve at least
+    // one live exemplar and cell even with maximal decimal representations in a legacy save.
+    if (G.anchor && bytes() > perBossBytes) {
+      while (G.anchor.mem.length && bytes() > perBossBytes) G.anchor.mem.pop();
+      const oldKeys = Object.keys(G.anchor.T);
+      while (oldKeys.length && bytes() > perBossBytes) delete G.anchor.T[oldKeys.pop()];
+    }
+  }
+}
+function bossLearnCopyDelta(m) {
+  const a = m.sim.athletes.find((x) => x.boss), L = a && a.learn; if (!m.boss || !a || !L) return null;
+  const base = m.bossLearn0 || { front: 0, bad: {}, pos: {}, T: {} }, d = { id: m.boss.id, tier: m.boss.tier, match: m.id, front: bossLearnNum((+L.front || 0) - (+base.front || 0), -0.8, 1.25), bad: {}, pos: {}, T: {}, mem: (a.newMem || []).slice(-250).map((r) => r.slice()), log: (m.sim.dareLog || []).slice(-60) };
+  for (const k of ['smash', 'clear', 'drop', 'drive', 'net', 'lift']) d.bad[k] = bossLearnNum((+(L.bad || {})[k] || 0) - (+(base.bad || {})[k] || 0), 0, 6);
+  for (const k of ['smash', 'clear', 'drop', 'drive', 'net', 'lift', 'serve']) d.pos[k] = bossLearnNum((+(L.pos || {})[k] || 0) - (+(base.pos || {})[k] || 0), -0.8, 1.25);
+  const oldT = base.T || {};
+  for (const k in L.T || {}) { if (!/^[crysx]\|[0-2][0-2][01][0-2]\|(smash|clear|drop|drive|net|lift)$/.test(k) || !Array.isArray(L.T[k])) continue; const q = oldT[k] || [], v = L.T[k].map((x, i) => bossLearnNum((+x || 0) - (+q[i] || 0), 0, 40)); if (v.some(x => x > 0)) d.T[k] = v; }
+  return d;
+}
+function bossLearnMerge(id, rep) {
+  if (!rep || rep.id !== id || ![1, 2, 3].includes(rep.tier) || !Number.isFinite(rep.front)
+      || !Array.isArray(rep.mem) || !rep.T || typeof rep.T !== 'object' || Array.isArray(rep.T)) return false;
+  const G = bossLearnState(id); if (!G) return false;
+  const n = Math.max((+G.n || 0) < 200 ? 0.02 : 0.05, 1 / ((+G.n || 0) + 1)), num = bossLearnNum;
+  G.front = Math.round(((1 - n) * (+G.front || 0) + n * num(rep.front, -0.8, 1.25)) * 1000) / 1000;
+  for (const k of ['smash', 'clear', 'drop', 'drive', 'net', 'lift']) G.bad[k] = Math.round(((1 - n) * (+(G.bad || {})[k] || 0) + n * num(rep.bad && rep.bad[k], 0, 6)) * 1000) / 1000;
+  G.pos = G.pos || {}; for (const k of ['smash', 'clear', 'drop', 'drive', 'net', 'lift', 'serve']) G.pos[k] = Math.round(((1 - n) * (+G.pos[k] || 0) + n * num(rep.pos && rep.pos[k], -0.8, 1.25)) * 1000) / 1000;
+  const T = G.T = bossLearnCleanT(G.T), len = bossLearnTLen; let seen = 0;
+  if (rep.T && typeof rep.T === 'object') for (const k in rep.T) { if (++seen > BOSS_LEARN_MAX_T || !/^[crysx]\|[0-2][0-2][01][0-2]\|(smash|clear|drop|drive|net|lift)$/.test(k) || !Array.isArray(rep.T[k])) continue; const cell = T[k] || (T[k] = new Array(len[k[0]]).fill(0)); for (let i = 0; i < cell.length; i++) cell[i] = Math.min(300, Math.round((cell[i] * 0.98 + num(rep.T[k][i], 0, 40)) * 100) / 100); }
+  const records = rep.mem.slice(-250).filter((r) =>
+    Array.isArray(r) && (r.length === 13 || r.length === 15) && r.every((x) => Number.isFinite(x) && Math.abs(x) < 20)
+    && r[6] >= 0 && r[6] <= 5 && r[9] > 0 && r[9] <= 1 && (r[10] === 0 || r[10] === 1));
+  // Compaction updates weights in place. Each boss owns its copy of a new observation.
+  G.mem = Sim.dareCompact(G.mem.filter(bossLearnValidRecord).concat(records.map((r) => r.slice())), BOSS_LEARN_MAX_MEM);
+  if (Array.isArray(rep.log) && JSON.stringify(rep.log).length < 160000) G.log = (G.log || []).concat(rep.log.slice(-60).map((r) => ({ w: r && r.w, last: r && r.last, land: r && r.land, sc: r && r.sc, t: r && r.t, why: r && typeof r.why === 'string' ? r.why.slice(0, 60) : '', ev: r && Array.isArray(r.ev) ? r.ev.slice(0, 80) : [] }))).slice(-60);
+  G.n = Math.min((+G.n || 0) + 1, 1000000); bossLearnTrim();
+  if (!G.anchor && G.n >= 200) G.anchor = { front: G.front, bad: Object.assign({}, G.bad), pos: Object.assign({}, G.pos), T: JSON.parse(JSON.stringify(G.T)), mem: G.mem.map((r) => r.slice()) };
+  bossLearnTrim(); bossLearnVersion++; return true;
+}
+let bossLearnVersion = 0, bossLearnWin = { t: 0, n: 0 };
+function bossAddSlot(slots, opts) { for (const s of slots) { s.team = 0; if (s.ctrl === 'bot') s.diff = BOSS_PARTNER_DIFF[opts.boss.tier - 1]; } const seed = opts.boss.tier === 3 ? bossLearnSeed(opts.boss.id) : null; slots.push(Sim.bossSlot(opts.boss.id, opts.boss.tier, slots.length === 2, seed)); }
+function bossInit(m, opts, players) { m.boss = { id: opts.boss.id, tier: opts.boss.tier, fight: players.length }; m.ctrlPts = players.map(() => 0); m.ownHits = players.map(() => 0); m.seenHits = players.map(() => 0); m.ptsSeen = 0; m.humanTeams = [players.some(Boolean), false]; const a = m.sim.athletes.find((x) => x.boss); m.bossLearn0 = a && a.learn ? { front: a.learn.front, bad: Object.assign({}, a.learn.bad || {}), pos: Object.assign({}, a.learn.pos || {}), T: Object.fromEntries(Object.entries(a.learn.T || {}).map(([k, v]) => [k, v.slice()])) } : null; }
+function bossLearnAccept(m, rep) {
+  if (!m || !m.ended || m.sim.state !== 'over' || !m.boss || !rep || m.bossLearnAccepted) return false;
+  const now = Date.now(), total = Math.max(1, m.sim.pointsLog.length);
+  const eligible = m.players.filter((c, i) => c && c.match === m.id && c.ws.readyState === 1
+    && m.ownHits[i] >= 15 && m.ctrlPts[i] / total >= 0.7 && data.players[c.id]
+    && now - (data.players[c.id].bossLearnAt || 0) >= 60000);
+  if (!eligible.length) return false;
+  if (now - bossLearnWin.t >= 1000) bossLearnWin = { t: now, n: 0 };
+  if (bossLearnWin.n >= 8 || !bossLearnMerge(m.boss.id, rep)) return false;
+  bossLearnWin.n++;
+  for (const c of eligible) data.players[c.id].bossLearnAt = now;
+  m.bossLearnAccepted = true;
+  return true;
+}
+function bossLearnReport(c, msg) {
+  // Retire a pending receipt from older clients. Only endMatch can submit lessons.
+  if (typeof msg.id === 'string' && /^m[0-9]{1,16}$/.test(msg.id) && BOSS_LEARN_IDS.includes(msg.boss)
+      && [1, 2, 3].includes(msg.tier)) send(c, { t: 'bossLearnAck', id: msg.id });
+}
+handlers.bossLearn = bossLearnReport;
 // per seat: how many points a person (not the stand-in bot) was on it when the point ended
 function bossTrack(m) { const n = m.sim.pointsLog.length; while (m.ptsSeen < n) { m.ptsSeen++; m.players.forEach((c, i) => { if (c) m.ctrlPts[i]++; }); } }
 function bossGrant(m, i, a, c, p) {
