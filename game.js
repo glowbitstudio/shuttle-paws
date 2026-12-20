@@ -163,7 +163,7 @@ function drainGearIcons() {
   if (gearIconQueue.length) setTimeout(drainGearIcons, 0);
 }
 const gearIconImg = (id) => {
-  { const gi = S.gearById(id); if (!gi || gi.boss !== 'giant') { const bi = bossGearIcon(id); if (bi) return bi; } }   // boss mode (apply-boss-client.py): no model to photograph yet
+  { const gi = S.gearById(id); if (!gi || (gi.boss !== 'giant' && gi.boss !== 'spring' && gi.boss !== 'blur')) { const bi = bossGearIcon(id); if (bi) return bi; } }   // boss mode (apply-boss-client.py): no model to photograph yet
   const key = id + '@' + profile.char, u = gearIconCache.get(key);
   if (u === undefined && !gearIconQueue.includes(key)) { gearIconQueue.push(key); if (gearIconQueue.length === 1) setTimeout(drainGearIcons, 0); }
   return `<img class="gi-ic" data-gi="${key}" alt="" src="${u || BLANK_IMG}">`;
@@ -3025,7 +3025,7 @@ const fitClipTris = (ge, M, gF, lv) => { const ix = ge.index ? ge.index.array : 
 const FIT_MEMO = new Map();   // fit pass: remembered search results (character x outfit)
 const G10_MEMO = new Map();   /* g10a: item x item clearance results (character x hand x outfit, and character x hand x item pair) */
 /* g11: device fit cache v1 */
-const FIT_CACHE_BUILD = 'gear11-cache-v2-r11retain3-e8d0a6df3f86807e0f6ffc0bfe58174e-bossgear-giant-r5-fit19';
+const FIT_CACHE_BUILD = 'gear11-cache-v2-r11retain3-e8d0a6df3f86807e0f6ffc0bfe58174e-bossgear-giant-r5-fit19-spring-d241488b4a1beb7e48b0624fd3448dc7-blur-87cd1247056f2cb6082193a0e8fd7877';
 const FIT_CACHE_STORE = 'sp.fitMemoCache.v1';
 const FIT_CACHE_MAX = 300, FIT_CACHE_LIMIT = 1572864, FIT_CACHE_RECORD_LIMIT = 65536;
 const FIT_CACHE_TYPES = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array };
@@ -3136,12 +3136,12 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   FIT_CACHE_HIT = false;
   let fitCacheKeyForBuild = null, fitMemoForCache = null, g10MemoForCache = null;
   const GL = {}, GI = {}; { const set = S.gearSet(gearIds); for (const k in set) { GL[k] = set[k].col; GI[k] = set[k].id; } }   // worn gear: colour and item id per slot
-  const giantHead = /^bg[123]_head$/.test(GI.head);
-  const giantShirt = /^bg[123]_shirt$/.test(GI.shirt);
-  const giantShorts = /^bg[123]_pants$/.test(GI.shorts);
-  const giantRacket = /^bg[123]_racket$/.test(GI.racket);
-  if (giantShirt) GL.shirt = 0x395934;
-  if (giantShorts) GL.shorts = 0x35452e;
+  const giantHead = /^b[gbs][123]_head$/.test(GI.head);
+  const giantShirt = /^b[gbs][123]_shirt$/.test(GI.shirt);
+  const giantShorts = /^b[gbs][123]_pants$/.test(GI.shorts);
+  const giantRacket = /^b[gbs][123]_racket$/.test(GI.racket);
+  if (giantShirt) GL.shirt = GI.shirt.startsWith('bb') ? 0xeef0ff : GI.shirt.startsWith('bs') ? 0x61412e : 0x395934;
+  if (giantShorts) GL.shorts = GI.shorts.startsWith('bb') ? 0x8a38dc : GI.shorts.startsWith('bs') ? 0x342931 : 0x35452e;
   if (giantRacket) GL.racket = 0x5d6457;
   const h = hand === 'L' ? 1 : -1;   // racket side: +x = left hand, -x = right hand (model faces +z)
   const P = Object.assign({ size: 1, torso: [1, 1.08, 0.88], head: 1.18, sq: [1.08, 0.95, 0.98], lift: 0, headY: 0, snout: 'cat', eye: 'big', foot: 1 }, SHAPES[c.id] || {});
@@ -3151,7 +3151,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   root.add(body); body.scale.setScalar((scale || 1.0) * (1 + (P.size - 1) * 0.5));   // species size differences kept subtle
   const mBody = toon(c.body), mBelly = toon(c.belly), mDark = toon(0x2b2220), mEarIn = toon(c.earIn);
   const mEar = c.earCol ? toon(c.earCol) : mBody;
-  const mJersey = toon(teamColor), mTrim = toon(0xffffff), mShorts = toon(GL.shorts !== undefined ? GL.shorts : shadeHex(teamColor, -0.62)), mKit = giantShirt ? toon(0x37562f) : GL.shirt !== undefined ? mJersey : toon(V.accent), mShirt = GL.shirt !== undefined ? toon(GL.shirt) : mJersey;   // a worn shirt colours the whole shirt; its trims then carry the team colour
+  const mJersey = toon(teamColor), mTrim = toon(0xffffff), mShorts = toon(GL.shorts !== undefined ? GL.shorts : shadeHex(teamColor, -0.62)), mKit = giantShirt ? toon(GI.shirt.startsWith('bb') ? 0x9a3ee4 : GI.shirt.startsWith('bs') ? 0x342931 : 0x37562f) : GL.shirt !== undefined ? mJersey : toon(V.accent), mShirt = GL.shirt !== undefined ? toon(GL.shirt) : mJersey;   // a worn shirt colours the whole shirt; its trims then carry the team colour
   const mShoe = GL.shoes !== undefined ? toon(GL.shoes) : mTrim, mWristG = GL.wrist !== undefined ? toon(GL.wrist) : null;
   const limbMat = c.patches ? mDark : mBody;
   const pawMat = P.darkPaws ? toon(P.darkPaws) : limbMat;
@@ -5947,7 +5947,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       if (cuts === 'hide') { for (const m of fm) m.visible = false; }
       else if (cuts) cuts.forEach((c9, i) => { if (c9 && fm[i]) gCutGeo(fm[i], c9); }); }
   }
-  if (/^bg[123]_back$/.test(GI.back) && GI.shirt && !giantShirt)
+  if (/^b[gbs][123]_back$/.test(GI.back) && GI.shirt && !giantShirt)
     bossFitArmorLayers({ root, backG, waist:up, torso, collar, hem, fitSlab:true, memo:fitMemoForCache });
   if ((giantShirt || giantShorts) && (GI.back || GI.neck || (giantShorts && GI.shirt && !giantShirt) || (giantShirt && GI.head === 'as_head')))
     bossFitArmorLayers({root, neckG, backG, shirt:giantShirt, shorts:giantShorts,
@@ -10054,7 +10054,244 @@ function bossFitArmorLayers(rig) {
   if (memo) { memo[memoKey] = cuts; memo[memoKey + 'Sig'] = cutSig; }
 }
 
+/* bossgear native spring 2026-12-12 */
+function bossGearSpringNative(ids, rig) {  const items = {};  for (const id of ids || []) {    const item = S.gearById(id);    if (item && item.boss === 'spring') items[item.slot] = item;  }  if (!Object.keys(items).length) return;  const { P, c, tx, ty, tz, tc, surfZ, headGear, wrist, up, upH, backG } = rig;  const tau = Math.PI * 2;  const lining = toon(0x342931), brass = toon(0xd59b47), leather = toon(0x644024);  let slot, alloyBase, steel, bronze, accent;  const selectSlot = name => {    slot = name;    const { tier, col } = items[name];    const alloy = (target, weight) => toon(new THREE.Color(col).lerp(new THREE.Color(target), weight).getHex());    alloyBase = alloy([0xa36241,0xc69135,0xf1ba37][tier-1], .89);    bronze = alloy([0x76402e,0x805224,0xb46d20][tier-1], .92);    steel = alloy(0x272330,.987);    accent = tier === 3 ? toon(0xb32229) : steel;  };  const add = (parent, geo, mat, x, y, z, outline = true) => {    const mesh = new THREE.Mesh(geo, mat);    mesh.position.set(x, y, z);    mesh.userData.bossGearSlot = slot;    if (!outline) mesh.userData.noOutline = true;    parent.add(mesh);    return mesh;  };  const plateMesh = (parent, mat, x, y, z, rx, ry, rz, outline = true) => {    const mesh = add(parent, new THREE.DodecahedronGeometry(1, 0), mat, x, y, z, outline);    mesh.scale.set(rx, ry, rz);    return mesh;  };  const stud = (parent, mat, x, y, z, width, height, depth, angle) => {    const mesh = add(parent, new THREE.SphereGeometry(1, 7, 5), mat, x, y, z, false);    mesh.scale.set(width, height, depth);    mesh.rotation.z = angle;    return mesh;  };  const coil = (parent, material, height, depth, radius, span, turns, wire) => {    const path = Array.from({length: turns*10+1}, (_,index) => {      const angle = tau*index/10;      return new THREE.Vector3(radius*Math.cos(angle),span*(index/(turns*10)-.5),radius*Math.sin(angle));    });    return add(parent,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),turns*10,wire,6),material,0,height,depth,false);  };  const rearPlate = (parent, material, outline, surface, thickness) => {    const points = outline.map(([x,y]) => new THREE.Vector2(x,y));    if (!THREE.ShapeUtils.isClockWise(points)) points.reverse();    const center = points.reduce((sum,p) => sum.add(p), new THREE.Vector2()).divideScalar(points.length);    const positions = [], triangles = [];    const vertex = (x,y,lift) => positions.push(x,y,surface(x,y)-lift);    for (const [scale,lift] of [[1,-0.003],[1,thickness * 0.53],[0.82,thickness]]) {      for (const p of points) vertex(center.x + scale*(p.x-center.x),center.y + scale*(p.y-center.y),lift);    }    const n = points.length;    vertex(center.x,center.y,thickness * 1.24);    vertex(center.x,center.y,-0.003);    for (let i=0; i<n; i++) {      const j=(i+1)%n;      triangles.push(3*n,2*n+i,2*n+j,3*n+1,j,i);      for (const k of [0,n]) triangles.push(k+i,k+j,k+n+j,k+i,k+n+j,k+n+i);    }    const geom = new THREE.BufferGeometry();    geom.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));    geom.setIndex(triangles);    const faceted = geom.toNonIndexed();    faceted.computeVertexNormals();    const panel = add(parent,faceted,material,0,0,0,false);    panel.userData.bossRearPlate = true;    return panel;  };  if (items.head) {    selectSlot('head');    const tier = items.head.tier;    const dome = new THREE.Group();    const wool = P.wool ? 1.28 : 1;    dome.scale.set(...P.sq.map((axis, i) => axis * 0.34 * wool * (c.id === 'frog' && i === 1 ? 1.10 : 1)));    dome.rotation.x = -0.19;    if (P.wool) dome.position.y = 0.041;    headGear.add(dome);    const skin = (material, radius, start, arc, polar, length, segments, rows) =>      add(dome, new THREE.SphereGeometry(radius, segments, rows, start, arc, polar, length),          material, 0, 0, 0, false);    const rim = 1.33, phase = Math.PI / 6;    skin(steel, 1.053, 0, tau, 0, rim + 0.03, 36, 9);    for (let i = 0; i < 6; i++) {      const at = phase + i * tau / 6;      skin(i % 3 === 1 ? bronze : alloyBase, 1.085, at + 0.022, tau / 6 - 0.044, 0.09, rim - 0.19, 6, 5);    }    skin(bronze, 1.09, 0, tau, rim - 0.085, 0.092, 36, 2);    const ringRadius = 1.09 * Math.sin(rim);    const rimLip = add(dome, new THREE.CylinderGeometry(ringRadius, ringRadius * 0.99, 0.066, 36, 1, true),      steel, 0, 1.09 * Math.cos(rim) - 0.025, 0, false);    rimLip.material = steel;    const rimBase = add(dome, new THREE.RingGeometry(ringRadius - 0.075, ringRadius, 36), steel,      0, 1.09 * Math.cos(rim) - 0.055, 0, false);    rimBase.rotation.x = Math.PI / 2;    for (const side of [-1,1]) {      for (const depth of [-1,1]) stud(dome,brass,side*.33,.35,depth*.98,.051,.051,.051,0);    }    add(dome,new THREE.CylinderGeometry(.24,.30,.11,12),bronze,0,1.095,0,false);    coil(dome,brass,1.32,0,.152,.38,2,.047);    stud(dome,tier === 3 ? accent : alloyBase,0,1.54,0,.20,.175,.20,0);    if (tier >= 2) for (let index=0;index<8;index++) {      const angle=index*tau/8;      add(dome,new THREE.BoxGeometry(.135,.11,.12),alloyBase,.303*Math.sin(angle),1.077,.303*Math.cos(angle),false).rotation.y=angle;    }    if (tier === 3) {      const fr = c.id === 'frog';      plateMesh(dome,steel,0,fr ? .40 : .474,fr ? .955 : .99,.25,fr ? .15 : .22,fr ? .055 : .075,false);      add(dome,new THREE.OctahedronGeometry(1),accent,0,fr ? .40 : .474,fr ? 1.005 : 1.055,false).scale.set(.145,fr ? .10 : .157,fr ? .045 : .06);    }  }  if (items.racket) {    selectSlot('racket');    const tier = items.racket.tier;    const { frame, paint, throat, collar2, strings } = rig;    frame.material = steel;    paint.material = brass;    throat.material = alloyBase;    collar2.material = leather;    strings.material.color.setHex(0xffedc5);    for (const m of wrist.children) {      if (!m.isMesh) continue;      m.userData.bossGearSlot = slot;      if (m.geometry.type === 'CylinderGeometry') {        m.material = m.position.y === 0 ? steel : m === collar2 ? leather : bronze;      }    }    const center = frame.position, rx = frame.geometry.parameters.radius * frame.scale.x;    const ry = frame.geometry.parameters.radius * frame.scale.y;    for (let i = 0; i < 6; i++) {      const a = i * tau / 6 + 0.06;      const wrap = add(wrist, new THREE.TorusGeometry(0.15, 0.0265, 7, 5, tau / 6 - 0.11),        i % 2 ? bronze : alloyBase, center.x, center.y, center.z, false);      wrap.geometry.rotateZ(a);      wrap.scale.copy(frame.scale);    }    coil(wrist,brass,-.337,0,.015,.332,3+tier,.008);    for (const side of [-1,1]) for (let index=0;index<tier;index++) {      const angle=(index-(tier-1)/2)*.45;      add(wrist,new THREE.BoxGeometry(.041,.041,.045),index===1 ? accent : alloyBase,        side*rx*Math.cos(angle),center.y+ry*Math.sin(angle),0,false).rotation.z=side*angle;    }  }  if (items.shirt) {    selectSlot('shirt');    const tier = items.shirt.tier;    const kilt = items.shorts || ids.some(id => { const g = S.gearById(id); return g && g.boss && g.slot === 'shorts'; });    const squat = (c.id === 'hamster' && kilt) || (c.id === 'frog' && kilt && !items.shorts);    plateMesh(up, alloyBase, 0, tc + (squat ? 0.032 : 0.025), surfZ(tc + 0.025) - 0.004, 0.199 * tx, (squat ? 0.121 : 0.131) * ty, 0.049);        const bellyY = kilt ? tc - 0.046 * ty : tc - 0.103;    plateMesh(up, bronze, 0, bellyY, surfZ(bellyY) - 0.005, 0.170 * tx, (kilt ? 0.045 : 0.081) * ty, 0.041);    const backEquipped = ids.some(id => id === 'as_head' || S.gearById(id)?.slot === 'back');    const wristGear = ids.some(id => S.gearById(id)?.slot === 'wrist');    const shoulderClear = wristGear ? 0.75 : 1;    const shoulderX = wristGear ? 0.155 : 0.214;    const shoulderScale = (P.wool ? 0.55 : 1) * (backEquipped ? 0.6 : 1);    const offset = backEquipped ? 0.06 : 0;    for (const side of [-1, 1]) {      const plate = plateMesh(up, alloyBase, side * shoulderX * tx, tc + (kilt ? 0.022 : -0.018),        (wristGear ? 0.164 : 0.102) * tz, 0.084 * tx * shoulderClear, 0.122 * ty * shoulderClear, 0.038 * shoulderClear);      plate.rotation.y = side * 1.06;      const inner = ids.some(id => S.gearById(id)?.slot === 'back') ? 0.121 : c.id === 'dragon' || c.id === 'unicorn' ? 0.050 : 0.012;      const heel = c.id === 'fox' || c.id === 'sheep' ? 0.117 : 0.081;      const vertices = [[inner,0.097],[0.09,0.136],[0.181,0.11],[0.216,0.049],        [0.200,-0.038],[0.137,-0.070],[heel,-0.035],[Math.max(inner,0.043),0.024]];      rearPlate(up, side < 0 ? bronze : alloyBase, vertices.map(([x,y]) =>        [side * x * tx, tc + y * ty]), (x,y) => -Math.sqrt(Math.max(0.001,          surfZ(y)**2 - (x * tz/tx)**2)), 0.021);      let sh = rig.shoulders[side < 0 ? 0 : 1];      if (backEquipped) {        const mount = new THREE.Group();        mount.position.copy(sh.position);        up.add(mount);        sh = mount;      }      plateMesh(sh, alloyBase, side * (backEquipped ? offset + 0.009 * shoulderScale : 0.009), -0.007, 0, 0.095 * shoulderScale, 0.074 * shoulderScale, 0.091 * shoulderScale);      stud(sh, brass, side * (backEquipped ? offset + 0.014 * shoulderScale : 0.014), 0.041, 0.023, 0.077 * shoulderScale, 0.029 * shoulderScale, 0.063 * shoulderScale, -side * 0.13);      if (!P.wool) stud(up, lining, side * 0.125 * tx, tc + 0.139 * ty, surfZ(tc + 0.139 * ty) * 0.78,        0.092 * tx, 0.037, 0.036, -side * 0.42);      if (tier >= 2) stud(sh, lining, side * (backEquipped ? offset + 0.065 * shoulderScale : 0.065), 0.009, 0.038, 0.033 * shoulderScale, 0.034 * shoulderScale, 0.036 * shoulderScale, side * 0.32);      if (tier >= 3) plateMesh(sh, bronze, side * (backEquipped ? offset + 0.048 * shoulderScale : 0.048), -0.014, 0, 0.071 * shoulderScale, 0.046 * shoulderScale, 0.075 * shoulderScale);    }    const dialY=tc+.026, front=surfZ(dialY)+.036;    add(up,new THREE.CylinderGeometry(.083,.086,.023,12),steel,0,dialY,front,false).rotation.x=Math.PI/2;    add(up,new THREE.TorusGeometry(.079,.011,6,16),brass,0,dialY,front+.012,false);    for (const angle of [-.64,.96]) {      add(up,new THREE.BoxGeometry(.015,.062,.014),brass,-.024*Math.sin(angle),dialY+.024*Math.cos(angle),front+.018,false).rotation.z=angle;    }    stud(up,accent,0,dialY,front+.024,.018,.018,.012,0);    if (tier>=2) for (let tooth=0;tooth<8;tooth++) {      const angle=tooth*tau/8;      add(up,new THREE.BoxGeometry(.026,.026,.02),tier===3 && tooth%2 ? accent : bronze,.091*Math.sin(angle),dialY+.091*Math.cos(angle),front+.006,false).rotation.z=-angle;    }  }  if (items.shorts) {    selectSlot('shorts');    const tier = items.shorts.tier;    const otherBossShirt = !items.shirt && ids.some(id => { const g = S.gearById(id); return g && g.boss && g.slot === 'shirt'; });    const beltY = (c.id === 'frog' && items.shirt ? 0.341 : 0.373) - (otherBossShirt ? (['frog','hamster'].includes(c.id) ? 0.112 : 0.08) : 0);    const hasTail = !!c.tail || ['dragon', 'otter', 'duck', 'penguin'].includes(c.id);    if (!hasTail) {      const belt = add(upH,new THREE.TorusGeometry(.234,.013,5,20),leather,0,beltY+.015,0,false);      belt.rotation.x = Math.PI/2;      belt.scale.set(tx,tz*.99,1);    }    const tileAngles = hasTail      ? [-2.27, -1.53, -0.84, -0.28, 0.28, 0.84, 1.53, 2.27]      : Array.from({ length: 8 }, (_, index) => index * tau / 8);    for (let i = 0; i < tileAngles.length; i++) {      const a = tileAngles[i], tile = new THREE.Shape();      if (hasTail && Math.abs(a) > 2) {        const side = Math.sign(a);        const roundTail = ['sheep','bunny','otter','dragon'].includes(c.id);        const gap = roundTail ? (c.id === 'sheep' ? 0.129 : 0.108) / tx : c.id === 'fox' ? 0.098 : 0.067;        const outline = [[gap+0.011,0.377],[0.163,0.386],[0.202,0.345],[0.193,0.247],          [0.150,0.223],[roundTail ? gap*0.88 : 0.045,0.237],[roundTail ? gap : 0.039,0.292],[gap,0.341]];        rearPlate(upH, side < 0 ? bronze : alloyBase, outline.map(([x,y]) => [side*x*tx,y]),          (x,y) => -tz * Math.sqrt(Math.max(0.002, 0.236**2 - (x/tx)**2)) - (0.37-y)*0.08, 0.019);        continue;      }      const width = hasTail && Math.abs(a) > 2 ? 0.053 : 0.075;      tile.moveTo(-width, 0.017);      tile.lineTo(width, 0.017); tile.lineTo(width * 1.1, -0.105);      tile.lineTo(width * 0.63, -0.145); tile.lineTo(-width * 0.67, -0.149);      tile.lineTo(-width * 1.1, -0.105); tile.closePath();      const geometry = new THREE.ExtrudeGeometry(tile, {depth: 0.021, bevelEnabled: true,        bevelSegments: 1, steps: 1, bevelSize: 0.007, bevelThickness: 0.007, curveSegments: 1});      const panel = add(upH, geometry, i % 2 ? bronze : alloyBase, Math.sin(a) * 0.239 * tx,        beltY - (i % 2) * 0.012, (Math.cos(a) * 0.223 + (hasTail ? 0.028 : 0)) * tz, false);      panel.scale.x = Math.hypot(Math.cos(a) * tx, Math.sin(a) * tz);      panel.rotation.order = 'YXZ'; panel.rotation.y = a; panel.rotation.x = -0.14;      stud(panel,brass,0,-.044,.023,.018,.018,.012,0);      if (tier>=2) add(panel,new THREE.BoxGeometry(.12,.025,.021),steel,0,-.097,.025,false);      if (tier===3) add(panel,new THREE.BoxGeometry(.054,.052,.025),accent,0,-.115,.029,false);    }  }  if (items.shoes) {    selectSlot('shoes');    const tier=items.shoes.tier;    for (const ankle of rig.feet) {      for (const mesh of [...ankle.children]) if (mesh.isMesh) ankle.remove(mesh);      plateMesh(ankle,bronze,0,-.084,.047,.111,.073,.114);      plateMesh(ankle,alloyBase,0,-.050,.139,.114,.045,.104,false);      const sole=add(ankle,new THREE.CylinderGeometry(.105,.102,.028,12),steel,0,-.069,.023,false);      sole.scale.z=1.96;      coil(ankle,brass,-.125,-.111,.061,.118,tier===3 ? 4 : 3,.012);      add(ankle,new THREE.CylinderGeometry(.072,.078,.023,10),alloyBase,0,-.058,-.111,false);      if (tier>=2) add(ankle,new THREE.BoxGeometry(.15,.035,.045),steel,0,.021,.11,false);      if (tier===3) stud(ankle,accent,0,.04,.11,.036,.027,.03,0);    }  }  if (items.back) {    selectSlot('back');    const tier = items.back.tier;    const winged = c.id === 'dragon';    const fox = c.id === 'fox';    const unicorn = c.id === 'unicorn';    const half = (fox ? .254 : winged ? 0.102 : unicorn ? .105 : 0.143) * tx;    const base = tc + (fox ? .220 : c.id === 'sheep' ? .012 : c.id === 'duck' ? -.020 : unicorn ? -.112 : -.067) * ty;    const tall = (fox ? 0.055 : c.id === 'sheep' ? .113 : c.id === 'duck' ? .119 : winged ? .231 : unicorn ? .176 : .213) * ty;    const seat = new THREE.Group();    backG.add(seat);        if (unicorn) seat.position.x = .285 * tx; const surface = (x, y) => -0.27 * tz * Math.sqrt(Math.max(0.02,      1 - (x / (0.27 * tx)) ** 2 - ((y - tc) / (0.27 * ty)) ** 2));    if (ids.some(id => S.gearById(id)?.slot === 'shirt') && !items.shirt) {      let outset = 0;      for (const mesh of up.children) {        if (!mesh.isMesh || !mesh.visible || !['BoxGeometry','TorusGeometry'].includes(mesh.geometry.type)) continue;        mesh.updateMatrix();        const geo = mesh.geometry, pos = geo.attributes.position, ix = geo.index;        const pts = Array.from({length: pos.count}, (_,i) =>          new THREE.Vector3().fromBufferAttribute(pos,i).applyMatrix4(mesh.matrix));        for (let i=0; i < (ix ? ix.count : pos.count); i+=3) {          const tri = [0,1,2].map(j => pts[ix ? ix.getX(i+j) : i+j]);          if (tri.every(p => p.x < -half-.013) || tri.every(p => p.x > half+.013) ||              tri.every(p => p.y < base-.017) || tri.every(p => p.y > base+tall+.017) ||              tri.every(p => p.z > 0)) continue;          for (const p of tri)            if (Math.abs(p.x) < half+.06 && p.y >= base-.05 && p.y <= base+tall+.05)              outset = Math.max(outset, surface(p.x,p.y) - p.z + .013);        }      }      seat.position.z = -outset;    }    const yAt = v => base + tall * v;    const vertex = (u, v, thickness) => {      const x = half * u;      const flare = fox ? Math.max(0, Math.min(1,(Math.abs(u)-.48)/.45)) : 0;      const y = yAt(v) - (.244 - .153*v)*flare;      return [x, y, surface(x, y) - thickness];    };    const outline = [[-.72,.07],[-.49,0],[-.20,.025],[0,.10],[.20,.025],[.49,0],[.74,.08],      [.96,.61],[.76,.90],[.16,1],[-.61,.96],[-1,.76]];    const center = vertex(0,.54,.024);    if (fox) {      const columns = [-1,-.90,-.75,-.62,-.51,-.40,-.25,0,.25,.40,.51,.62,.75,.90,1];      const edge = (u,top) => top ? 1 - .42 * Math.abs(u)**3 : .04 + .12 * Math.abs(u)**6;      for(let i=0;i<columns.length-1;i++) {        const u=columns[i], w=columns[i+1], pos=[];        for(let j=0;j<3;j++) {          const v=j/3,t=(j+1)/3;          const xyz=(x,y,d) => vertex(x,edge(x,0)*(1-y)+edge(x,1)*y,d);          const thick=(x,y) => .010+.017*Math.min(1,(1-Math.abs(x))/.21,Math.min(1-y,y)/.22);          const a=xyz(u,v,thick(u,v)), b=xyz(w,v,thick(w,v)), c=xyz(w,t,thick(w,t)), d=xyz(u,t,thick(u,t));          const e=xyz(u,v,-.002), f=xyz(w,v,-.002), g=xyz(w,t,-.002), h=xyz(u,t,-.002);          pos.push(a,c,b,a,d,c,e,f,g,e,g,h);          if (!j) pos.push(a,b,e,b,f,e);          if (j===2) pos.push(d,h,c,c,h,g);          if (!i) pos.push(a,e,d,d,e,h);          if (i===columns.length-2) pos.push(b,c,f,c,g,f);        }        const geo = new THREE.BufferGeometry();        geo.setAttribute('position',new THREE.Float32BufferAttribute(pos.flat(),3));        geo.computeVertexNormals();        add(seat,geo,alloyBase,0,0,0,false);      }    } else for (let i = 0; i < outline.length; i++) {      const [u,v] = outline[i], [w,t] = outline[(i+1) % outline.length];      const a = vertex(u,v,.010), b = vertex(w,t,.010);      const a1 = vertex(u*.81,.54+(v-.54)*.83,.024), b1 = vertex(w*.81,.54+(t-.54)*.83,.024);      const a0 = vertex(u,v,-.005), b0 = vertex(w,t,-.005);      const inner = vertex(0,.54,-.005);      const geo = new THREE.BufferGeometry();      geo.setAttribute('position', new THREE.Float32BufferAttribute(        [a1,center,b1, a,a1,b, a1,b1,b, a0,b0,inner, a,b,a0, b,b0,a0].flat(),3));      geo.computeVertexNormals();      add(seat,geo,alloyBase,0,0,0,false);    }    const [keyX,mountY,keyZ]=vertex(unicorn ? 0.10 : 0,.56,.018);    const uprightTail = ['cat','dog','tiger'].includes(c.id);    const size=(winged ? .80 : fox ? .74 : 1)*(.078+.012*tier);    const shaft=fox ? .042 : uprightTail ? .139 : winged ? .175 : .112;    const rise=winged || fox || unicorn ? 0 : uprightTail ? .098 : .037;    const keyY=mountY+rise;    add(seat,new THREE.CylinderGeometry(.032,.038,Math.hypot(shaft,rise),10),steel,keyX,mountY+rise/2,keyZ-shaft/2,false).rotation.x=-Math.atan2(shaft,rise);    add(seat,new THREE.CylinderGeometry(.056,.056,.029,10),bronze,keyX,mountY,keyZ-.012,false).rotation.x=Math.PI/2;    for (const side of [-1,1]) {      add(seat,new THREE.TorusGeometry(size,.022,7,12),brass,side*size,keyY,keyZ-shaft,false);      if (tier>=2) stud(seat,accent,side*size*2,keyY,keyZ-shaft,.025,.03,.026,0);    }    stud(seat,tier===3 ? accent : alloyBase,0,keyY,keyZ-shaft,.035,.035,.034,0);    for (const side of [-1,1]) {      const path = [[.80,.66,.020],[.92,.62,.017],[1.03,.56,.008],[1.08,.49,.004]]        .map(([u,v,d]) => new THREE.Vector3(...vertex(side*u,v,d)));      const strap = add(seat,new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path),5,.012,5),leather,0,0,0,false);      strap.userData.fitStrap = true;    }  }}
+
+/* bossgear native blur 2026-12-18 */
+/* Blur motion gear. All native pieces are chunky, attached to their parent space,
+ * and tagged by slot so the fit and crossing audits can identify them. */
+function bossGearBlurNative(ids, rig) {
+  const items = {};
+  for (const id of ids || []) {
+    const item = S.gearById(id);
+    if (item && item.boss === 'blur') items[item.slot] = item;
+  }
+  if (!Object.keys(items).length) return false;
+  const { P, c, tx, ty, tz, tc, surfZ, headGear, wrist, frame, paint, throat, collar2, strings, up, upH, backG, feet, shoulders } = rig;
+  const tau = Math.PI * 2;
+  let slot = '';
+  const palette = () => {
+    const it = items[slot] || items.head || items.shirt || items.shorts || items.shoes || items.back || items.racket;
+    const base = new THREE.Color(it.col), dull = it.tier === 1 ? .22 : 0;
+    const tint = (hex, weight) => toon(new THREE.Color(hex).lerp(base, weight).lerp(new THREE.Color(0x77779c), dull).getHex());
+    return {
+      main: tint(0xa23ee6, .06),
+      blue: tint(0x3f86f2, .12),
+      light: tint(0xa8dcff, .15),
+      dark: tint(0x4a1f88, .06),
+      accent: tint(0x3f86f2, .12),
+      white: toon(it.tier === 1 ? 0xdfe3f4 : 0xf6f8ff),
+      cyan: tint(0x4fd8f5, .10),
+      magenta: tint(it.tier === 3 ? 0xf050e0 : 0xc070f0, .05),
+    };
+  };
+  const add = (parent, geo, mat, x, y, z, outline = false) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.userData.bossGearSlot = slot;
+    if (!outline) mesh.userData.noOutline = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  const plate = (parent, mat, x, y, z, sx, sy, sz, rotY = 0) => {
+    const m = add(parent, new THREE.DodecahedronGeometry(1, 0), mat, x, y, z, false);
+    m.scale.set(sx, sy, sz);
+    m.rotation.y = rotY;
+    return m;
+  };
+  const box = (parent, mat, x, y, z, sx, sy, sz, rotZ = 0) => {
+    const m = add(parent, new THREE.BoxGeometry(1, 1, 1), mat, x, y, z, false);
+    m.scale.set(sx, sy, sz);
+    m.rotation.z = rotZ;
+    return m;
+  };
+  const ball = (parent, mat, x, y, z, r) => add(parent, new THREE.SphereGeometry(r, 8, 6), mat, x, y, z, false);
+  const thickArc = (parent, mat, x, y, z, radius, tube, arc = Math.PI * .85, rotX = 0, rotY = 0, rotZ = 0) => {
+    const m = add(parent, new THREE.TorusGeometry(radius, Math.max(.012, tube), 8, 12, arc), mat, x, y, z, false);
+    m.rotation.set(rotX, rotY, rotZ);
+    return m;
+  };
+  const select = name => { slot = name; return palette(); };
+
+  const rod = (parent, mat, a, b, radius) => {
+    const d = b.clone().sub(a), m = add(parent, new THREE.CylinderGeometry(radius, radius, d.length(), 7), mat, 0, 0, 0, false);
+    m.position.copy(a).addScaledVector(d, .5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+    return m;
+  };
+
+  if (items.head) {
+    const p = select('head'), tier = items.head.tier;
+    const dome = new THREE.Group(), wool = P.wool ? 1.28 : 1;
+    dome.scale.set(...P.sq.map(axis => axis * .34 * wool));
+    dome.rotation.x = -.19;
+    if (P.wool) dome.position.y = .041;
+    if (c.id === 'frog') dome.scale.y *= 1.14;
+    headGear.add(dome);
+    const skin = (mat, radius, start, arc, polar, length, segments, rows) =>
+      add(dome, new THREE.SphereGeometry(radius, segments, rows, start, arc, polar, length), mat, 0, 0, 0, false);
+    const rim = 1.24, phase = Math.PI / 6;
+    skin(p.dark, 1.053, 0, tau, 0, rim + .03, 30, 8);
+    for (let i = 0; i < 6; i++) {
+      const at = phase + i * tau / 6;
+      skin(i % 2 ? p.blue : p.main, 1.085, at + .022, tau / 6 - .044, .09, rim - .19, 6, 5);
+    }
+    skin(tier >= 2 ? p.white : p.light, 1.09, 0, tau, rim - .085, .092, 30, 2);
+    add(dome, new THREE.CylinderGeometry(.17, .22, .09, 10), p.dark, 0, 1.085, 0, false);
+    const visor = add(dome, new THREE.CylinderGeometry(.70, .74, .075, 14, 1, false, -Math.PI / 2, Math.PI), p.main,
+      0, 1.09 * Math.cos(rim) - .015, 1.09 * Math.sin(rim) - .30, false);
+    visor.scale.set(1.12, 1, .92);
+    visor.rotation.x = .16;
+    const edge = add(dome, new THREE.TorusGeometry(.70, .042, 6, 12, Math.PI), tier === 1 ? p.light : p.white,
+      0, 1.09 * Math.cos(rim) - .015, 1.09 * Math.sin(rim) - .30, false);
+    edge.scale.set(1.12, .92, 1);
+    edge.rotation.x = Math.PI / 2 + .16;
+    if (c.id === 'frog') { visor.scale.x = .40; edge.scale.x = .40; }
+    add(dome, new THREE.BoxGeometry(.30, .13, .10), p.white, 0, 1.09 * Math.cos(rim) + .02, -1.09 * Math.sin(rim) + .01, false);
+    for (const side of [-1, 1]) {
+      const wide = c.id === 'unicorn', lean = c.id === 'bunny' ? .09 : 0;
+      const foot = new THREE.Vector3(side * (wide ? .40 : .22), wide ? .97 : lean ? .93 : .99, wide ? .12 : lean ? .50 : .34), steps = 2 + tier, pts = [foot.clone()];
+      add(dome, new THREE.CylinderGeometry(.085, .10, .09, 8), p.dark, foot.x, foot.y, foot.z, false);
+      for (let k = 1; k <= steps; k++)
+        pts.push(new THREE.Vector3(foot.x + side * (wide ? .05 * k + (k % 2 ? .13 : -.07) : .02 * k + (k % 2 ? .12 : -.06)), foot.y + .17 * k, foot.z + lean * k));
+      for (let k = 0; k < steps; k++) rod(dome, p.magenta, pts[k], pts[k + 1], .034);
+      for (let k = 1; k < steps; k++) ball(dome, p.magenta, pts[k].x, pts[k].y, pts[k].z, .034);
+      const tip = pts[steps];
+      ball(dome, tier === 3 ? p.white : p.light, tip.x, tip.y + .05, tip.z, .095 + .015 * tier);
+      if (tier === 3) thickArc(dome, p.cyan, tip.x, tip.y + .05, tip.z, .17, .03, tau, Math.PI / 2, 0, 0);
+    }
+    if (tier >= 2) {
+      const bolt = new THREE.Group();
+      bolt.position.set(0, 1.10 * Math.cos(.78), 1.10 * Math.sin(.78));
+      bolt.rotation.x = .78;
+      dome.add(bolt);
+      for (const [x, turn] of [[-.15, .75], [0, -.75], [.15, .75]])
+        add(bolt, new THREE.BoxGeometry(.24, .05, .075), p.white, x, 0, 0, false).rotation.y = turn;
+    }
+    if (tier === 3) for (const side of [-1, 1]) {
+      const fin = plate(dome, p.cyan, side * 1.02, .42, -.30, .06, .17, .34);
+      fin.rotation.x = -.45;
+      plate(dome, p.white, side * 1.04, .47, -.56, .045, .09, .16).rotation.x = -.45;
+    }
+  }
+
+  if (items.racket) {
+    const p = select('racket'), tier = items.racket.tier;
+    frame.material = p.main; paint.material = p.light; throat.material = p.dark; collar2.material = p.accent; strings.material.color.setHex(0xf4f7ff);
+    for (const m of wrist.children) if (m.isMesh) m.userData.bossGearSlot = slot;
+    const center = frame.position;
+    const rx = frame.geometry.parameters.radius * frame.scale.x;
+    const ry = frame.geometry.parameters.radius * frame.scale.y;
+    for (const [i, col] of [p.magenta, p.cyan, p.accent].entries()) {
+      thickArc(wrist, col, center.x, center.y, center.z, rx + .035 + i * .025, .014, Math.PI * [.72, .60, .50][i], 0, 0, Math.PI * (1 - [.72, .60, .50][i]) / 2 + (i % 2 ? .06 : -.06)).scale.y = ry / rx;
+    }
+    if (tier >= 2) ball(wrist, tier >= 3 ? p.magenta : p.white, center.x, center.y - ry - .03, center.z, .026);
+    if (tier >= 3) { thickArc(wrist, p.light, center.x, center.y, center.z, rx + .10, .014, Math.PI * .55, 0, 0, Math.PI * .225); }
+  }
+
+  if (items.shirt) {
+    const p = select('shirt'), tier = items.shirt.tier;
+    const otherBossPants = ids.some(id => { const g = S.gearById(id); return g && g.boss && g.slot === 'shorts' && g.boss !== 'blur'; });
+    const otherBack = ids.some(id => { const g = S.gearById(id); return g && g.slot === 'back' && g.boss !== 'blur'; });
+    const y = tc + .015, z = surfZ(y) - .035;
+    const k = otherBossPants ? .6 : 1, zf = surfZ(y) - (otherBossPants ? .012 : .006);
+    for (const [i, col] of [p.cyan, p.blue, p.main].entries()) {
+      const x = (1 - i) * .078 * tx * k, lift = i * .010;
+      plate(up, col, x, y - .030 * ty * k, zf - lift, .052 * tx * k, .075 * ty * k, otherBossPants ? .012 : .024);
+      ball(up, col, x, y + .062 * ty * k, zf - lift - .004, (otherBossPants ? .020 : .034) * Math.min(tx, ty));
+    }
+    for (const side of [-1, 1]) {
+      const sh = !otherBack && shoulders && shoulders[side < 0 ? 0 : 1];
+      if (sh) {
+        sh.updateMatrix();
+        const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(sh.matrix);
+        const a = at(side * .012, 0, .02), b = at(side * .015, .015, .055);
+        plate(up, p.main, a.x, a.y, a.z, .095, .07, .07, side * .25);
+        if (tier >= 2) plate(up, p.cyan, b.x, b.y, b.z, .05, .035, .025, side * .2);
+      }
+    }
+    if (!otherBossPants) box(up, p.magenta, 0, y - .125 * ty, surfZ(y - .125 * ty) - .008, .30 * tx, .022, .030);
+    if (tier >= 2 && !otherBossPants) box(up, p.cyan, 0, y - .155 * ty, surfZ(y - .155 * ty) - .008, .24 * tx, .020, .028);
+    if (tier >= 3 && !otherBossPants) for (const side of [-1, 1]) plate(up, p.cyan, side * .155 * tx, y + .075 * ty, surfZ(y + .075 * ty) - .016, .030, .030, .016);
+  }
+
+  if (items.shorts) {
+    const p = select('shorts'), tier = items.shorts.tier;
+    const otherBossShirt = ids.some(id => { const g = S.gearById(id); return g && g.boss && g.slot === 'shirt' && g.boss !== 'blur'; });
+    const stockShoes = ids.some(id => { const g = S.gearById(id); return g && g.slot === 'shoes' && g.boss !== 'blur'; });
+    const compact = otherBossShirt || stockShoes;
+    const y = (c.id === 'frog' && items.shirt) ? .341 : .373;
+    const tail = !!c.tail || ['dragon', 'otter', 'duck', 'penguin'].includes(c.id);
+    for (const side of [-1, 1]) {
+      if (!(compact && c.id === 'otter')) plate(upH, p.blue, side * (compact ? .040 : .13) * tx, y - .060, side * .045 * tz, (compact ? .035 : .12) * tx, .11 * ty, .07, side * .18);
+      if (compact && c.id === 'otter') {
+        plate(upH, p.blue, side * .040 * tx, y - .035, side * .045 * tz, .035 * tx, .05 * ty, .07, side * .18);
+        box(upH, p.white, side * .105 * tx, y - .05, side * .03 * tz, .025 * tx, .07 * ty, .025, side * .40);
+        if (tier >= 2) box(upH, p.cyan, side * .130 * tx, y - .06, side * .01 * tz, .022 * tx, .06 * ty, .022, side * .52);
+        if (tier >= 3) box(upH, p.magenta, side * .150 * tx, y - .045, side * .02 * tz, .020 * tx, .055 * ty, .022, side * .65);
+      }
+      if (compact && c.id !== 'otter') {
+        box(upH, p.white, side * .105 * tx, y - .09, side * .03 * tz, .025 * tx, .14 * ty, .025, side * .40);
+        box(upH, p.cyan, side * .130 * tx, y - .12, side * .01 * tz, .022 * tx, .12 * ty, .022, side * .52);
+        if (tier >= 2) box(upH, p.magenta, side * .150 * tx, y - .07, side * .02 * tz, .020 * tx, .11 * ty, .022, side * .65);
+      }
+      if (!compact) {
+        box(upH, p.cyan, side * .245 * tx, y - .10, .02 * tz, .060 * tx, .20 * ty, .030, side * .38);
+        box(upH, p.white, side * .215 * tx, y - .085, .075 * tz, .045 * tx, .16 * ty, .028, side * .25);
+        if (tier >= 2) box(upH, p.magenta, side * .270 * tx, y - .075, -.03 * tz, .045 * tx, .15 * ty, .028, side * .62);
+        if (tier >= 3) plate(upH, p.white, side * (.245 * tx + .037 * ty), y - .10 - .093 * ty, .02 * tz, .040, .040, .024);
+      }
+    }
+    if (!tail) thickArc(upH, p.dark, 0, y + .01, 0, .22, .014, tau, Math.PI / 2, 0, 0).scale.set(tx, tz, 1);
+    if (tier >= 3 && !compact) for (const side of [-1, 1]) plate(upH, p.white, side * .08 * tx, y - .13, .09 * tz, .045, .045, .025);
+  }
+
+  if (items.shoes) {
+    const p = select('shoes'), tier = items.shoes.tier;
+    const low = c.id === 'penguin' || c.id === 'hamster';
+    for (const ankle of feet || []) {
+      for (const mesh of [...ankle.children]) if (mesh.isMesh) ankle.remove(mesh);
+      plate(ankle, p.main, 0, low ? -.115 : -.055, .09, .11, .07, .11);
+      if (low) plate(ankle, p.dark, 0, -.035, .02, .04, .045, .04);
+      box(ankle, p.light, 0, low ? -.092 : -.032, .145, .11, .035, .10);
+      thickArc(ankle, p.cyan, 0, low ? -.168 : -.108, .095, .09, .014, tau, Math.PI / 2, 0, 0);
+      box(ankle, p.accent, 0, low ? -.132 : -.072, .18, .12, .035, .03);
+      if (tier >= 2) box(ankle, p.magenta, .055, low ? -.110 : -.05, .19, .045, .03, .035, -.35);
+      if (tier >= 3) ball(ankle, p.white, -.05, low ? -.082 : -.022, .19, .026);
+    }
+  }
+
+  if (items.back) {
+    const p = select('back'), tier = items.back.tier;
+    const dragon = c.id === 'dragon', unicorn = c.id === 'unicorn', fox = c.id === 'fox';
+    const lowBack = c.id === 'bear' || c.id === 'panda';
+    const baseY = tc + (dragon ? -.075 : unicorn ? -.015 : lowBack ? -.095 : fox ? .14 : .005) * ty;
+    const z = -.20 * tz;
+    const mount = plate(backG, p.dark, 0, baseY, z + .035, .10 * tx, .085 * ty, .04);
+    mount.userData.bossRearPlate = true;
+    plate(backG, p.main, 0, baseY, z - .005, .075 * tx, .06 * ty, .03);
+    const count = dragon ? Math.min(2, tier) : tier, spread = dragon ? .34 : .80, up3 = new THREE.Vector3(0, 1, 0);
+    for (const side of [-1, 1]) for (let k = 0; k < count; k++) {
+      const dir = new THREE.Vector3(side * (spread + .10 * k), -.12 - .42 * k, -.55).normalize();
+      const len = (dragon ? .24 : .36) - .05 * k, root = new THREE.Vector3(side * .045 * tx, baseY - .01 * k, z - .01);
+      const fin = add(backG, new THREE.ConeGeometry(1, 1, 4), k === 1 ? p.light : k === 2 ? p.magenta : p.blue, 0, 0, 0, false);
+      fin.scale.set(.105, len, .040);
+      fin.position.copy(root).addScaledVector(dir, len * .5);
+      fin.quaternion.setFromUnitVectors(up3, dir);
+      const tip = add(backG, new THREE.ConeGeometry(1, 1, 4), p.white, 0, 0, 0, false);
+      tip.scale.set(.058, len * .42, .043);
+      tip.position.copy(root).addScaledVector(dir, len * .80);
+      tip.quaternion.setFromUnitVectors(up3, dir);
+    }
+    if (tier >= 2) ball(backG, p.cyan, 0, baseY, z - .04, .03);
+    if (tier >= 3) for (const side of [-1, 1]) ball(backG, p.white, side * .07 * tx, baseY + .05 * ty, z - .02, .024);
+  }
+  return true;
+}
+
 function bossGearNative(ids, rig) {
+  bossGearBlurNative(ids, rig);
+  bossGearSpringNative(ids, rig);
   const items = {};
   for (const id of ids || []) {
     const item = S.gearById(id);
@@ -10799,7 +11036,7 @@ function bossDress(mdl, id, tier) {
 function bossWorn(ids) {
   if (!ids || !ids.length) return ids;
   const noShape = { racket: 1, head: 1, back: 1 };   // (inside the function: buildCharacter may run before this block is reached)
-  return ids.filter((id) => { const g = S.gearById(id); return !(g && g.boss && g.boss !== 'giant' && noShape[g.slot]); });
+  return ids.filter((id) => { const g = S.gearById(id); return !(g && g.boss && g.boss !== 'giant' && g.boss !== 'spring' && g.boss !== 'blur' && noShape[g.slot]); });
 }
 // icon of a boss item: its colour and the glyph of its slot (no model to photograph yet); pips = the tier that drops it
 const BOSS_GLYPH = {
@@ -10823,7 +11060,7 @@ function bossGearIcon(id) {
   }
   return `<img class="gi-ic boss-gi" data-bgi="${it.id}" alt="" src="${url}">`;
 }
-const bossShapeTag = (it) => (it && it.boss && it.boss !== 'giant' ? '<span class="boss-soon" title="Món này đang được cộng chỉ số đầy đủ; hình 3D riêng của nó sẽ có sau">Hình dáng sắp có</span>' : '');
+const bossShapeTag = (it) => (it && it.boss && it.boss !== 'giant' && it.boss !== 'spring' && it.boss !== 'blur' ? '<span class="boss-soon" title="Món này đang được cộng chỉ số đầy đủ; hình 3D riêng của nó sẽ có sau">Hình dáng sắp có</span>' : '');
 // where the shards of a boss piece come from (shown instead of the "buy shards" boxes)
 function bossSourceHtml(item) {
   const B = bossById(item.boss); return `<div class="up-sources boss-src"><b>Cách kiếm mảnh</b><p>Món của bộ boss: mảnh và nguyên món chỉ rơi từ rương boss khi thắng <b>${esc(B ? B.name : 'boss')} cấp ${BOSS_TN[(item.tier || 1) - 1]}</b>. Không bán trong cửa hàng, không có trong rương thường.</p><button type="button" class="pill" data-boss-nav="${esc(item.boss)}">Đến Đấu Boss</button></div>`;
