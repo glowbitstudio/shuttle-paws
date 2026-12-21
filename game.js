@@ -163,7 +163,7 @@ function drainGearIcons() {
   if (gearIconQueue.length) setTimeout(drainGearIcons, 0);
 }
 const gearIconImg = (id) => {
-  { const gi = S.gearById(id); if (!gi || (gi.boss !== 'giant' && gi.boss !== 'spring' && gi.boss !== 'blur')) { const bi = bossGearIcon(id); if (bi) return bi; } }   // boss mode (apply-boss-client.py): no model to photograph yet
+  { const gi = S.gearById(id); if (!gi || (gi.boss !== 'giant' && gi.boss !== 'spring' && gi.boss !== 'blur' && gi.boss !== 'cannon')) { const bi = bossGearIcon(id); if (bi) return bi; } }   // boss mode (apply-boss-client.py): no model to photograph yet
   const key = id + '@' + profile.char, u = gearIconCache.get(key);
   if (u === undefined && !gearIconQueue.includes(key)) { gearIconQueue.push(key); if (gearIconQueue.length === 1) setTimeout(drainGearIcons, 0); }
   return `<img class="gi-ic" data-gi="${key}" alt="" src="${u || BLANK_IMG}">`;
@@ -3025,7 +3025,7 @@ const fitClipTris = (ge, M, gF, lv) => { const ix = ge.index ? ge.index.array : 
 const FIT_MEMO = new Map();   // fit pass: remembered search results (character x outfit)
 const G10_MEMO = new Map();   /* g10a: item x item clearance results (character x hand x outfit, and character x hand x item pair) */
 /* g11: device fit cache v1 */
-const FIT_CACHE_BUILD = 'gear11-cache-v2-r11retain3-e8d0a6df3f86807e0f6ffc0bfe58174e-bossgear-giant-r5-fit19-spring-d241488b4a1beb7e48b0624fd3448dc7-blur-87cd1247056f2cb6082193a0e8fd7877';
+const FIT_CACHE_BUILD = 'gear11-cache-v2-r11retain3-e8d0a6df3f86807e0f6ffc0bfe58174e-bossgear-giant-r5-fit19-spring-d241488b4a1beb7e48b0624fd3448dc7-blur-87cd1247056f2cb6082193a0e8fd7877-cannon-55afa04a27f2b27fa6e8bf29ee4163d2';
 const FIT_CACHE_STORE = 'sp.fitMemoCache.v1';
 const FIT_CACHE_MAX = 300, FIT_CACHE_LIMIT = 1572864, FIT_CACHE_RECORD_LIMIT = 65536;
 const FIT_CACHE_TYPES = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array };
@@ -3136,12 +3136,12 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   FIT_CACHE_HIT = false;
   let fitCacheKeyForBuild = null, fitMemoForCache = null, g10MemoForCache = null;
   const GL = {}, GI = {}; { const set = S.gearSet(gearIds); for (const k in set) { GL[k] = set[k].col; GI[k] = set[k].id; } }   // worn gear: colour and item id per slot
-  const giantHead = /^b[gbs][123]_head$/.test(GI.head);
-  const giantShirt = /^b[gbs][123]_shirt$/.test(GI.shirt);
-  const giantShorts = /^b[gbs][123]_pants$/.test(GI.shorts);
-  const giantRacket = /^b[gbs][123]_racket$/.test(GI.racket);
-  if (giantShirt) GL.shirt = GI.shirt.startsWith('bb') ? 0xeef0ff : GI.shirt.startsWith('bs') ? 0x61412e : 0x395934;
-  if (giantShorts) GL.shorts = GI.shorts.startsWith('bb') ? 0x8a38dc : GI.shorts.startsWith('bs') ? 0x342931 : 0x35452e;
+  const giantHead = /^b[bcgs][123]_head$/.test(GI.head);
+  const giantShirt = /^b[bcgs][123]_shirt$/.test(GI.shirt);
+  const giantShorts = /^b[bcgs][123]_pants$/.test(GI.shorts);
+  const giantRacket = /^b[bcgs][123]_racket$/.test(GI.racket);
+  if (giantShirt) GL.shirt = GI.shirt.startsWith('bc') ? 0x4a2a34 : GI.shirt.startsWith('bb') ? 0xeef0ff : GI.shirt.startsWith('bs') ? 0x61412e : 0x395934;
+  if (giantShorts) GL.shorts = GI.shorts.startsWith('bc') ? 0xd6b47c : GI.shorts.startsWith('bb') ? 0x8a38dc : GI.shorts.startsWith('bs') ? 0x342931 : 0x35452e;
   if (giantRacket) GL.racket = 0x5d6457;
   const h = hand === 'L' ? 1 : -1;   // racket side: +x = left hand, -x = right hand (model faces +z)
   const P = Object.assign({ size: 1, torso: [1, 1.08, 0.88], head: 1.18, sq: [1.08, 0.95, 0.98], lift: 0, headY: 0, snout: 'cat', eye: 'big', foot: 1 }, SHAPES[c.id] || {});
@@ -3151,7 +3151,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   root.add(body); body.scale.setScalar((scale || 1.0) * (1 + (P.size - 1) * 0.5));   // species size differences kept subtle
   const mBody = toon(c.body), mBelly = toon(c.belly), mDark = toon(0x2b2220), mEarIn = toon(c.earIn);
   const mEar = c.earCol ? toon(c.earCol) : mBody;
-  const mJersey = toon(teamColor), mTrim = toon(0xffffff), mShorts = toon(GL.shorts !== undefined ? GL.shorts : shadeHex(teamColor, -0.62)), mKit = giantShirt ? toon(GI.shirt.startsWith('bb') ? 0x9a3ee4 : GI.shirt.startsWith('bs') ? 0x342931 : 0x37562f) : GL.shirt !== undefined ? mJersey : toon(V.accent), mShirt = GL.shirt !== undefined ? toon(GL.shirt) : mJersey;   // a worn shirt colours the whole shirt; its trims then carry the team colour
+  const mJersey = toon(teamColor), mTrim = toon(0xffffff), mShorts = toon(GL.shorts !== undefined ? GL.shorts : shadeHex(teamColor, -0.62)), mKit = giantShirt ? toon(GI.shirt.startsWith('bc') ? 0xf2ead8 : GI.shirt.startsWith('bb') ? 0x9a3ee4 : GI.shirt.startsWith('bs') ? 0x342931 : 0x37562f) : GL.shirt !== undefined ? mJersey : toon(V.accent), mShirt = GL.shirt !== undefined ? toon(GL.shirt) : mJersey;   // a worn shirt colours the whole shirt; its trims then carry the team colour
   const mShoe = GL.shoes !== undefined ? toon(GL.shoes) : mTrim, mWristG = GL.wrist !== undefined ? toon(GL.wrist) : null;
   const limbMat = c.patches ? mDark : mBody;
   const pawMat = P.darkPaws ? toon(P.darkPaws) : limbMat;
@@ -5947,7 +5947,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       if (cuts === 'hide') { for (const m of fm) m.visible = false; }
       else if (cuts) cuts.forEach((c9, i) => { if (c9 && fm[i]) gCutGeo(fm[i], c9); }); }
   }
-  if (/^b[gbs][123]_back$/.test(GI.back) && GI.shirt && !giantShirt)
+  if (/^b[bcgs][123]_back$/.test(GI.back) && GI.shirt && !giantShirt)
     bossFitArmorLayers({ root, backG, waist:up, torso, collar, hem, fitSlab:true, memo:fitMemoForCache });
   if ((giantShirt || giantShorts) && (GI.back || GI.neck || (giantShorts && GI.shirt && !giantShirt) || (giantShirt && GI.head === 'as_head')))
     bossFitArmorLayers({root, neckG, backG, shirt:giantShirt, shorts:giantShorts,
@@ -10289,7 +10289,222 @@ function bossGearBlurNative(ids, rig) {
   return true;
 }
 
+/* bossgear native cannon 2026-12-20 */
+/* Cannon gear: smokestack hat, powder shirt with cartridge belts, sandbag shorts,
+ * gun-carriage wheel shoes, leaking ammo crate and a banded cannon racket.
+ * All native pieces are chunky, attached to their parent space and tagged by slot. */
+function bossGearCannonNative(ids, rig) {
+  const items = {};
+  for (const id of ids || []) {
+    const item = S.gearById(id);
+    if (item && item.boss === 'cannon') items[item.slot] = item;
+  }
+  if (!Object.keys(items).length) return false;
+  const { P, c, tx, ty, tz, tc, surfZ, headGear, wrist, frame, paint, throat, collar2, strings, up, upH, backG, feet, shoulders } = rig;
+  const tau = Math.PI * 2;
+  let slot = '';
+  const palette = () => {
+    const it = items[slot];
+    const base = new THREE.Color(it.col), dull = it.tier === 1 ? .20 : 0;
+    const tint = (hex, weight) => toon(new THREE.Color(hex).lerp(base, weight).lerp(new THREE.Color(0x8a7f78), dull).getHex());
+    return {
+      gold: tint(it.tier === 3 ? 0xffc21a : 0xeaa722, .04),
+      wood: tint(0xcf7a30, .03),
+      plank: tint(0x9a4e22, .04),
+      iron: tint(0x3a3142, .12),
+      red: tint(it.tier === 3 ? 0xe8442a : 0xc9412f, .10),
+      sand: tint(0xdcbd84, .15),
+      patch: tint(0x7c4a30, .10),
+      stack: tint(0x5c3024, .12),
+      smoke: toon(it.tier === 1 ? 0xd9d4cc : 0xf1ede6),
+      ball: tint(0x41334f, .08),
+    };
+  };
+  const add = (parent, geo, mat, x, y, z) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.userData.bossGearSlot = slot;
+    mesh.userData.noOutline = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  const plate = (parent, mat, x, y, z, sx, sy, sz, rotY = 0) => {
+    const m = add(parent, new THREE.DodecahedronGeometry(1, 0), mat, x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.y = rotY;
+    return m;
+  };
+  const box = (parent, mat, x, y, z, sx, sy, sz, rotZ = 0) => {
+    const m = add(parent, new THREE.BoxGeometry(1, 1, 1), mat, x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.z = rotZ;
+    return m;
+  };
+  const ball = (parent, mat, x, y, z, r) => add(parent, new THREE.SphereGeometry(r, 8, 6), mat, x, y, z);
+  const drum = (parent, mat, x, y, z, r0, r1, h, seg = 10) => add(parent, new THREE.CylinderGeometry(r0, r1, h, seg), mat, x, y, z);
+  const ring = (parent, mat, x, y, z, radius, tube, arc = tau, rotX = 0, rotY = 0, rotZ = 0) => {
+    const m = add(parent, new THREE.TorusGeometry(radius, Math.max(.012, tube), 6, 12, arc), mat, x, y, z);
+    m.rotation.set(rotX, rotY, rotZ);
+    return m;
+  };
+  const select = name => { slot = name; return palette(); };
+
+  if (items.head) {
+    const p = select('head'), tier = items.head.tier;
+    const hat = new THREE.Group(), wool = P.wool ? 1.28 : 1;
+    hat.scale.set(...P.sq.map(axis => axis * .34 * wool));
+    hat.rotation.x = -.19;
+    if (P.wool) hat.position.y = .041;
+    headGear.add(hat);
+    const back = c.id === 'unicorn' ? -.34 : c.id === 'bunny' ? .22 : 0;
+    const k = c.id === 'frog' ? .80 : 1;
+    const g = new THREE.Group();
+    g.position.set(0, P.wool ? -.05 : 0, back);
+    g.rotation.x = back < 0 ? -.12 : back > 0 ? .20 : 0;
+    hat.add(g);
+    const h = .34 + .10 * tier;
+    drum(g, p.iron, 0, .93, 0, .50 * k, .56 * k, .12, 12);
+    drum(g, p.stack, 0, .99 + h / 2, 0, .33 * k, .36 * k, h, 10);
+    drum(g, p.gold, 0, .99 + h + .055, 0, .40 * k, .40 * k, .13, 10);
+    drum(g, p.iron, 0, .99 + h + .125, 0, .27 * k, .27 * k, .03, 10);
+    if (tier >= 2) {
+      drum(g, p.red, 0, 1.06, 0, .375 * k, .385 * k, .09, 10);
+      for (let i = 0; i < 4; i++) ball(g, p.gold, Math.sin(i * tau / 4 + .78) * .375 * k, 1.06, Math.cos(i * tau / 4 + .78) * .375 * k, .055);
+    }
+    if (tier >= 3) {
+      const top = .99 + h + .12;
+      ball(g, p.smoke, .02, top + .10, 0, .19 * k);
+      ball(g, p.smoke, -.10 * k, top + .30, -.05, .15 * k);
+      ball(g, p.smoke, .08 * k, top + .44, -.12, .11 * k);
+      for (const side of [-1, 1]) {
+        drum(g, p.gold, side * .44 * k, 1.02, 0, .075, .075, .18, 7);
+        ball(g, p.red, side * .44 * k, 1.13, 0, .08);
+      }
+    }
+  }
+
+  if (items.racket) {
+    const p = select('racket'), tier = items.racket.tier;
+    frame.material = p.gold; paint.material = p.iron; throat.material = p.iron; collar2.material = p.red; strings.material.color.setHex(0xf6efe0);
+    for (const m of wrist.children) if (m.isMesh) m.userData.bossGearSlot = slot;
+    const center = frame.position;
+    const rx = frame.geometry.parameters.radius * frame.scale.x;
+    const ry = frame.geometry.parameters.radius * frame.scale.y;
+    const tube = frame.geometry.parameters.tube * Math.max(frame.scale.x, frame.scale.z || 1);
+    const n = 2 + 2 * tier, len = .26;
+    for (let i = 0; i < n; i++) {
+      const at = Math.PI / 2 + (i + .5) * tau / n - len / 2;
+      ring(wrist, i % 2 && tier === 3 ? p.red : p.iron, center.x, center.y, center.z, rx, tube + .005, len, 0, 0, at).scale.y = ry / rx;
+    }
+    const ty0 = throat.position.y;
+    drum(wrist, p.iron, center.x, ty0, center.z, .030, .036, .085, 8);
+    drum(wrist, p.gold, center.x, ty0 - .040, center.z, .041, .041, .020, 8);
+    if (tier >= 2) drum(wrist, p.gold, center.x, ty0 + .040, center.z, .035, .035, .018, 8);
+    if (tier >= 2) ball(wrist, p.ball, center.x, center.y - ry - .03, center.z, .026);
+    if (tier >= 3) for (const side of [-1, 1]) ball(wrist, p.gold, center.x + side * (rx + .012), center.y, center.z, .020);
+  }
+
+  if (items.shirt) {
+    const p = select('shirt'), tier = items.shirt.tier;
+    const otherBossPants = ids.some(id => { const g = S.gearById(id); return g && g.boss && g.slot === 'shorts' && g.boss !== 'cannon'; });
+    const otherBack = ids.some(id => { const g = S.gearById(id); return g && g.slot === 'back' && g.boss !== 'cannon'; });
+    const y = tc + .015, k = otherBossPants ? .6 : 1, deep = otherBossPants ? .014 : .026;
+    const belt = (by, n, w) => {
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * w * tx * k, z = surfZ(by) - .008 - Math.abs(i - (n - 1) / 2) * .006;
+        box(up, i % 2 ? p.plank : p.red, x, by, z, w * .92 * tx * k, .058 * ty * k, deep);
+        if (i % 2 === 0) ball(up, p.gold, x, by, z + deep * .5, (otherBossPants ? .011 : .016) * Math.min(tx, ty));
+      }
+    };
+    belt(y + .025 * ty * k, 5, .058);
+    if (tier >= 2 && !otherBossPants) belt(y - .125 * ty, 5, .060);
+    if (!otherBossPants) {
+      const by = y - (tier >= 2 ? .060 : .110) * ty;
+      box(up, p.gold, 0, by, surfZ(by) - .004, .075 * tx, .050 * ty, .026);
+      box(up, p.iron, 0, by, surfZ(by) + .004, .040 * tx, .024 * ty, .020);
+    }
+    for (const side of [-1, 1]) {
+      const sh = !otherBack && shoulders && shoulders[side < 0 ? 0 : 1];
+      if (sh) {
+        sh.updateMatrix();
+        const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(sh.matrix);
+        const a = at(side * .012, 0, .02), b = at(side * .015, .02, .05);
+        plate(up, p.plank, a.x, a.y, a.z, .095, .07, .07, side * .25);
+        if (tier >= 3) ball(up, p.gold, b.x, b.y, b.z, .028);
+      }
+    }
+    if (tier >= 3 && !otherBossPants) for (const side of [-1, 1]) plate(up, p.gold, side * .155 * tx, y + .075 * ty, surfZ(y + .075 * ty) - .016, .030, .030, .016);
+  }
+
+  if (items.shorts) {
+    const p = select('shorts'), tier = items.shorts.tier;
+    const y = (c.id === 'frog' && items.shirt) ? .341 : .373;
+    const tail = !!c.tail || ['dragon', 'otter', 'duck', 'penguin'].includes(c.id);
+    const slim = c.id === 'hamster', hipX = slim ? .16 : .215, hipW = slim ? .040 : .060;
+    for (const side of [-1, 1]) {
+      plate(upH, p.sand, side * hipX * tx, y - .045, .010 * tz, hipW * tx, .065 * ty, .070, side * .18);
+      box(upH, p.patch, side * hipX * tx, y - .012, .010 * tz, (hipW + .015) * tx * (slim ? .9 : 1), .020 * ty, .090);
+      if (tier >= 2) { if (slim) ball(upH, p.gold, side * hipX * tx, y - .012, .010 * tz + .050, .020); else ball(upH, p.gold, side * .262 * tx, y - .012, .010 * tz, .020); }
+    }
+    box(upH, p.patch, -.085 * tx, y - .085, .150 * tz, .075 * tx, .065 * ty, .026, .12);
+    if (tier >= 2) box(upH, p.plank, .090 * tx, y - .060, .150 * tz, .060 * tx, .050 * ty, .026, -.15);
+    if (tier >= 3) box(upH, p.gold, -.085 * tx, y - .085, .160 * tz, .032 * tx, .028 * ty, .016, .12);
+    if (!tail) ring(upH, p.plank, 0, y + .01, 0, .22, .014, tau, Math.PI / 2, 0, 0).scale.set(tx, tz, 1);
+  }
+
+  if (items.shoes) {
+    const p = select('shoes'), tier = items.shoes.tier;
+    const low = c.id === 'penguin' || c.id === 'hamster', d = low ? -.06 : 0;
+    for (const ankle of feet || []) {
+      for (const mesh of [...ankle.children]) if (mesh.isMesh) ankle.remove(mesh);
+      plate(ankle, p.iron, 0, -.055 + d, .09, .105, .068, .11);
+      if (low) plate(ankle, p.iron, 0, -.035, .02, .04, .045, .04);
+      box(ankle, p.sand, 0, -.030 + d, .150, .10, .030, .09);
+      box(ankle, p.smoke, 0, -.114 + d, .100, .16, .020, .19);
+      for (const side of [-1, 1]) {
+        const w = drum(ankle, p.wood, side * .112, -.066 + d, .005, .058, .058, .030, 10);
+        w.rotation.z = Math.PI / 2;
+        ball(ankle, p.gold, side * .128, -.066 + d, .005, tier >= 3 ? .024 : .019);
+        if (tier >= 2) ring(ankle, p.plank, side * .112, -.066 + d, .005, .050, .013, tau, 0, Math.PI / 2, 0);
+      }
+      if (tier >= 3) box(ankle, p.gold, 0, -.058 + d, .196, .07, .030, .022);
+    }
+  }
+
+  if (items.back) {
+    const p = select('back'), tier = items.back.tier;
+    const dragon = c.id === 'dragon', unicorn = c.id === 'unicorn', fox = c.id === 'fox';
+    const lowBack = c.id === 'bear' || c.id === 'panda';
+    const baseY = tc + (dragon ? -.075 : unicorn ? -.015 : lowBack ? -.095 : fox ? .12 : .005) * ty;
+    const z = -.20 * tz, w = (dragon ? .15 : fox ? .20 : .26) * Math.min(1.15, tx), hh = fox ? .09 : .17, dd = fox ? .07 : (c.id === 'cat' || c.id === 'tiger') ? .09 : .13, br = fox ? .034 : .042;
+    const mount = plate(backG, p.iron, 0, baseY, z + .035, .10 * tx, .085 * ty, .04);
+    mount.userData.bossRearPlate = true;
+    const cz = z - dd / 2 + .01, cy = baseY + .015;
+    box(backG, p.wood, 0, cy, cz, w, hh, dd);
+    box(backG, p.plank, 0, cy, cz - dd / 2 - .004, w * 1.02, .034, .014, .62);
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+      box(backG, p.iron, sx * w / 2, cy + sy * hh / 2, cz, .034, .034, dd + .012);
+      ball(backG, p.gold, sx * w / 2, cy + sy * hh / 2, cz - dd / 2 - .004, .016);
+    }
+    const top = cy + hh / 2;
+    ball(backG, p.ball, -br - .003, top + .012, cz, br);
+    ball(backG, p.ball, br + .003, top + .012, cz - .005, br);
+    if (tier >= 2) {
+      ball(backG, p.ball, 0, top + (fox ? .034 : .040), cz, fox ? .028 : .034);
+      const lid = box(backG, p.gold, 0, top + .020, cz - dd / 2 - .006, w * .96, .055, .018);
+      lid.rotation.x = -.35;
+    }
+    if (tier >= 3) {
+      ball(backG, p.ball, w / 2 + .012, fox ? cy : cy - hh / 2 - .018, cz - .01, .036);
+      ball(backG, p.smoke, fox ? -.095 : -.075, top + (fox ? .030 : .055), cz - .01, fox ? .034 : .038);
+      ball(backG, p.smoke, fox ? -.128 : -.090, top + (fox ? .062 : .098), cz - .02, fox ? .028 : .030);
+    }
+  }
+  return true;
+}
+
 function bossGearNative(ids, rig) {
+  bossGearCannonNative(ids, rig);
   bossGearBlurNative(ids, rig);
   bossGearSpringNative(ids, rig);
   const items = {};
@@ -11036,7 +11251,7 @@ function bossDress(mdl, id, tier) {
 function bossWorn(ids) {
   if (!ids || !ids.length) return ids;
   const noShape = { racket: 1, head: 1, back: 1 };   // (inside the function: buildCharacter may run before this block is reached)
-  return ids.filter((id) => { const g = S.gearById(id); return !(g && g.boss && g.boss !== 'giant' && g.boss !== 'spring' && g.boss !== 'blur' && noShape[g.slot]); });
+  return ids.filter((id) => { const g = S.gearById(id); return !(g && g.boss && g.boss !== 'giant' && g.boss !== 'spring' && g.boss !== 'blur' && g.boss !== 'cannon' && noShape[g.slot]); });
 }
 // icon of a boss item: its colour and the glyph of its slot (no model to photograph yet); pips = the tier that drops it
 const BOSS_GLYPH = {
@@ -11060,7 +11275,7 @@ function bossGearIcon(id) {
   }
   return `<img class="gi-ic boss-gi" data-bgi="${it.id}" alt="" src="${url}">`;
 }
-const bossShapeTag = (it) => (it && it.boss && it.boss !== 'giant' && it.boss !== 'spring' && it.boss !== 'blur' ? '<span class="boss-soon" title="Món này đang được cộng chỉ số đầy đủ; hình 3D riêng của nó sẽ có sau">Hình dáng sắp có</span>' : '');
+const bossShapeTag = (it) => (it && it.boss && it.boss !== 'giant' && it.boss !== 'spring' && it.boss !== 'blur' && it.boss !== 'cannon' ? '<span class="boss-soon" title="Món này đang được cộng chỉ số đầy đủ; hình 3D riêng của nó sẽ có sau">Hình dáng sắp có</span>' : '');
 // where the shards of a boss piece come from (shown instead of the "buy shards" boxes)
 function bossSourceHtml(item) {
   const B = bossById(item.boss); return `<div class="up-sources boss-src"><b>Cách kiếm mảnh</b><p>Món của bộ boss: mảnh và nguyên món chỉ rơi từ rương boss khi thắng <b>${esc(B ? B.name : 'boss')} cấp ${BOSS_TN[(item.tier || 1) - 1]}</b>. Không bán trong cửa hàng, không có trong rương thường.</p><button type="button" class="pill" data-boss-nav="${esc(item.boss)}">Đến Đấu Boss</button></div>`;
