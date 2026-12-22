@@ -1016,9 +1016,11 @@ handlers.bossSet = (c, msg) => {
   broadcastRoom(r);
 };
 
+wss.on('error', (e) => { console.error('wss error', e && e.message); });
 wss.on('connection', (ws) => {
   const c = { ws, id: null, name: 'Khách', char: 'cat', room: null, match: null, slot: -1, spectating: null };
   clients.add(c);
+  ws.on('error', () => { try { ws.terminate(); } catch (e) { /* already closed */ } });   // a malformed frame must only drop that one connection
   ws.on('message', (raw) => {
     if (raw.length > 400000) return;   // hello carries signed copies and the end-of-match report carries the rally record: both are far larger than a normal message
     let msg; try { msg = JSON.parse(raw); } catch (e) { return; }
