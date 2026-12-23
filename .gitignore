@@ -31,3 +31,4 @@ __pycache__/
 !/render.yaml
 !/venue_art.js
 !/art/
+!/rank.js
