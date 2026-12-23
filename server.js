@@ -16,11 +16,12 @@ const testSiteWallet = !!process.env.RENDER;   // TEMP (2026-11-28): the Render 
 const ROOT = __dirname;
 const DATA_FILE = path.join(process.env.DATA_DIR || ROOT, 'data.json');   // DATA_DIR: a persistent disk on a hosting service
 const PUBLIC = new Set(['index.html', 'style.css', 'game.js', 'sim.js', 'venue_art.js', 'lib/three.min.js', 'manifest.webmanifest', 'icon.svg']);
-const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.webmanifest': 'application/manifest+json', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.webp': 'image/webp' };
 
 // ------------------------------------------------------------------ persistence
 const DATABASE_URL = process.env.DATABASE_URL || '';
 const DB_SAVE_DELAY_MS = 2000;
+const SAVE_MAX_WAIT_MS = 5000;   // steady activity used to push the write back for ever
 const DB_RETRY_DELAY_MS = 5000;
 const validState = (value) => value && typeof value === 'object' && value.players && typeof value.players === 'object' && !Array.isArray(value.players);
 let data = { players: {} };
@@ -32,6 +33,8 @@ try {
   dataFileValid = true;
 } catch (e) { /* first run or an absent data file */ }
 let saveTimer = null;
+let saveSince = 0;   // when the oldest change not yet handed to a write was made
+const saveWait = (quiet) => { const now = Date.now(); if (!saveSince) saveSince = now; return Math.max(0, Math.min(quiet, saveSince + SAVE_MAX_WAIT_MS - now)); };
 let dbPool = null;
 let dbStatus = DATABASE_URL ? 'starting' : 'file';
 let dbInitialLoadFailed = false;
@@ -60,7 +63,7 @@ function scheduleDbRetry() {
 }
 function scheduleDbFlush() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => { saveTimer = null; void flushDatabase(); }, DB_SAVE_DELAY_MS);
+  saveTimer = setTimeout(() => { saveTimer = null; saveSince = 0; void flushDatabase(); }, saveWait(DB_SAVE_DELAY_MS));
   saveTimer.unref?.();
 }
 function save() {
@@ -68,9 +71,9 @@ function save() {
   if (!DATABASE_URL) {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
-      saveTimer = null;
+      saveTimer = null; saveSince = 0;
       writeDataFile().catch((e) => persistenceError('file save failed', e));
-    }, 500);
+    }, saveWait(500));
     saveTimer.unref?.();
   } else if (dbStatus === 'ready') {
     scheduleDbFlush();
@@ -160,7 +163,7 @@ function flushDatabase() {
 }
 async function flushPersistence() {
   clearTimeout(saveTimer);
-  saveTimer = null;
+  saveTimer = null; saveSince = 0;
   if (!DATABASE_URL) {
     await writeDataFile();
     return;
@@ -189,7 +192,7 @@ const server = http.createServer((req, res) => {
     if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) { h['Content-Encoding'] = 'gzip'; res.writeHead(200, h); res.end(d.gz); } else { res.writeHead(200, h); res.end(d.text); }
     return; }
   // client files only (data.json / server.js stay private): the fixed list + animation packs (anim*.js) + the lab
-  if (!PUBLIC.has(p) && !/^(anim(_[a-z]+)?|lab)\.js$/.test(p)) { res.writeHead(404); res.end('not found'); return; }
+  if (!PUBLIC.has(p) && !/^(anim(_[a-z]+)?|lab)\.js$/.test(p) && !/^art\/tour-[a-z0-9]+\.(jpg|webp)$/.test(p)) { res.writeHead(404); res.end('not found'); return; }
   const file = path.join(ROOT, p);
   fs.stat(file, (serr, st) => {
     if (serr || !st.isFile()) { res.writeHead(404); res.end('not found'); return; }
@@ -270,7 +273,7 @@ function lobbyView() {
   return {
     t: 'lobby', online: onlineCount(),
     rooms: [...rooms.values()].filter((r) => r.open && !r.match).map(roomView),
-    matches: [...matches.values()].filter((m) => !m.ended).map((m) => ({
+    matches: [...matches.values()].filter((m) => !m.ended && !m.tour).map((m) => ({
       id: m.id, mode: m.sim.opts.mode, venue: m.sim.opts.venue, score: m.sim.score,
       names: m.sim.athletes.map((a) => a.name), t0: m.boss ? m.sim.athletes.filter((a) => a.team === 0).length : undefined, watchers: m.spectators.size,
     })),
@@ -313,6 +316,9 @@ function place(r, c, to) {
   r.bench = r.bench.filter((b) => b !== c);
   if (to >= 0) r.slots[to] = c; else r.bench.push(c);
 }
+// one account never holds two seats of a room (two tabs used to play each other for rewards)
+const seatedTwice = (seats) => { const ids = seats.filter(Boolean).map((c) => c.id); return new Set(ids).size < ids.length; };
+const TWO_SEATS = 'Tài khoản này đã có một chỗ trong phòng.';
 function trade(r, a, b) {
   const ia = r.slots.indexOf(a), ib = r.slots.indexOf(b);
   place(r, a, -1); place(r, b, -1); r.bench = r.bench.filter((x) => x !== a && x !== b);
@@ -339,10 +345,12 @@ function startMatch(players, opts, room) {
     : { name: pool.pop() + ' (bot)', char: Sim.CHARS[Math.floor(Math.random() * Sim.CHARS.length)].id, hand: Math.random() < 0.18 ? 'L' : 'R', ctrl: 'bot', diff: teamHasHuman(Math.floor(i / per)) ? 3 : 2 }));
   // PvP is level: everyone gets the same hit help (press early is fine) and nobody gets auto-movement
   if (opts.boss) bossAddSlot(slots, opts);
+  if (opts.tour) tourAddSlots(slots, opts);
   const sim = Sim.createMatch({ mode: opts.mode, points: opts.points, games: opts.games === 3 ? 3 : 1, venue: opts.venue, slots, hitStop: true, moveAssist: false, autoSave: false });
   const m = { id: 'm' + matchSeq++, sim, players: players.slice(), spectators: new Set(), left: players.map(() => null), room: room ? room.code : null, tick: 0, ended: false, humanTeams: [teamHasHuman(0), teamHasHuman(1)], rematch: new Set(), lastIn: players.map(() => ({ h: 0, j: 0, d: 0, e: 0 })) };
   matches.set(m.id, m);
   if (opts.boss) bossInit(m, opts, players);
+  if (opts.tour) tourInit(m, opts);
   if (room) room.match = m;
   players.forEach((c, i) => {
     if (!c) return;
@@ -353,7 +361,7 @@ function startMatch(players, opts, room) {
   m.timer = setInterval(() => tickMatch(m), 1000 / 60);
   return m;
 }
-function startMsg(m, you) { return bossStartMsg(m, startMsg0(m, you)); }
+function startMsg(m, you) { return tourStartMsg(m, bossStartMsg(m, startMsg0(m, you))); }
 function startMsg0(m, you) {
   return { t: 'start', id: m.id, mode: m.sim.opts.mode, points: m.sim.opts.points, games: m.sim.opts.games, venue: m.sim.opts.venue, you,
     // diff (bots only) lets clients predict when a server bot will hit; optional field, older clients ignore it
@@ -362,6 +370,7 @@ function startMsg0(m, you) {
 function tickMatch(m) {
   if (m.ended) return;
   Sim.step(m.sim); Sim.step(m.sim);
+  if (m.tour) tourTick(m);
   if (m.boss) {
     bossTrack(m);
     for (let i = 0; i < m.players.length; i++) {
@@ -387,6 +396,7 @@ function endMatch(m) {
   const w = m.sim.winner;
   const bossReport = m.boss ? bossLearnCopyDelta(m) : null;
   if (bossReport) bossLearnAccept(m, bossReport);
+  const tourNote = m.tour ? tourMatchEnd(m) : undefined;
   m.sim.athletes.forEach((a, i) => {
     const c = m.players[i];
     if (!c || !data.players[c.id]) return;
@@ -396,10 +406,11 @@ function endMatch(m) {
     p.name = c.name;
     const side = Math.floor(i / (m.sim.athletes.length / 2));
     const grant = m.boss ? bossGrant(m, i, a, c, p) : Eco.grantOnline(p, a.team === w, Date.now(), { hits: a.stats.hits, vsBots: !m.humanTeams[1 - side] });   // gold + quest progress for a finished online match
+    Eco.matchUnlocks(p, { win: a.team === w, diff: -1, perfect: a.stats.perfect, smash: a.stats.smash, dives: a.stats.diveSaves, longest: m.sim.longest }, Date.now());
     if (c.match === m.id) send(c, Object.assign(Eco.view(p, Date.now(), c.char), { grant }));
   });
   save();
-  const summary = { t: 'over', boss: m.boss || undefined, bossLearn: m.boss ? { match: m.id, accepted: !!m.bossLearnAccepted } : undefined, id: m.id, winner: w, score: m.sim.score, games: m.sim.games, gameScores: m.sim.gameScores, stats: m.sim.athletes.map((a) => ({ name: a.name, ...a.stats })), longest: m.sim.longest };
+  const summary = { t: 'over', tour: tourNote || undefined, boss: m.boss || undefined, bossLearn: m.boss ? { match: m.id, accepted: !!m.bossLearnAccepted } : undefined, id: m.id, winner: w, score: m.sim.score, games: m.sim.games, gameScores: m.sim.gameScores, stats: m.sim.athletes.map((a) => ({ name: a.name, ...a.stats })), longest: m.sim.longest };
   for (const c of m.players) if (c && c.match === m.id) send(c, summary);
   for (const c of m.spectators) { send(c, summary); c.spectating = null; }
   m.spectators.clear();
@@ -432,7 +443,7 @@ function leaveMatch(c, reason, grace) {
     if (!m.players.some(Boolean)) {
       // nobody left. After a lost connection the match keeps running for a while so the player can get back in;
       // after a deliberate exit it stops at once (as before), so a room is not blocked by a match nobody is in.
-      const stop = () => { if (m.ended || m.players.some(Boolean)) return; m.ended = true; clearInterval(m.timer); matches.delete(m.id); const r = m.room && rooms.get(m.room); if (r) { r.match = null; broadcastRoom(r); } };
+      const stop = () => { if (m.ended || m.players.some(Boolean)) return; m.ended = true; clearInterval(m.timer); matches.delete(m.id); if (m.tour) tourAbort(m); const r = m.room && rooms.get(m.room); if (r) { r.match = null; broadcastRoom(r); } };
       if (grace) { clearTimeout(m.graceTimer); m.graceTimer = setTimeout(stop, REJOIN_GRACE_MS); } else stop();
       return;
     }
@@ -443,6 +454,7 @@ function leaveMatch(c, reason, grace) {
 // ------------------------------------------------------------------ messages
 // Quick match by strength: the player who has waited longest is paired with the queued player closest in power, as long as the gap
 // is inside that player's tolerance: 150 power at once, 120 more for every second waited, anyone after 15 s (so nobody waits for long).
+const QUICK_BOT_MS = 15000;
 function matchQuick() {
   const now = Date.now();
   quickQueue = quickQueue.filter((q) => q.ws.readyState === 1 && !q.match && !q.room && !q.spectating);
@@ -458,10 +470,16 @@ function matchQuick() {
       i = -1;                                             // the queue changed: start over
     }
   }
+  for (const a of quickQueue.slice()) if (now - a.qAt >= QUICK_BOT_MS) {   // no other player for this long (two waiting players were paired above)
+    quickQueue = quickQueue.filter((q) => q !== a);
+    send(a, { t: 'found', bot: true });
+    startMatch([a, null], { mode: '1v1', points: 11, games: 1, venue: Math.floor(Math.random() * Sim.VENUES.length) }, null);
+  }
 }
-setInterval(() => { if (quickQueue.length > 1) matchQuick(); }, 1000).unref();
+setInterval(() => { if (quickQueue.length) matchQuick(); }, 1000).unref();
 const handlers = {
   hello(c, msg) {
+    if (c.id && (c.match || c.room || quickQueue.includes(c))) return;   // no change of account while in a room, a match or the queue
     let id = clean(msg.id, 40), secret = clean(msg.secret, 80);
     if (id && !data.players[id]) { const old = readBackup(msg.backup, id, secret); if (old) { data.players[id] = old; console.log('restored player from backup', id.slice(0, 8)); } }
     restoreDare(msg.dareT);   // older clients hand their copy over at once; newer ones only say which version they hold and are asked when it is needed
@@ -474,6 +492,7 @@ const handlers = {
     // the character named in hello is kept only for records from before the shop; an account created just now starts with the free four
     // (it used to receive whichever paid character its first hello named)
     Eco.ensure(data.players[id], Date.now(), fresh ? undefined : validChar(msg.char));
+    Eco.importUnlocks(data.players[id], fresh ? null : msg.ach, fresh, Date.now());   // once per account from before this rule
     c.char = ownedChar(c, msg.char); c.hand = msg.hand === 'L' ? 'L' : 'R';
     Eco.setChar(data.players[id], c.char, Date.now());   // outfits are per character: the wallet and the worn list follow the character in use
     c.assist = Sim.clamp(msg.assist | 0, 0, 2);
@@ -489,6 +508,7 @@ const handlers = {
       }
     }
     send(c, Eco.view(data.players[id], Date.now(), c.char)); save();
+    tourHeal(id); tourSend(id);
     rejoinOffer(c);
   },
   rejoin(c, msg) {
@@ -504,7 +524,7 @@ const handlers = {
     c.match = m.id; c.slot = i;
     // back into the match's room as well, on the old seat when it is still free
     const r = m.room && rooms.get(m.room);
-    if (r && !members(r).includes(c)) { leaveRoom(c); if (!r.slots[i]) r.slots[i] = c; else if (r.bench.length < BENCH_MAX) r.bench.push(c); if (members(r).includes(c)) c.room = r.code; }
+    if (r && !members(r).includes(c)) { leaveRoom(c); if (!r.slots[i] && !r.slots.some((s) => s && s.id === c.id)) r.slots[i] = c; else if (r.bench.length < BENCH_MAX) r.bench.push(c); if (members(r).includes(c)) c.room = r.code; }
     send(c, startMsg(m, i));
     for (const o of m.players) if (o && o !== c) send(o, { t: 'notice', text: c.name + ' đã vào lại trận.' });
   },
@@ -592,6 +612,15 @@ const handlers = {
     if (!r) { send(c, { t: 'error', text: 'Không tìm thấy phòng này.' }); return; }
     if (members(r).includes(c)) { quickQueue = quickQueue.filter((q) => q !== c); broadcastRoom(r); return; }
     // a free seat if the room is waiting; otherwise (full, or a match is on) the bench, from where one can watch and swap in later
+    // the same account from another tab or after a dropped connection: before a match the new connection takes over the old one's place,
+    // during a match it can only watch
+    const old = r.match ? null : members(r).find((x) => x.id === c.id);
+    if (old) {
+      quickQueue = quickQueue.filter((q) => q !== c); leaveRoom(c);
+      const at = r.slots.indexOf(old); if (at >= 0) r.slots[at] = c; else r.bench[r.bench.indexOf(old)] = c;
+      old.room = null; c.room = r.code; send(old, { t: 'kicked', reason: 'Tài khoản này vừa vào phòng từ nơi khác.' });
+      broadcastRoom(r); return;
+    }
     const i = r.match ? -1 : r.slots.indexOf(null);
     if (i < 0 && r.bench.length >= BENCH_MAX) { send(c, { t: 'error', text: 'Phòng đã đủ người.' }); return; }
     quickQueue = quickQueue.filter((q) => q !== c);
@@ -630,6 +659,7 @@ const handlers = {
     }
     if (!(to >= 0 && to < r.slots.length) || to === from) return;
     const other = r.slots[to];
+    { const after = r.slots.slice(); after[to] = c; if (from >= 0) after[from] = other; if (seatedTwice(after)) { send(c, { t: 'error', text: TWO_SEATS }); return; } }
     if (!other) { place(r, c, to); broadcastRoom(r); return; }
     if (r.host === c.id) { trade(r, c, other); broadcastRoom(r); return; }   // the host arranges seats directly
     // anyone else asks; the seat's owner has to agree (swapReply)
@@ -644,11 +674,13 @@ const handlers = {
     r.asks.delete(fromId);
     if (!ask || ask.target !== c.id || !asker || Date.now() - ask.at > 30000 || r.slots.indexOf(c) < 0) return;
     if (!msg.ok) { send(asker, { t: 'notice', text: c.name + ' không đồng ý đổi chỗ' }); return; }
+    { const after = r.slots.slice(), i = after.indexOf(asker), j = after.indexOf(c); if (i >= 0) after[i] = c; if (j >= 0) after[j] = asker; if (seatedTwice(after)) { send(asker, { t: 'error', text: TWO_SEATS }); return; } }
     trade(r, asker, c); broadcastRoom(r);
   },
   start(c) {
     const r = c.room && rooms.get(c.room);
     if (!r || r.host !== c.id || r.match) return;
+    if (seatedTwice(r.slots)) { send(c, { t: 'error', text: TWO_SEATS }); return; }
     const venue = r.venue < 0 ? Math.floor(Math.random() * Sim.VENUES.length) : r.venue;
     if (r.mode === 'boss') return bossStart(c, r, venue);
     startMatch(r.slots.slice(), { mode: r.mode, points: r.points, games: r.games || 1, venue }, r);
@@ -694,7 +726,7 @@ const handlers = {
   },
   rematch(c) {
     const m = c.match && matches.get(c.match);
-    if (!m || !m.ended) return;
+    if (!m || !m.ended || m.tour) return;
     m.rematch.add(c);
     const humans = m.players.filter((p) => p && p.match === m.id && p.ws.readyState === 1);
     for (const h of humans) send(h, { t: 'rematchVote', n: m.rematch.size, of: humans.length });
@@ -1016,7 +1048,719 @@ handlers.bossSet = (c, msg) => {
   broadcastRoom(r);
 };
 
+// ------------------------------------------------------------------ chat word filter (apply-server.py, block soc-words.js)
+// socMask(text) puts asterisks over bad words; the message itself still goes through. This constant is the only place to add or take out words.
+//   exact   needs its marks: "lồn" is caught, "lớn", "lon", "các", "buổi", "đeo" are not. Written with a trick (l0n, l.o.n, l o n, c4c) it is caught without marks too
+//   loose   the marks may be missing, in part or all of them ("vai lon", "địt me", and run together: "ditme"); wrong marks do not match ("đủ mà" is not "đụ má")
+//           [phrase, words that must not follow, words that must not stand before] (without marks) where the bare spelling also means something harmless
+//   short   abbreviations, whole word only
+//   english whole words (so "class", "mishit", "cocktail" stay); starts = also with any ending
+const SOC_BAD_WORDS = {
+  exact: ['lồn', 'lôn', 'lìn', 'cặc', 'cẹc', 'kặc', 'cặk', 'buồi', 'địt', 'đjt', 'đụ', 'đéo', 'déo', 'đĩ', 'chịch', 'nứng', 'con điếm', 'làm điếm', 'bú cu', 'đụ má', 'đồ chó đẻ', 'thằng chó đẻ', 'óc chó|hat qua cay banh dau sua nhan vo'],
+  loose: [['địt mẹ'], ['địt mẹ mày'], ['địt con mẹ'], ['địt con mẹ mày'], ['địt bố'], ['địt cụ'], ['địt nhau'], ['địt mày'], ['đụ mẹ'], ['đụ mẹ mày'], ['đụ má mày'], ['đéo mẹ'], ['con mẹ mày'],
+    ['vãi lồn', '', 'bo hai doi'], ['mặt lồn', 'nuoc bia coca sua roi'], ['con cặc', 'ban anh chi em be loai chau co chu bac'], ['đầu buồi', 'sang trua chieu toi hoc tap hop dau nay hom choi le'],
+    ['đồ óc chó'], ['thằng óc chó'], ['ngu óc chó'], ['bú cặc'], ['hiếp dâm'], ['đĩ mẹ mày']],
+  short: ['đm', 'đmm', 'đcm', 'đcmm', 'đkm', 'đkmm', 'vl', 'vll', 'vcl', 'vkl', 'vlz', 'vloz', 'loz', 'vcc', 'clm', 'clmm', 'cmm', 'cmnr', 'cmn', 'clgt', 'djt', 'djtme', 'cak', 'stfu'],
+  english: ['shit', 'shits', 'shitty', 'bullshit', 'bitch', 'bitches', 'asshole', 'assholes', 'dick', 'dicks', 'dickhead', 'cunt', 'cunts', 'pussy', 'pussies', 'cock', 'cocks', 'bastard', 'bastards', 'slut', 'sluts', 'whore', 'whores', 'nigger', 'niggers', 'nigga', 'niggas', 'faggot', 'faggots', 'fck', 'fcking', 'fuk', 'porn'],
+  starts: ['fuck', 'motherfuck', 'phuck'],
+};
+const SOC_LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', '@': 'a', $: 's', '!': 'i' }, SOC_LOOKS = { а: 'a', е: 'e', о: 'o', с: 'c', р: 'p', х: 'x', у: 'y', і: 'i', ı: 'i' };   // the second: Cyrillic letters that look the same
+// a word as { b: base letters, m: its marks, sorted }; the stroke of "đ" counts as a mark ('-')
+function socLetters(s) {
+  let b = '', m = ''; for (const ch of s.normalize('NFKD').toLowerCase()) { if (ch === 'đ') { b += 'd'; m += '-'; } else if (/\p{M}/u.test(ch)) m += ch; else if (/[^\u200c\u200d\u00ad]/.test(ch)) b += SOC_LOOKS[ch] || ch; }
+  return { b, m: [...m].sort().join('') };
+}
+const socSub = (a, b) => { let i = 0; for (const ch of b) if (a[i] === ch) i++; return i === a.length; };   // are the marks a part of b (both sorted)?
+const socOnce = (s) => s.replace(/(.)\1+/g, '$1');
+const SOC_BAD = (() => {
+  const words = new Map(), phrases = new Map(), glued = new Set(), stems = new Map(), short = new Set(SOC_BAD_WORDS.short.map((w) => socLetters(w).b)), eng = new Set(SOC_BAD_WORDS.english), once = new Set(SOC_BAD_WORDS.english.map(socOnce).filter((w) => w.length > 3));
+  const phrase = (p, exact, next, prev) => { const w = p.split(' ').map(socLetters), k = w[0].b; if (!phrases.has(k)) phrases.set(k, []); phrases.get(k).push({ w, exact, next: new Set((next || '').split(' ')), prev: new Set((prev || '').split(' ')) }); };
+  for (const e of SOC_BAD_WORDS.exact) { const [p, prev] = e.split('|'); if (p.includes(' ')) { phrase(p, true, '', prev); continue; } const l = socLetters(p); words.set(l.b, (words.get(l.b) || []).concat(l.m)); if (l.b.length > 2) stems.set(l.b, (stems.get(l.b) || []).concat(l.m)); }
+  for (const [p, next, prev] of SOC_BAD_WORDS.loose) { phrase(p, false, next, prev); if (p.length > 5) glued.add(socLetters(p.replace(/ /g, '')).b); }
+  for (const l of phrases.values()) l.sort((a, b) => b.w.length - a.w.length);
+  return { words, phrases, glued, stems, short, eng, once };
+})();
+// is one word bad? trick = it was written with digits for letters or with something between the letters
+function socBadWord(l, trick) {
+  for (const b of new Set([l.b, l.b.replace(/(.)\1{2,}/g, '$1'), l.b.replace(/(.)\1{2,}/g, '$1$1')])) {
+    if ((SOC_BAD.words.get(b) || []).includes(l.m)) return true;
+    if (trick && (SOC_BAD.stems.get(b) || []).some((m) => socSub(l.m, m))) return true;
+    if (SOC_BAD.glued.has(b)) return true;
+    if (l.m && !/^-+$/.test(l.m)) continue;   // the rest is written without tone marks
+    if (SOC_BAD.short.has(b) || SOC_BAD.eng.has(b) || SOC_BAD_WORDS.starts.some((w) => b.startsWith(w) || socOnce(b).startsWith(w))) return true;
+  }
+  return !l.m && SOC_BAD.once.has(socOnce(l.b));
+}
+function socMask(text) {
+  text = String(text).normalize('NFC'); const T = [], hide = [];
+  for (const x of text.matchAll(/[\p{L}\p{M}\p{N}@$!\u200c\u200d\u00ad]+/gu)) {
+    const raw = x[0].replace(/!+$/, ''), lead = raw.length - raw.replace(/^!+/, '').length, s = raw.slice(lead); if (!s) continue;
+    const l = socLetters(s), t = { at: x.index + lead, end: x.index + raw.length, l, one: [...l.b].length === 1 && /\p{L}/u.test(l.b) }; T.push(t);
+    let bad = socBadWord(l, false);
+    // digits for letters: at least three signs, not starting with a digit, at most a third of them digits ("10n", "5h17", "D17", "1v1" are what they say)
+    if (!bad && l.b.length > 2 && !/^\d/.test(l.b)) { const n = (l.b.match(/[013457@$!]/g) || []).length, d = (l.b.match(/\d/g) || []).length; if (n && d * 3 <= l.b.length && n < l.b.length) for (const one of ['i', 'l']) { const b = l.b.replace(/[013457@$!]/g, (c) => (c === '1' || c === '!' ? one : SOC_LEET[c])), y = { b, m: l.m }; if (!SOC_BAD.short.has(b) && socBadWord(y, true)) bad = true; } }
+    if (bad) hide.push([t.at, t.end]);
+  }
+  const gap = (i) => text.slice(T[i].end, T[i + 1].at), sum = (a, z) => { const p = T.slice(a, z).map((t) => t.l); return { b: p.map((l) => l.b).join(''), m: [...p.map((l) => l.m).join('')].sort().join('') }; };
+  // pieces of one word: "l.ồ.n", "fu-ck" (signs, no space), and single letters with spaces between them: "l ồ n", "d m"
+  for (const [join, single] of [[/^[._\-*~|/']{1,2}$/, false], [/^[\s._\-*~|/']{1,3}$/, true]]) for (let i = 0; i < T.length; i++) {
+    let z = i + 1; if (single && !T[i].one) continue; while (z < T.length && join.test(gap(z - 1)) && (!single || T[z].one)) z++;
+    if (z - i > 1 && socBadWord(sum(i, z), true)) hide.push([T[i].at, T[z - 1].end]); i = z - 1;
+  }
+  for (let i = 0; i < T.length; i++) for (const p of SOC_BAD.phrases.get(T[i].l.b) || []) {
+    const n = p.w.length; if (i + n > T.length || !p.w.every((w, k) => { const l = T[i + k].l; return l.b === w.b && (p.exact ? l.m === w.m : socSub(l.m, w.m)) && (!k || /^[\s._\-*~]{1,3}$/.test(gap(i + k - 1))); })) continue;
+    if ((T[i + n] && p.next.has(T[i + n].l.b)) || (i && p.prev.has(T[i - 1].l.b))) continue;
+    hide.push([T[i].at, T[i + n - 1].end]); break;
+  }
+  if (!hide.length) return text;
+  const out = text.split(''); for (const [a, z] of hide) for (let i = a; i < z; i++) if (!/\s/.test(out[i])) out[i] = '*';
+  return out.join('');
+}
+{ const chat = handlers.chat;   // the chat of rooms and matches goes through the same filter
+  handlers.chat = (c, msg) => chat(c, Object.assign({}, msg, { text: socMask(clean(msg.text, 140)) })); }
+
+// ------------------------------------------------------------------ friends, chat, invitations, notices (apply-server.py, block soc-server.js)
+// One message type each way: client { t: 'soc', a: action, ... }, server { t: 'soc', k: kind, ... }. A connection takes part once it has sent
+// a: 'on' (older clients never hear of any of this). Stored in data.social, so it goes through the same save as everything else:
+//   p[id]   = { c: friend code, f: friends { id: since }, in / out: requests { id: at }, b: blocked { id: at }, no: { id: at } requests this
+//               player declined (the same person may ask again after a day), met: [ids] last opponents, n: [notices], ns: last notice read, seen: last time online }
+//   chat[a|b] (ids sorted) = { m: [[seq, who (0 = the first id), at, text]], n: last seq, r: [read by first, read by second] }
+// Friendship is always stored on both sides. Room invitations live in memory only. Nobody but a friend learns whether a player is online.
+const SOC = { friends: 100, reqs: 50, blocks: 100, notes: 30, met: 12, chat: 60, chatAll: 15000, text: 300, inviteMs: 60000, againMs: 86400000, inviteAgainMs: 15000 };
+const socPlain = (o) => !!o && typeof o === 'object' && !Array.isArray(o), socHas = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+function socRoot() {
+  if (!socPlain(data.social)) data.social = { p: {}, chat: {} };
+  const s = data.social; if (!socPlain(s.p)) s.p = {}; if (!socPlain(s.chat)) s.chat = {};
+  return s;
+}
+const socId = (v) => (typeof v === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(v) && socHas(data.players, v) ? v : null);
+let socCodes = null, socCodesOf = null;   // friend code -> id; rebuilt when the state object is replaced (database load)
+function socCodeMap() {
+  const s = socRoot(); if (socCodes && socCodesOf === s) return socCodes;
+  socCodes = new Map(); socCodesOf = s; for (const id in s.p) if (s.p[id] && s.p[id].c) socCodes.set(s.p[id].c, id);
+  return socCodes;
+}
+const SOC_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function socRec(id) {
+  const s = socRoot(); let r = socHas(s.p, id) ? s.p[id] : null; if (!socPlain(r)) r = s.p[id] = {};
+  for (const k of ['f', 'in', 'out', 'b', 'no']) if (!socPlain(r[k])) r[k] = {};
+  for (const k of ['met', 'n']) if (!Array.isArray(r[k])) r[k] = [];
+  if (!r.c) { const map = socCodeMap(); do r.c = Array.from({ length: 6 }, () => SOC_ABC[crypto.randomInt(SOC_ABC.length)]).join(''); while (map.has(r.c)); map.set(r.c, id); save(); }
+  return r;
+}
+const socFriends = (a, b) => socHas(socRec(a).f, b) && socHas(socRec(b).f, a);
+const socBlocked = (a, b) => socHas(socRec(a).b, b) || socHas(socRec(b).b, a);
+// ---- who is where
+const socLiveMatch = (c) => { const m = c.match && matches.get(c.match); return m && !m.ended ? m : null; };
+const socRank = { online: 1, room: 2, watch: 3, match: 4 };
+function socWhere(c) {
+  if (socLiveMatch(c)) return { st: 'match' };
+  if (c.spectating) return { st: 'watch' };
+  const r = c.room && rooms.get(c.room);
+  return r ? { st: 'room', mode: r.mode, code: r.open && !r.match ? r.code : undefined } : { st: 'online' };
+}
+function socPresence() {   // id -> { st, mode?, code? } of everybody connected; two tabs of one account count once, the busier one
+  const map = new Map();
+  for (const c of clients) if (c.id && c.ws.readyState === 1) { const w = socWhere(c), o = map.get(c.id); if (!o || socRank[w.st] > socRank[o.st]) map.set(c.id, w); }
+  return map;
+}
+const socConns = (id) => [...clients].filter((c) => c.id === id && c.soc && c.ws.readyState === 1);
+const socSend = (id, msg) => { for (const c of socConns(id)) send(c, Object.assign({ t: 'soc' }, msg)); };
+// what anybody may see of a player; friends also get the presence
+function socPerson(id) {
+  const p = data.players[id], e = p.eco || {}, o = { id, name: p.name || 'Khách', char: validChar(e.char), lv: Eco.levelOf(e.xp) };
+  if (typeof Eco.tourTitle === 'function' && socPlain(e.tour)) o.title = Eco.tourTitle(typeof Eco.tourSeasonPts === 'function' ? Eco.tourSeasonPts(e.tour, Date.now()) : +e.tour.pts || 0);   // when the tournaments are part of the build
+  return o;
+}
+const socFriend = (id, pres) => Object.assign(socPerson(id), pres.get(id) || { st: 'offline', seen: socRec(id).seen || 0 });
+const socKey = (a, b) => (a < b ? a + '|' + b : b + '|' + a);
+function socThread(a, b, make) {
+  const all = socRoot().chat, k = socKey(a, b); let t = socHas(all, k) ? all[k] : null;
+  if (!t && make) t = all[k] = { m: [], n: 0, r: [0, 0] };
+  return t;
+}
+function socUnread(id, other) { const t = socThread(id, other); if (!t) return 0; const me = id < other ? 0 : 1; return t.m.reduce((n, m) => n + (m[1] !== me && m[0] > t.r[me] ? 1 : 0), 0); }
+function socView(id) {
+  const r = socRec(id), pres = socPresence(), known = (o) => Object.keys(o).filter((x) => socHas(data.players, x));
+  return {
+    k: 'state', code: r.c, max: { friends: SOC.friends, text: SOC.text },
+    friends: known(r.f).map((x) => { const t = socThread(id, x), l = t && t.m[t.m.length - 1]; return Object.assign(socFriend(x, pres), { un: socUnread(id, x), last: l ? l[3].slice(0, 60) : '', lastAt: l ? l[2] : 0 }); }),
+    in: known(r.in).map((x) => Object.assign(socPerson(x), { at: r.in[x] })), out: known(r.out).map((x) => Object.assign(socPerson(x), { at: r.out[x] })),
+    blocked: known(r.b).map(socPerson), met: r.met.filter((x) => socHas(data.players, x) && !socHas(r.f, x) && !socHas(r.b, x)).map(socPerson),
+    notes: r.n.slice().reverse().map((n) => (n.id && socHas(data.players, n.id) ? Object.assign({}, n, { who: socPerson(n.id) }) : n)), seen: r.ns || 0,
+  };
+}
+const socPush = (...ids) => { for (const id of ids) if (socConns(id).length) socSend(id, socView(id)); };
+// a notice that stays until it is pushed out by newer ones. Other parts of the server can use it too: socNote(id, { k: 'sys', title, text, icon })
+function socNote(id, note) {
+  const r = socRec(id), i = (r.n.length ? r.n[r.n.length - 1].i : r.ns || 0) + 1;
+  r.n.push(Object.assign({}, note, { i, at: Date.now() })); r.n = r.n.slice(-SOC.notes); save(); socPush(id);
+}
+// ---- limits: a bucket of `size` that refills by `rate` a second, per account
+const socBuckets = new Map();
+function socAllow(id, name, size, rate) {
+  const k = id + ' ' + name, now = Date.now(), b = socBuckets.get(k) || { v: size, at: now };
+  b.v = Math.min(size, b.v + (now - b.at) / 1000 * rate); b.at = now; b.full = now + size / rate * 1000; socBuckets.set(k, b);
+  if (b.v < 1) return false; b.v--; return true;
+}
+const socErr = (c, text, more) => send(c, Object.assign({ t: 'soc', k: 'err', text }, more));
+const socFold = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+// chat text: control characters and the invisible ones that turn text round are dropped; < and > stay, the client escapes what it shows
+const socText = (s) => Array.from(String(s).slice(0, 2000).replace(/[\u0000-\u0009\u000b-\u001f\u007f\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '').replace(/\n{3,}/g, '\n\n').trim()).slice(0, SOC.text).join('');
+const socCap = (o, n) => { const k = Object.keys(o); if (k.length > n) k.sort((a, b) => o[a] - o[b]).slice(0, k.length - n).forEach((x) => delete o[x]); };
+function socMakeFriends(a, b) {
+  const x = socRec(a), y = socRec(b), now = Date.now();
+  for (const [r, id] of [[x, b], [y, a]]) { delete r.in[id]; delete r.out[id]; delete r.no[id]; r.f[id] = now; }
+}
+function socUnlink(a, b) { for (const [p, q] of [[a, b], [b, a]]) { const r = socRec(p); delete r.f[q]; delete r.in[q]; delete r.out[q]; } }
+const socFull = (id) => Object.keys(socRec(id).f).length >= SOC.friends;
+// the store must not grow without end: past the total, the conversations nobody wrote in for the longest time lose their older half
+let socSaid = 0;
+function socTrim() {
+  const all = socRoot().chat, list = Object.entries(all); let n = list.reduce((s, [, t]) => s + t.m.length, 0); if (n <= SOC.chatAll) return;
+  list.sort((a, b) => (a[1].m.length ? a[1].m[a[1].m.length - 1][2] : 0) - (b[1].m.length ? b[1].m[b[1].m.length - 1][2] : 0));
+  for (const [k, t] of list) { if (n <= SOC.chatAll * 0.9) break; const cut = Math.ceil(t.m.length / 2); t.m.splice(0, cut); n -= cut; if (!t.m.length) delete all[k]; }
+}
+// ---- room invitations
+const socInvites = new Map(), socNoAt = new Map(); let socInvSeq = 1;
+const socRoomFull = (r) => (r.match || r.slots.indexOf(null) < 0) && r.bench.length >= BENCH_MAX;
+const socInvView = (v, r) => ({ k: 'inv', id: v.id, from: Object.assign(socPerson(v.from), { st: 'room' }), left: v.exp - Date.now(), room: { mode: r.mode, points: r.points, games: r.games || 1, venue: r.venue, boss: r.mode === 'boss' ? bossRoomInfo(r).name : undefined, tier: r.boss ? r.boss.tier : undefined, watch: !!r.match || r.slots.indexOf(null) < 0 } });
+function socDropInvite(v, why) {
+  socInvites.delete(v.id); socSend(v.to, { k: 'invGone', id: v.id, why }); socSend(v.from, { k: 'invDone', to: v.to, why });
+  if (why === 'late' || why === 'gone') socNote(v.to, { k: 'miss', id: v.from });
+}
+function socSeason(id) {
+  const p = data.players[id], T = p && p.eco && p.eco.tour, s = socPlain(T) && Array.isArray(T.past) ? T.past[0] : null;
+  if (!s || !s.reward || T.told === s.id) return;
+  T.told = s.id;
+  const w = s.reward, chest = Eco.CHESTS.find((c) => c.id === w.chest), l = [w.gold ? w.gold.toLocaleString('vi-VN') + ' vàng' : '', w.gems ? w.gems + ' kim cương' : '', chest ? '1 ' + chest.name : ''].filter(Boolean);
+  socNote(id, { k: 'sys', icon: 'cup', title: 'Thưởng ' + s.name + ': ' + s.title, text: 'Đã vào túi: ' + l.join(', ') });
+}
+const socActs = {
+  on(c) { socSeason(c.id); c.soc = true; const r = socRec(c.id); r.seen = Date.now(); save(); send(c, Object.assign({ t: 'soc' }, socView(c.id)));
+    for (const v of socInvites.values()) { const room = v.to === c.id && rooms.get(v.code); if (room) send(c, Object.assign({ t: 'soc' }, socInvView(v, room))); } },
+  find(c, msg) {
+    if (!socAllow(c.id, 'find', 6, 1)) return socErr(c, 'Tìm hơi nhanh, chờ một chút nhé.');
+    const raw = clean(msg.q, 24), q = socFold(raw), me = socRec(c.id), code = raw.replace(/^#/, '').toUpperCase(), out = [];
+    const add = (id) => { if (id && id !== c.id && socHas(data.players, id) && !socBlocked(c.id, id) && !out.includes(id)) out.push(id); };
+    if (/^[A-Z0-9]{6}$/.test(code)) add(socCodeMap().get(code));
+    if (q.length >= 2) {
+      const hits = []; for (const id in data.players) { const n = socFold(data.players[id].name || ''), at = n.indexOf(q); if (at >= 0) hits.push([n === q ? 0 : at === 0 ? 1 : 2, -(socHas(socRoot().p, id) && socRoot().p[id].seen || 0), id]); }
+      hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]); for (const h of hits) { if (out.length >= 12) break; add(h[2]); }
+    }
+    send(c, { t: 'soc', k: 'found', q: socMask(raw), list: out.map((id) => Object.assign(socPerson(id), { rel: socRel(me, id) })) });
+  },
+  add(c, msg) {
+    const id = socId(msg.id), me = socRec(c.id); if (!id || id === c.id) return socErr(c, 'Không tìm thấy người chơi này.');
+    if (socHas(me.f, id)) return socErr(c, 'Hai bạn đã là bạn bè rồi.');
+    if (socHas(me.b, id)) return socErr(c, 'Bạn đang chặn người này. Bỏ chặn trước nhé.');
+    const you = socRec(id);
+    if (socHas(me.in, id)) return socActs.yes(c, msg);   // they asked first
+    if (socHas(me.out, id)) return socErr(c, 'Đã gửi rồi, đang chờ đồng ý.');
+    if (socFull(c.id)) return socErr(c, 'Danh sách bạn đã đủ ' + SOC.friends + ' người.');
+    if (socHas(you.b, c.id) || Object.keys(you.in).length >= SOC.reqs || Object.keys(me.out).length >= SOC.reqs) return socErr(c, 'Chưa gửi được lời mời cho người này.');
+    if (Date.now() - (you.no[c.id] || 0) < SOC.againMs) return socErr(c, 'Người này chưa muốn kết bạn. Ngày mai thử lại nhé.');
+    if (!socAllow(c.id, 'add', 20, 1 / 60)) return socErr(c, 'Bạn gửi nhiều lời mời quá, chờ một lúc nhé.');
+    me.out[id] = you.in[c.id] = Date.now(); save(); socPush(c.id, id); socSend(id, { k: 'req', who: socPerson(c.id) }); send(c, { t: 'soc', k: 'ok', text: 'Đã gửi lời mời kết bạn', sub: socPerson(id).name });
+  },
+  cancel(c, msg) { const id = socId(msg.id); if (!id || !socHas(socRec(c.id).out, id)) return; delete socRec(c.id).out[id]; delete socRec(id).in[c.id]; save(); socPush(c.id, id); },
+  yes(c, msg) {
+    const id = socId(msg.id), me = socRec(c.id); if (!id || !socHas(me.in, id)) return socErr(c, 'Lời mời này không còn nữa.');
+    if (socFull(c.id)) return socErr(c, 'Danh sách bạn đã đủ ' + SOC.friends + ' người.');
+    if (socFull(id)) return socErr(c, 'Danh sách bạn của người này đã đầy.');
+    socMakeFriends(c.id, id); save(); socNote(id, { k: 'acc', id: c.id }); socPush(c.id); socSend(id, { k: 'ok', text: socPerson(c.id).name + ' đã đồng ý kết bạn', sub: '' });
+  },
+  no(c, msg) { const id = socId(msg.id), me = socRec(c.id); if (!id || !socHas(me.in, id)) return; delete me.in[id]; delete socRec(id).out[c.id]; me.no[id] = Date.now(); socCap(me.no, 60); save(); socPush(c.id, id); },
+  remove(c, msg) { const id = socId(msg.id); if (!id || !socHas(socRec(c.id).f, id)) return; socUnlink(c.id, id); socCancelBetween(c.id, id); save(); socPush(c.id, id); },
+  block(c, msg) {
+    const id = socId(msg.id), me = socRec(c.id); if (!id || id === c.id || socHas(me.b, id)) return;
+    if (Object.keys(me.b).length >= SOC.blocks) return socErr(c, 'Danh sách chặn đã đầy.');
+    socUnlink(c.id, id); me.b[id] = Date.now(); socCancelBetween(c.id, id); save(); socPush(c.id, id);
+  },
+  unblock(c, msg) { const id = socId(msg.id), me = socRec(c.id); if (!id || !socHas(me.b, id)) return; delete me.b[id]; save(); socPush(c.id); },
+  card(c, msg) {
+    const id = socId(msg.id); if (!id) return socErr(c, 'Không tìm thấy người chơi này.');
+    const p = data.players[id], e = Eco.ensure(p, Date.now()), me = socRec(c.id), rel = id === c.id ? 'me' : socRel(me, id), o = socPerson(id), wins = Eco.bossState(e, Date.now()).wins;
+    Object.assign(o, { rel, code: socRec(id).c, power: Sim.powerOf(o.char, Eco.equipped(p, Date.now(), o.char)), played: p.played || 0, wins: p.wins || 0, boss: Sim.BOSSES.reduce((n, b) => n + Math.min(3, wins[b.id] || 0), 0), bossOf: Sim.BOSSES.length * 3 });
+    const T = socPlain(e.tour) ? e.tour : {}, won = socPlain(T.cups) ? T.cups : {};
+    o.cupList = Eco.TOURS.map((t) => ({ k: t.id, name: t.name, n: won[t.id] | 0 })).filter((x) => x.n > 0); o.cups = o.cupList.reduce((n, x) => n + x.n, 0);
+    o.pts = Eco.tourSeasonPts(T, Date.now()); if (!o.title) o.title = Eco.tourTitle(0);
+    if (rel === 'friend') Object.assign(o, socPresence().get(id) || { st: 'offline', seen: socRec(id).seen || 0 });
+    send(c, { t: 'soc', k: 'card', who: o });
+  },
+  // the people of the match just played (for "add friend" after it); they are remembered as the last opponents
+  people(c) {
+    const m = c.match && matches.get(c.match); if (!m || m.players.indexOf(c) < 0) return;
+    const ids = [...new Set(m.players.map((o, i) => (o ? o.id : m.left[i] && m.left[i].id)))].filter((x) => x && x !== c.id && socId(x)), me = socRec(c.id);
+    if (ids.length) { me.met = ids.concat(me.met.filter((x) => !ids.includes(x))).slice(0, SOC.met); save(); socPush(c.id); }
+    send(c, { t: 'soc', k: 'people', list: ids.filter((x) => !socBlocked(c.id, x)).map((id) => Object.assign(socPerson(id), { rel: socRel(me, id) })) });
+  },
+  // ---- chat
+  open(c, msg) {
+    const id = socId(msg.id); if (!id || !socFriends(c.id, id)) return socErr(c, 'Chỉ nhắn được cho bạn bè.', { chat: msg.id });
+    const t = socThread(c.id, id), me = c.id < id ? 0 : 1;
+    send(c, { t: 'soc', k: 'chat', id, list: t ? t.m.map((m) => ({ n: m[0], me: m[1] === me, at: m[2], text: m[3] })) : [] }); socActs.read(c, msg);
+  },
+  read(c, msg) { const id = socId(msg.id), t = id && socThread(c.id, id); if (!t) return; const me = c.id < id ? 0 : 1; if (t.r[me] >= t.n) return; t.r[me] = t.n; save(); socSend(c.id, { k: 'read', id }); },
+  say(c, msg) {
+    const id = socId(msg.to), ref = typeof msg.ref === 'string' ? msg.ref.slice(0, 20) : undefined, no = (text) => socErr(c, text, { ref, chat: id });
+    if (!id || !socFriends(c.id, id) || socBlocked(c.id, id)) return no('Chỉ nhắn được cho bạn bè.');
+    const text = typeof msg.text === 'string' ? socMask(socText(msg.text)) : ''; if (!text) return;
+    if (!socAllow(c.id, 'say', 8, 0.8)) return no('Bạn nhắn hơi nhanh, chờ một chút nhé.');
+    const t = socThread(c.id, id, true), me = c.id < id ? 0 : 1, at = Date.now(), n = ++t.n;
+    t.m.push([n, me, at, text]); if (t.m.length > SOC.chat) t.m.splice(0, t.m.length - SOC.chat);
+    if (++socSaid % 200 === 0) socTrim(); save();
+    socSend(c.id, { k: 'msg', id, m: { n, me: true, at, text, ref } }); socSend(id, { k: 'msg', id: c.id, m: { n, me: false, at, text } });
+  },
+  seen(c) { const r = socRec(c.id), i = r.n.length ? r.n[r.n.length - 1].i : 0; if ((r.ns || 0) >= i) return; r.ns = i; save(); socSend(c.id, { k: 'seen', i }); },
+  // ---- "come and play": into the room the sender is in
+  invite(c, msg) {
+    const id = socId(msg.id), r = c.room && rooms.get(c.room), no = (text) => socErr(c, text, { inv: msg.id }); if (!id || !socFriends(c.id, id)) return no('Chỉ mời được bạn bè.');
+    if (!r) return no('Bạn chưa ở trong phòng nào.');
+    const who = socPerson(id).name, w = socPresence().get(id), now = Date.now();
+    if (!w || !socConns(id).length) return no(who + ' đang ngoại tuyến.');
+    if (w.st === 'match' || w.st === 'watch') return no(who + (w.st === 'match' ? ' đang đấu, chờ xong trận nhé.' : ' đang xem một trận.'));
+    if (members(r).some((x) => x.id === id)) return no(who + ' đang ở trong phòng này rồi.');
+    if (socRoomFull(r)) return no('Phòng đã đủ người.');
+    for (const v of socInvites.values()) if (v.from === c.id && v.to === id) { if (v.code === r.code) return no('Đã mời rồi, đang chờ trả lời.'); socDropInvite(v, 'new'); }
+    if (now - (socNoAt.get(c.id + ' ' + id) || 0) < SOC.inviteAgainMs) return no(who + ' vừa để sau. Chờ một chút rồi mời lại nhé.');
+    if (!socAllow(c.id, 'invite', 12, 0.2)) return no('Bạn mời hơi nhanh, chờ một chút nhé.');
+    const v = { id: 'i' + socInvSeq++, from: c.id, to: id, code: r.code, exp: now + SOC.inviteMs }; socInvites.set(v.id, v);
+    socSend(id, socInvView(v, r)); socSend(c.id, { k: 'invSent', to: id, left: SOC.inviteMs });
+  },
+  invYes(c, msg) {
+    const v = typeof msg.id === 'string' ? socInvites.get(msg.id) : null, gone = (text) => { socErr(c, text); send(c, { t: 'soc', k: 'invGone', id: String(msg.id).slice(0, 20), why: 'late' }); };
+    if (!v || v.to !== c.id || v.exp < Date.now()) return gone('Lời mời này đã hết hạn.');
+    if (socLiveMatch(c)) return socErr(c, 'Bạn đang trong trận, đánh xong đã nhé.');
+    const r = rooms.get(v.code);
+    if (!r || !members(r).some((x) => x.id === v.from)) { socDropInvite(v, 'left'); return socErr(c, 'Phòng này không còn nữa.'); }
+    if (socRoomFull(r)) { socDropInvite(v, 'full'); return socErr(c, 'Phòng đã đủ người.'); }
+    if (c.match) handlers.exitMatch(c);   // still on the result screen of a finished match
+    if (c.spectating) handlers.unspectate(c);
+    handlers.joinRoom(c, { code: v.code });
+    if (c.room === v.code) socDropInvite(v, 'yes');
+  },
+  invNo(c, msg) { const v = typeof msg.id === 'string' ? socInvites.get(msg.id) : null; if (!v || v.to !== c.id) return; socNoAt.set(v.from + ' ' + v.to, Date.now()); socDropInvite(v, 'no'); },
+};
+const socRel = (me, id) => (socHas(me.f, id) ? 'friend' : socHas(me.in, id) ? 'in' : socHas(me.out, id) ? 'out' : socHas(me.b, id) ? 'blocked' : 'none');
+function socCancelBetween(a, b) { for (const v of [...socInvites.values()]) if ((v.from === a && v.to === b) || (v.from === b && v.to === a)) socDropInvite(v, 'left'); }
+handlers.soc = (c, msg) => {
+  if (typeof msg.a !== 'string' || !socHas(socActs, msg.a) || !socHas(data.players, c.id) || (!c.soc && msg.a !== 'on')) return;
+  if (!socAllow(c.id, 'any', 40, 8)) return socErr(c, 'Chậm lại một chút nhé.', { ref: typeof msg.ref === 'string' ? msg.ref.slice(0, 20) : undefined });
+  socActs[msg.a](c, msg);
+};
+// once a second: tell friends what changed (online, room, match, name, character), end invitations that ran out or whose room is gone
+let socLast = new Map();
+setInterval(() => {
+  const now = Date.now(), pres = socPresence(), next = new Map(), changed = [];
+  for (const [id, w] of pres) { if (!socHas(data.players, id)) continue; socSeason(id); const p = socPerson(id), sig = [w.st, w.mode, w.code, p.name, p.char, p.lv].join('|'); next.set(id, sig); if (socLast.get(id) !== sig) changed.push(id); }
+  for (const id of socLast.keys()) if (!next.has(id) && socHas(data.players, id)) { changed.push(id); if (socHas(socRoot().p, id)) { socRec(id).seen = now; save(); } }
+  socLast = next;
+  for (const id of changed) { if (!socHas(socRoot().p, id)) continue; let msg = null; for (const f in socRec(id).f) if (pres.has(f) && socFriends(id, f)) socSend(f, msg || (msg = { k: 'pres', who: socFriend(id, pres) })); }
+  for (const v of [...socInvites.values()]) { const r = rooms.get(v.code); if (now >= v.exp) socDropInvite(v, 'late'); else if (!r || !members(r).some((x) => x.id === v.from)) socDropInvite(v, 'gone'); }
+  if (socBuckets.size > 500) for (const [k, b] of socBuckets) if (now > b.full) socBuckets.delete(k);
+  if (socNoAt.size > 500) for (const [k, at] of socNoAt) if (now - at > SOC.inviteAgainMs) socNoAt.delete(k);
+}, 1000).unref();
+
 wss.on('error', (e) => { console.error('wss error', e && e.message); });
+// ------------------------------------------------------------------ tournaments (apply-tour-server.py)
+// A run = one tournament of one player, kept in that player's record: data.players[id].tour.run
+//   { id, k: tournament id, f: format, at, ents: N entrants (0 = the player, the rest bots { n: name, c: char, h: hand, d: bot level, g: gear ids, s: seed }),
+//     res: results by match index (null | { w: 0|1 = which of the pair won, s: [points or games], ff: 1 = forfeit }), map (format 'gk':
+//     the knockout draw, made when the groups are finished), done, place, podium: [1st, 2nd, 3rd], claimed, pts }
+// Format 'gk' (N = 16/32/64, G = N/4 groups, K = N/2): matches 0 .. 6G-1 = the group stage (group g = entrants 4g..4g+3, its six matches
+//   6g .. 6g+5 in the order of Eco.TOUR_FIX, two per match day); then the knockout of K: its rounds before the final, K-2 = third place,
+//   K-1 = final (all offset by 6G). The third-place match is always settled before the final.
+// Format 'de' (N = 8, double elimination, 14 or 15 matches; lines = the entrant on each line of the draw): 0-3 winners' round 1, 4-5 winners' semi-finals, 6 winners' final, 7-8 losers'
+//   round 1, 9-10 losers' round 2, 11 losers' round 3, 12 losers' final, 13 the grand final,
+//   14 the deciding match (bracket reset), played only when the winner of the losers' bracket won the grand final: then both have lost once.
+// Every match has an "order" (its match day): the player's matches are played in that order, and the bot matches of a day are settled
+// when the player has played that day's match. A bot match the player watches is a real server match (startMatch) in real time; every
+// other bot match is the same simulation run in the background in slices of TOUR_SLICE_MS (see tourSimFast).
+// Rewards are paid by tourClaim from the placing stored here - a client never reports a result.
+const TOUR_TEST = process.env.PAW_TOUR_TEST === '1';   // automated tests only: a test client may let a bot play its seat and speed its match up (never set on a public server)
+if (TOUR_TEST) Eco.TOUR_OPEN_ALL = true;
+const TOUR_FAST_STEPS = 3000, TOUR_SLICE_MS = 5, TOUR_MIN_CTRL = 0.7;
+const TOUR_NAMES = ['Bánh Bao', 'Su Su', 'Kẹo Dẻo', 'Bi Bo', 'Mít', 'Xoài', 'Đậu Phộng', 'Cốm', 'Bơ', 'Tí Nị', 'Chè', 'Hạt Tiêu', 'Bông Gòn', 'Na Na', 'Khoai Lang', 'Sữa Dừa', 'Bắp Rang', 'Trà Đá', 'Mè Đen', 'Chuối Hột', 'Ổi Xá Lị', 'Nếp Cẩm',
+  'Bánh Flan', 'Kem Dừa', 'Sương Sáo', 'Mận Hậu', 'Vải Thiều', 'Hồng Giòn', 'Táo Mèo', 'Me Chua', 'Dưa Lưới', 'Bưởi Da Xanh', 'Sấu Dầm', 'Cà Rốt', 'Bí Đỏ', 'Hạt Sen', 'Khế Ngọt', 'Mơ Lông',
+  'Bánh Cam', 'Chả Giò', 'Nem Chua', 'Bún Riêu', 'Phở Cuốn', 'Xôi Gấc', 'Bánh Ú', 'Kẹo Lạc', 'Ô Mai', 'Trà Sữa', 'Sinh Tố', 'Nước Mía', 'Bánh Tét', 'Chôm Chôm', 'Măng Cụt', 'Sầu Riêng', 'Thanh Long', 'Mãng Cầu',
+  'Dừa Xiêm', 'Củ Cải', 'Su Hào', 'Rau Má', 'Tía Tô', 'Húng Quế', 'Lá Dứa', 'Gạo Lứt', 'Đậu Xanh', 'Mè Xửng', 'Bánh In', 'Kẹo Kéo'];
+const tourLive = new Map();   // player id -> { m: the bot match the player watches, sim: the background simulation in progress, mine: the player's own match while it runs, want: { lt, play } what to settle next }
+const tourL = (pid) => { let L = tourLive.get(pid); if (!L) tourLive.set(pid, L = { m: null, sim: null, mine: null, want: null, sendT: null }); return L; };
+const tourRec = (pid) => { const p = data.players[pid]; if (!p) return null; if (!p.tour || typeof p.tour !== 'object' || Array.isArray(p.tour)) p.tour = { seq: 0, run: null }; return p.tour; };
+const tourLen = (f, N) => (f === 'de' ? 15 : 6 * (N >> 2) + (N >> 1));
+const tourRun = (pid) => { const t = tourRec(pid), r = t && t.run, d = r && Eco.tourById(r.k); return d && (r.f === 'de' || r.f === 'gk') && Array.isArray(r.ents) && r.ents.length === d.size && r.f === d.fmt && Array.isArray(r.res) && r.res.length === tourLen(r.f, d.size) ? r : null; };
+// ---- knockout shape of K: R rounds; off[r] = index of the first match of round r (r = 0 .. R-2); third = K-2; final = K-1
+const TOUR_SHAPE = {};
+for (const K of [4, 8, 16, 32]) { const R = Math.log2(K), off = []; let o = 0; for (let r = 0; r < R - 1; r++) { off.push(o); o += K >> (r + 1); } TOUR_SHAPE[K] = { K, R, off, third: K - 2, final: K - 1 }; }
+const tourRoundOf = (K, j) => { const S = TOUR_SHAPE[K]; if (j >= S.third) return j === S.third ? -1 : S.R - 1; let r = 0; while (r + 1 < S.off.length && j >= S.off[r + 1]) r++; return r; };
+const TOUR_ROUND_NAME = { 32: 'Vòng 1/16', 16: 'Vòng 1/8', 8: 'Tứ kết', 4: 'Bán kết', 2: 'Chung kết' };
+// ---- double elimination of 8: where the two players of a match come from ([W|L, match]), its match day and its name
+const TOUR_DE = [null, null, null, null, [['W', 0], ['W', 1]], [['W', 2], ['W', 3]], [['W', 4], ['W', 5]], [['L', 0], ['L', 1]], [['L', 2], ['L', 3]], [['W', 7], ['L', 5]], [['W', 8], ['L', 4]], [['W', 9], ['W', 10]], [['W', 11], ['L', 6]], [['W', 6], ['W', 12]]];
+const TOUR_DE_ORDER = [0, 0, 0, 0, 1, 1, 2, 1, 1, 2, 2, 3, 4, 5, 5.5];   // the deciding match follows on the same day
+const tourReset = (run) => (run.f !== 'de' ? '' : !run.res[13] ? 'maybe' : run.res[13].w === 1 ? 'on' : 'off');   // of the pair of match 13 the second one comes from the losers' bracket
+const TOUR_DE_STAGE = ['Nhánh thắng · vòng 1', 'Nhánh thắng · vòng 1', 'Nhánh thắng · vòng 1', 'Nhánh thắng · vòng 1', 'Nhánh thắng · bán kết', 'Nhánh thắng · bán kết', 'Chung kết nhánh thắng',
+  'Nhánh thua · vòng 1', 'Nhánh thua · vòng 1', 'Nhánh thua · vòng 2', 'Nhánh thua · vòng 2', 'Nhánh thua · vòng 3', 'Chung kết nhánh thua', 'Chung kết tổng', 'Trận quyết định'];
+const TOUR_DE_DAYS = ['Ngày 1 · nhánh thắng vòng 1', 'Ngày 2 · bán kết nhánh thắng, nhánh thua vòng 1', 'Ngày 3 · chung kết nhánh thắng, nhánh thua vòng 2', 'Ngày 4 · nhánh thua vòng 3', 'Ngày 5 · chung kết nhánh thua', 'Ngày 6 · chung kết tổng'];
+const tourB = (run) => (run.f === 'gk' ? 6 * (run.ents.length >> 2) : 0);   // number of group matches
+const tourK = (run) => run.ents.length >> 1;                                  // knockout size of a 'gk' run
+// the two entrants of match i, or null while they are not known yet
+function tourPair(run, i) { const q = tourSides(run, i); return !q || q[0] === null || q[1] === null ? null : q; }
+// the same, but a side that is already known is given while the other one is still open: [entrant | null, entrant | null], or null
+function tourSides(run, i) {
+  const side = (j, lose) => { const x = run.res[j], q = x && tourPair(run, j); return q ? q[lose ? 1 - x.w : x.w] : null; };
+  let q;
+  if (run.f === 'de') {
+    if (i < 4) return Array.isArray(run.lines) ? [run.lines[2 * i], run.lines[2 * i + 1]] : [2 * i, 2 * i + 1];
+    if (i === 14) return tourReset(run) === 'on' ? tourSides(run, 13) : null;
+    q = TOUR_DE[i].map((s) => side(s[1], s[0] === 'L'));
+  } else {
+    const B = tourB(run);
+    if (i < B) { const g = Math.floor(i / 6), f = Eco.TOUR_FIX[i % 6]; return [4 * g + f[0], 4 * g + f[1]]; }
+    if (!Array.isArray(run.map)) return null;
+    const K = tourK(run), S = TOUR_SHAPE[K], j = i - B, r = tourRoundOf(K, j), s0 = B + S.off[S.R - 2];   // s0: the first semi-final
+    if (r === 0) return [run.map[2 * j], run.map[2 * j + 1]];
+    q = r < 0 ? [side(s0, true), side(s0 + 1, true)] : j === S.final ? [side(s0), side(s0 + 1)] : [side(B + S.off[r - 1] + 2 * (j - S.off[r])), side(B + S.off[r - 1] + 2 * (j - S.off[r]) + 1)];
+  }
+  return q;
+}
+// the match day of match i (matches are played and settled in this order; the final comes half a step after the third-place match)
+function tourOrder(run, i) {
+  if (run.f === 'de') return TOUR_DE_ORDER[i];
+  const B = tourB(run); if (i < B) return (i % 6) >> 1;
+  const K = tourK(run), S = TOUR_SHAPE[K], j = i - B, r = tourRoundOf(K, j);
+  return r < 0 ? 3 + S.R - 1 : j === S.final ? 3 + S.R - 0.5 : 3 + r;
+}
+function tourStage(run, i) {
+  if (run.f === 'de') return TOUR_DE_STAGE[i];
+  const B = tourB(run); if (i < B) return 'Vòng bảng · lượt ' + (((i % 6) >> 1) + 1);
+  const K = tourK(run), r = tourRoundOf(K, i - B);
+  return r < 0 ? 'Tranh hạng ba' : TOUR_ROUND_NAME[K >> r];
+}
+function tourDays(run) {
+  if (run.f === 'de') return TOUR_DE_DAYS.slice();
+  const K = tourK(run), S = TOUR_SHAPE[K], out = ['Ngày 1 · vòng bảng lượt 1', 'Ngày 2 · vòng bảng lượt 2', 'Ngày 3 · vòng bảng lượt 3'];
+  for (let r = 0; r < S.R - 1; r++) out.push('Ngày ' + (4 + r) + ' · ' + TOUR_ROUND_NAME[K >> r].toLowerCase());
+  out.push('Ngày ' + (3 + S.R) + ' · tranh hạng ba và chung kết');
+  return out;
+}
+// games of match i: the last t.bo3 rounds are best of three (group matches, the losers' bracket and the third-place match are one game)
+function tourGames(t, run, i) {
+  if (run.f === 'de') return (t.bo3 | 0) >= 1 && i >= 13 ? 3 : 1;
+  const B = tourB(run); if (i < B) return 1;
+  const K = tourK(run), r = tourRoundOf(K, i - B);
+  return r >= 0 && r >= TOUR_SHAPE[K].R - (t.bo3 | 0) ? 3 : 1;
+}
+// the first match day that still has an unsettled match
+function tourDay(run) { let d = Infinity; for (let i = 0; i < run.res.length; i++) if (!run.res[i]) d = Math.min(d, tourOrder(run, i)); return d; }
+function tourMine(run) { if (run.done) return -1; let best = -1, bo = Infinity; for (let i = 0; i < run.res.length; i++) { const q = !run.res[i] && tourPair(run, i); if (q && q.includes(0)) { const o = tourOrder(run, i); if (o < bo) { bo = o; best = i; } } } return best; }
+// is the player still in the tournament (a match to play now or later)? The next opponent may not be known yet: in a double
+// elimination the grand final waits for the losers' bracket.
+function tourAlive(run) {
+  if (run.done) return false;
+  const lost = []; for (let i = 0; i < run.res.length; i++) { const x = run.res[i], q = x && tourPair(run, i); if (q && q.includes(0) && q[x.w] !== 0) lost.push(i); }
+  if (run.f === 'de') return lost.length < 2 && (!run.res[13] || (tourReset(run) === 'on' && !run.res[14]));
+  const B = tourB(run), K = tourK(run), S = TOUR_SHAPE[K];
+  if (!Array.isArray(run.map)) return true;                      // group stage still running
+  if (!run.map.includes(0)) return false;                        // out in the groups
+  const ko = lost.filter((i) => i >= B).map((i) => i - B);
+  if (!ko.length) return true;
+  return ko.length === 1 && tourRoundOf(K, ko[0]) === S.R - 2 && ko[0] !== S.third && !run.res[B + S.third];   // lost a semi-final: the third-place match is left
+}
+// a bot match can be watched while it belongs to the current match day (so the final only after the third-place match)
+function tourWatchable(run, i, day) { const q = !run.done && !run.res[i] && tourPair(run, i); return !!q && !q.includes(0) && tourOrder(run, i) === (day === undefined ? tourDay(run) : day); }
+// the group tables: per group the four rows in table order, each { i: entrant, p, w, l, pf, pa }
+function tourGroups(run) {
+  if (run.f !== 'gk') return null;
+  const G = run.ents.length >> 2, out = [];
+  for (let g = 0; g < G; g++) out.push(Eco.tourStandings(run.res.slice(6 * g, 6 * g + 6)).map((r) => ({ i: 4 * g + r.i, p: r.p, w: r.w, l: r.l, pf: r.pf, pa: r.pa, lot: r.lot })));
+  return out;
+}
+// the knockout draw from the finished groups: winner of group A against the runner-up of group B, winner of B against the runner-up
+// of A in the other half (so two players of one group can only meet again in the final), and so on for every pair of groups.
+function tourBuildKo(run) {
+  const T = tourGroups(run), G = T.length, top = [], bot = [];
+  for (let j = 0; j < G; j += 2) { top.push(T[j][0].i, T[j + 1][1].i); bot.push(T[j + 1][0].i, T[j][1].i); }
+  run.map = top.concat(bot);
+}
+// where the player stands in the group: now, and after winning / losing the next group match ('in' | 'out' | 'open', see Eco.tourChance)
+function tourChances(run) {
+  if (run.f !== 'gk' || Array.isArray(run.map)) return null;
+  const R = run.res.slice(0, 6), i = tourMine(run), g = i >= 0 && i < 6 ? i : -1;   // the player is entrant 0: group A, seat 0
+  return { now: Eco.tourChance(R, 0), win: g < 0 ? null : Eco.tourChance(R, 0, g, true), lose: g < 0 ? null : Eco.tourChance(R, 0, g, false) };
+}
+// the court of match i: the late rounds are on the tournament's centre court, everything else on any court
+function tourCentre(run, i) { if (run.f === 'de') return i === 6 || i >= 12; const B = tourB(run), K = tourK(run); return i - B >= K - 4; }
+// what the client draws the bracket from: sections of columns of match indices
+function tourTree(run) {
+  if (run.f === 'de') return [{ title: 'Nhánh thắng', cols: [{ name: 'Vòng 1', m: [0, 1, 2, 3] }, { name: 'Bán kết', m: [4, 5] }, { name: 'Chung kết nhánh', m: [6] }], fin: 13, finName: 'Chung kết tổng', third: -1, reset: 14 },
+    { title: 'Nhánh thua', flat: true, cols: [{ name: 'Vòng 1', m: [7, 8] }, { name: 'Vòng 2', m: [9, 10] }, { name: 'Vòng 3', m: [11] }, { name: 'Chung kết nhánh', m: [12] }], fin: -1, third: -1 }];
+  const B = tourB(run), K = tourK(run), S = TOUR_SHAPE[K];
+  return [{ title: '', cols: S.off.map((o, r) => ({ name: TOUR_ROUND_NAME[K >> r], m: Array.from({ length: K >> (r + 1) }, (_, j) => B + o + j) })), fin: B + S.final, finName: 'Chung kết', third: B + S.third }];
+}
+function tourView(pid) {
+  const run = tourRun(pid), L = tourL(pid);
+  if (!run) return { t: 'tour', run: null };
+  const t = Eco.tourById(run.k), day = tourDay(run), days = tourDays(run);
+  return { t: 'tour', run: { id: run.id, k: run.k, f: run.f, n: run.ents.length, at: run.at, B: tourB(run), ko: run.f === 'de' || Array.isArray(run.map),
+    tree: tourTree(run), reset: tourReset(run), groups: tourGroups(run), fix: Eco.TOUR_FIX, days, day: Number.isFinite(day) ? Math.floor(day) : days.length - 1,
+    stage: run.res.map((x, i) => tourStage(run, i)), games: run.res.map((x, i) => tourGames(t, run, i)), ord: run.res.map((x, i) => Math.floor(tourOrder(run, i))),
+    ents: run.ents.map((e, i) => ({ n: e.n, c: e.c, h: e.h, d: i ? e.d : undefined, g: i ? e.g : undefined, s: e.s || undefined, me: i ? undefined : true })),
+    res: run.res.map((r) => (r ? { w: r.w, s: r.s, ff: r.ff || undefined } : null)), pairs: run.res.map((r, i) => tourPair(run, i)), half: run.res.map((r, i) => { const q = tourPair(run, i) ? null : tourSides(run, i); return q && (q[0] !== null || q[1] !== null) ? q : null; }), done: !!run.done, place: run.place || 0, podium: run.podium || null, claimed: run.claimed || 0, pts: run.pts || 0,
+    mine: tourMine(run), alive: tourAlive(run), sc: tourChances(run), centre: run.res.map((r, i) => tourCentre(run, i)), watch: run.res.map((r, i) => tourWatchable(run, i, day)), busy: !!L.sim || !!(L.m && L.m.tour.fast) || !!L.want, live: L.m ? L.m.tour.i : -1, simMs: run.simMs || 0, simN: run.simN || 0 } };
+}
+function tourSend(pid) { const L = tourL(pid); clearTimeout(L.sendT); L.sendT = null; const v = tourView(pid); for (const c of clients) if (c.id === pid) send(c, v); }
+// while many bot matches finish one after another the view goes out at most five times a second
+function tourSendSoon(pid) { const L = tourL(pid); if (!L.sendT) L.sendT = setTimeout(() => { L.sendT = null; tourSend(pid); }, 200); }
+function tourBotSlot(e) { return { name: e.n, char: validChar(e.c), hand: e.h === 'L' ? 'L' : 'R', ctrl: 'bot', diff: Sim.clamp(e.d | 0, 0, 4), gear: Array.isArray(e.g) ? e.g.filter((id) => Sim.gearById(id)) : [] }; }
+// startMatch: a match of the player has the player on seat 0 (team 0) and the bot on seat 1; a bot match has the pair in draw order
+function tourAddSlots(slots, opts) { const T = opts.tour; if (slots.length) slots.push(tourBotSlot(T.opp)); else slots.push(tourBotSlot(T.a), tourBotSlot(T.b)); }
+function tourInit(m, opts) { const T = opts.tour; m.tour = { pid: T.pid, run: T.run, i: T.i, k: T.k, stage: T.stage, mine: !!T.mine, flip: !!T.flip, fast: !!T.fast, ctrlPts: 0, ptsSeen: 0, test: T.test || null }; m.humanTeams = [!!T.mine, false]; }
+function tourStartMsg(m, msg) { if (m.tour) msg.tour = { k: m.tour.k, i: m.tour.i, stage: m.tour.stage, mine: m.tour.mine }; return msg; }
+function tourTick(m) {
+  const T = m.tour;
+  if (T.mine) {
+    const n = m.sim.pointsLog.length; while (T.ptsSeen < n) { T.ptsSeen++; if (m.players[0]) T.ctrlPts++; }
+    if (!m.players[0]) m.sim.athletes[0].diff = 0;   // the stand-in for an absent player is the weakest bot here (elsewhere it is a strong one): dropping out must never help
+    if (TOUR_TEST && T.test) {   // test hook: a bot of the asked level plays the player's seat, and the match runs faster
+      const a = m.sim.athletes[0]; if (T.test.auto >= 0 && m.players[0]) { a.ctrl = 'bot'; a.diff = T.test.auto; }
+      if (T.test.easy) m.sim.athletes[1].diff = 0; else if (T.test.hard) m.sim.athletes[1].diff = 4;
+      for (let k = 2; k < T.test.speed * 2 && m.sim.state !== 'over'; k++) Sim.step(m.sim);
+    }
+    return;
+  }
+  let watched = false; for (const s of m.spectators) if (s.id === T.pid && s.ws.readyState === 1) { watched = true; break; }
+  T.fast = !watched;
+  if (T.fast) { for (let k = 0; k < TOUR_FAST_STEPS && m.sim.state !== 'over'; k++) Sim.step(m.sim); if (!m.spectators.size) m.sim.events.length = 0; }
+}
+const tourSimOpts = (t, run, i, slots) => ({ mode: '1v1', points: t.points, games: tourGames(t, run, i), venue: tourCentre(run, i) && Sim.VENUES[t.home] ? t.home : Math.floor(Math.random() * Sim.VENUES.length), slots, hitStop: true, moveAssist: false, autoSave: false });
+const tourResOf = (sim, flip) => { const sc = ((sim.opts.games || 1) > 1 ? sim.games : sim.score).slice(0, 2); return flip ? [sc[1], sc[0]] : sc; };
+// a match given to the opponent (the player left, or a stand-in won it): the opponent gets the full score, the player keeps the points made.
+// Without this a player ahead on points could leave and gain points difference in the group.
+function tourFfRes(m, T) {
+  const P = m.sim.opts.points || 11, bo = (m.sim.opts.games || 1) > 1, mine = bo ? Math.min(1, m.sim.games[0] | 0) : Math.min(P - 1, m.sim.score[0] | 0), sc = [mine, bo ? 2 : Math.max(P, mine + 2)];
+  return { w: T.flip ? 0 : 1, s: T.flip ? [sc[1], sc[0]] : sc, ff: 1 };
+}
+// a bot match the player watches: a real server match
+function tourStartBot(pid, run, i) {
+  const q = tourPair(run, i), L = tourL(pid), t = Eco.tourById(run.k);
+  if (!q || !t || L.m || L.sim) return null;
+  const o = tourSimOpts(t, run, i, []); delete o.slots;
+  const m = startMatch([], Object.assign(o, { tour: { pid, run: run.id, i, k: run.k, stage: tourStage(run, i), a: run.ents[q[0]], b: run.ents[q[1]], fast: false } }), null);
+  L.m = m; return m;
+}
+// a bot match nobody watches: the same simulation, without a match object, a few milliseconds at a time so that live matches keep their rhythm
+function tourSimFast(pid, run, i) {
+  const q = tourPair(run, i), t = Eco.tourById(run.k), L = tourL(pid);
+  const sim = Sim.createMatch(tourSimOpts(t, run, i, [tourBotSlot(run.ents[q[0]]), tourBotSlot(run.ents[q[1]])]));
+  const job = L.sim = { i, id: run.id }; let ms = 0;
+  const slice = () => {
+    if (L.sim !== job) return;
+    const r2 = tourRun(pid); if (!r2 || r2.id !== job.id || r2.res[i] || r2.done) { L.sim = null; return; }
+    const t0 = Date.now();
+    while (sim.state !== 'over' && Date.now() - t0 < TOUR_SLICE_MS) { for (let k = 0; k < 250 && sim.state !== 'over'; k++) Sim.step(sim); sim.events.length = 0; }
+    ms += Date.now() - t0;
+    if (sim.state !== 'over') { setImmediate(slice); return; }
+    L.sim = null; r2.simMs = (r2.simMs || 0) + ms; r2.simN = (r2.simN || 0) + 1;
+    tourRecord(pid, r2, i, { w: sim.winner === 1 ? 1 : 0, s: tourResOf(sim, false) }, true);
+    tourSendSoon(pid); setImmediate(() => tourPump(pid));
+  };
+  setImmediate(slice);
+}
+// settle what is owed: the bot matches of every match day before want.lt, in order, one at a time; then (want.play) the player's own match
+function tourPump(pid) {
+  const run = tourRun(pid), L = tourL(pid);
+  if (!run || run.done || L.m || L.sim || !L.want) { if (!run || run.done) L.want = null; return; }
+  // want.play: everything before the player's next match; while that match is not known yet (its opponent comes out of bot matches), the next bot match in order
+  const mi = L.want.play ? tourMine(run) : -1, lt = L.want.play ? (mi >= 0 ? tourOrder(run, mi) : tourAlive(run) ? Infinity : -1) : L.want.lt;
+  let best = -1, bo = Infinity;
+  for (let i = 0; i < run.res.length; i++) { if (run.res[i]) continue; const o = tourOrder(run, i); if (o >= lt || o >= bo) continue; const q = tourPair(run, i); if (q && !q.includes(0)) { bo = o; best = i; } }
+  if (best >= 0) { tourSimFast(pid, run, best); return; }
+  const play = L.want.play; L.want = null; save();   // the match day is settled
+  if (play && mi >= 0) tourStartMine(play, run);
+  tourSend(pid);
+}
+function tourStartMine(c, run) {
+  const i = tourMine(run), q = i >= 0 ? tourPair(run, i) : null, t = Eco.tourById(run.k);
+  if (!q || !t || c.match || c.room || quickQueue.includes(c) || c.ws.readyState !== 1 || !data.players[c.id]) return;
+  if (c.spectating) { const o = matches.get(c.spectating); if (o) o.spectators.delete(c); c.spectating = null; }
+  run.ents[0] = { n: c.name, c: c.char, h: c.hand || 'R', me: 1 };
+  const o = tourSimOpts(t, run, i, []); delete o.slots;
+  tourL(c.id).mine = startMatch([c], Object.assign(o, { tour: { pid: c.id, run: run.id, i, k: run.k, stage: tourStage(run, i), mine: true, flip: q[0] !== 0, opp: run.ents[q[0] === 0 ? q[1] : q[0]], test: TOUR_TEST ? c.tourTest : null } }), null);
+}
+function tourSettle(pid, run) {
+  if (run.done) return;
+  const W = (i) => tourPair(run, i)[run.res[i].w], Lo = (i) => tourPair(run, i)[1 - run.res[i].w];
+  let first, second, third, fourth, late;
+  if (run.f === 'de') {
+    const g = tourReset(run) === 'on' ? 14 : 13; if (!run.res[g]) return;
+    first = W(g); second = Lo(g); third = Lo(12); fourth = Lo(11); late = true;
+  } else {
+    const B = tourB(run), K = tourK(run);
+    if (!run.res[B + K - 2] || !run.res[B + K - 1]) return;
+    first = W(B + K - 1); second = Lo(B + K - 1); third = W(B + K - 2); fourth = Lo(B + K - 2); late = run.map.includes(0);
+  }
+  run.done = true; run.podium = [first, second, third];
+  run.place = first === 0 ? 1 : second === 0 ? 2 : third === 0 ? 3 : fourth === 0 ? 4 : late ? 5 : 6;
+  if (run.place > 3) run.claimed = 'none';
+  run.pts = Eco.tourPlace(data.players[pid], run.k, run.place, Date.now(), { n: run.ents[first].n, me: first === 0 });
+  tourL(pid).want = null;
+}
+// save() waits for a quiet moment (every call restarts its delay). While a whole match day of bot matches is worked out, results come faster
+// than that and nothing would be written for 15 seconds or more, so those results ask for a save only every 5 seconds.
+let tourSaveT = null;
+function tourSaveSoon() { if (!tourSaveT) { tourSaveT = setTimeout(() => { tourSaveT = null; save(); }, 5000); if (tourSaveT && tourSaveT.unref) tourSaveT.unref(); } }
+function tourRecord(pid, run, i, res, quiet) {
+  if (run.res[i] || run.done) return;
+  run.res[i] = res;
+  if (run.f === 'gk' && !run.map && i < tourB(run) && run.res.slice(0, tourB(run)).every(Boolean)) tourBuildKo(run);   // the groups are finished: the knockout draw
+  tourSettle(pid, run); if (quiet && !run.done) tourSaveSoon(); else save();
+  if (run.done) for (const c of clients) if (c.id === pid) send(c, Eco.view(data.players[pid], Date.now(), c.char));   // best placing, cups, points and the roll of honour changed
+}
+// what a result means for the player (the note on the result screen)
+function tourNote(run, i, won, ff) {
+  const st = tourStage(run, i), last = run.f === 'de' ? i >= 13 && !!run.done : i === run.res.length - 1;   // last: this match settled the title
+  let text;
+  if (ff) text = 'Bạn rời trận quá lâu nên trận này bị xử thua.';
+  else if (run.f === 'de') text = won ? (last ? 'Vô địch!' : i === 13 ? 'Thắng trận đầu! Hai bên cùng thua một trận: đấu trận quyết định.' : i === 12 ? 'Thắng chung kết nhánh thua: vào chung kết tổng!' : i === 6 ? 'Thắng nhánh thắng: vào thẳng chung kết tổng!' : 'Thắng, đi tiếp!')
+    : (last ? 'Á quân.' : i === 13 ? 'Thua trận đầu, nhưng đây mới là trận thua đầu tiên của bạn: còn trận quyết định.' : i < 6 ? 'Thua: rơi xuống nhánh thua, vẫn còn cơ hội.' : i === 6 ? 'Thua: xuống chung kết nhánh thua, vẫn còn cơ hội.' : i === 12 ? 'Hạng ba.' : i === 11 ? 'Hạng tư.' : 'Thua lần thứ hai: dừng bước.');
+  else if (i < tourB(run)) {
+    const c = Eco.tourChance(run.res.slice(0, 6), 0);
+    text = (won ? 'Thắng trận vòng bảng' : 'Thua trận vòng bảng') + (c === 'in' ? ': chắc suất đi tiếp!' : c === 'out' ? ': hết cơ hội đi tiếp.' : i >= 4 ? ': chờ kết quả trận còn lại của bảng.' : won ? '.' : ': vẫn còn cơ hội đi tiếp.');
+  }
+  else { const K = tourK(run), j = i - tourB(run); text = won ? (last ? 'Vô địch!' : j === K - 2 ? 'Giành hạng ba!' : 'Thắng ' + st.toLowerCase() + ', đi tiếp!') : (last ? 'Á quân.' : j === K - 2 ? 'Xếp hạng tư.' : st === 'Bán kết' ? 'Thua bán kết: còn trận tranh hạng ba.' : 'Dừng bước ở ' + st.toLowerCase() + '.'); }
+  return { i, stage: st, won, ff: !!ff, final: last, done: !!run.done, place: run.place || 0, text };
+}
+// endMatch of a tournament match (the player's own, or a bot match that was being watched). Returns the note for the player's result screen.
+function tourMatchEnd(m) {
+  const T = m.tour, L = tourL(T.pid), run = tourRun(T.pid);
+  if (L.m === m) L.m = null;
+  if (L.mine === m) L.mine = null;
+  if (!run || run.id !== T.run || run.res[T.i] || run.done) return null;
+  let note = null;
+  if (T.mine) {
+    const c = m.players[0], total = Math.max(1, m.sim.pointsLog.length), present = !!c && c.match === m.id && c.ws.readyState === 1, o = tourOrder(run, T.i);
+    let won = m.sim.winner === 0, ff = 0;
+    if (won && !(present && T.ctrlPts / total >= TOUR_MIN_CTRL)) { won = false; ff = 1; }   // a win the stand-in bot played does not count
+    tourRecord(T.pid, run, T.i, ff ? tourFfRes(m, T) : { w: (won ? 0 : 1) ^ (T.flip ? 1 : 0), s: tourResOf(m.sim, T.flip) });
+    note = tourNote(run, T.i, won, ff);
+    if (!run.done) L.want = { lt: o + 0.25 };   // the rest of this match day
+  } else tourRecord(T.pid, run, T.i, { w: m.sim.winner === 1 ? 1 : 0, s: tourResOf(m.sim, false) });
+  setImmediate(() => { tourPump(T.pid); tourSend(T.pid); });
+  return note;
+}
+// the player left a tournament match and nobody came back: a forfeit
+function tourAbort(m) {
+  const T = m.tour, L = tourL(T.pid), run = tourRun(T.pid);
+  if (L.m === m) L.m = null;
+  if (L.mine === m) L.mine = null;
+  if (!T.mine || !run || run.id !== T.run || run.res[T.i] || run.done) return;
+  const o = tourOrder(run, T.i);
+  tourRecord(T.pid, run, T.i, tourFfRes(m, T));
+  if (!run.done) L.want = { lt: o + 0.25 };
+  setImmediate(() => { tourPump(T.pid); tourSend(T.pid); });
+}
+function tourStopLive(pid) { const L = tourL(pid), m = L.m; L.m = null; L.sim = null; L.want = null; if (m && !m.ended) { m.ended = true; clearInterval(m.timer); for (const s of m.spectators) { s.spectating = null; } m.spectators.clear(); matches.delete(m.id); } }
+// after a server restart (the live state is gone): settle the bot matches of the match days the player has already played
+function tourHeal(pid) {
+  const run = tourRun(pid), L = tourL(pid);
+  if (!run || run.done || L.m || L.sim || L.want) return;
+  if (run.f === 'gk' && !run.map && run.res.slice(0, tourB(run)).every(Boolean)) { tourBuildKo(run); save(); }
+  let last = -1; for (let i = 0; i < run.res.length; i++) { const q = run.res[i] && tourPair(run, i); if (q && q.includes(0)) last = Math.max(last, tourOrder(run, i)); }
+  if (last >= 0) { L.want = { lt: last + 0.25 }; tourPump(pid); }
+}
+function tourNewRun(pid, t, c) {
+  const rec = tourRec(pid), N = t.size, names = TOUR_NAMES.slice().sort(() => Math.random() - 0.5), chars = Sim.CHARS.map((x) => x.id);
+  const setsOf = (rar) => Sim.GEAR_SETS.filter((s) => !s.boss && (Sim.GEAR.find((g) => g.set === s.id) || {}).rar === rar);
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)), x = a[i]; a[i] = a[j]; a[j] = x; } return a; };
+  // the field from strongest to weakest
+  const bots = [], seeds = t.fmt === 'de' ? 2 : N >> 2;
+  for (const f of t.field) for (let k = 0; k < f[2]; k++) {
+    const sets = f[1] >= 0 ? setsOf(f[1]) : [], st = sets.length ? sets[Math.floor(Math.random() * sets.length)] : null, b = bots.length;
+    bots.push({ n: names[b % names.length], c: chars[Math.floor(Math.random() * chars.length)], h: Math.random() < 0.18 ? 'L' : 'R', d: f[0], g: st ? Sim.GEAR.filter((g) => g.set === st.id).map((g) => g.id) : [], s: b < seeds ? b + 1 : 0 });
+  }
+  const me = { n: c.name, c: c.char, h: c.hand || 'R', me: 1 };
+  let ents, lines;
+  if (t.fmt === 'de') {
+    // the draw of 8 (BWF 11.8): seed 1 on the top line, seed 2 on the bottom line, the six others - the player too - by lot
+    ents = [me].concat(bots); lines = [1].concat(shuffle([0].concat(bots.slice(2).map((b, k) => k + 3))), [2]);
+  } else {
+    // pots: the G seeds (one per group), the next G bots, the next G-1 (the player takes the missing seat, in the group shown as A), the weakest G.
+    // Everything is drawn by lot. The seeds follow the rules of a seeded draw (BWF 11.8 and 11.10) as group winners in the knockout: 1 and 2 in
+    // different halves, 3 and 4 in the two other quarters, 5-8 in the remaining eighths, 9-16 in the remaining sixteenths.
+    const G = N >> 2, p1 = bots.slice(0, G), p2 = shuffle(bots.slice(G, 2 * G)), p3 = shuffle(bots.slice(2 * G, 3 * G - 1)), p4 = shuffle(bots.slice(3 * G - 1));
+    let pos = [1]; while (pos.length < G) { const n = pos.length, nx = shuffle(Array.from({ length: n }, (_, k) => n + 1 + k)); pos = pos.flatMap((s, k) => (Math.random() < 0.5 ? [s, nx[k]] : [nx[k], s])); }
+    const flip = Math.floor(Math.random() * G), seedOf = (g) => pos[(g % 2 ? G / 2 + (g >> 1) : g >> 1) ^ flip] - 1;   // knockout line of the winner of group g (see tourBuildKo); any line of the draw can be the player's
+    ents = [];
+    for (let g = 0; g < G; g++) { const s = p1[seedOf(g)]; ents.push(g === 0 ? me : s, g === 0 ? s : p2[g], g === 0 ? p2[0] : p3[g - 1], p4[g]); }
+  }
+  rec.seq = (rec.seq | 0) + 1;
+  rec.run = { id: rec.seq, k: t.id, f: t.fmt, at: Date.now(), ents, lines, res: new Array(tourLen(t.fmt, N)).fill(null), done: false, place: 0, podium: null, claimed: 0 };
+  return rec.run;
+}
+handlers.tourInfo = (c) => { tourHeal(c.id); send(c, tourView(c.id)); };
+// the ranking: every player's points (best result per tournament per week, added up), top 20 and the asker's own place
+handlers.tourRank = (c) => {
+  const now = Date.now(), all = Object.entries(data.players).map(([id, p]) => ({ id, name: p.name || 'Khách', pts: Eco.tourSeasonPts(p.eco && p.eco.tour, now), cups: p.eco && p.eco.tour && p.eco.tour.cups ? Object.values(p.eco.tour.cups).reduce((a, n) => a + (n | 0), 0) : 0 })).filter((x) => x.pts > 0).sort((a, b) => b.pts - a.pts || b.cups - a.cups);
+  const me = all.findIndex((x) => x.id === c.id);
+  send(c, { t: 'tourRank', top: all.slice(0, 20).map((x, i) => ({ rank: i + 1, name: x.name, pts: x.pts, cups: x.cups, me: x.id === c.id })), me: me >= 0 ? { rank: me + 1, pts: all[me].pts } : null, of: all.length });
+};
+// { t: 'tourEnter', id, drop?: true }  start a new run (drop: give up the run in progress / the unclaimed reward of the last one)
+handlers.tourEnter = (c, msg) => {
+  const t = Eco.tourById(clean(msg.id, 8)), p = data.players[c.id];
+  if (!t || !p) { send(c, { t: 'error', text: 'Không có giải này.' }); return; }
+  if (c.match) return;
+  if (!Eco.tourUnlocked(p, t.id, Date.now())) { send(c, { t: 'error', text: 'Giải này chưa mở: hãy vào top ' + Eco.TOUR_NEED_PLACE + ' giải trước đó.' }); return; }
+  const old = tourRun(c.id);
+  if (old && msg.drop !== true && (!old.done || !old.claimed)) { send(c, { t: 'error', text: old.done ? 'Bạn chưa nhận thưởng giải vừa rồi.' : 'Bạn đang có một giải chưa đấu xong.' }); return; }
+  tourStopLive(c.id);
+  tourNewRun(c.id, t, c); save(); tourSend(c.id);
+};
+handlers.tourQuit = (c) => { if (c.match) return; const rec = tourRec(c.id); if (!rec || !rec.run) return; tourStopLive(c.id); rec.run = null; save(); tourSend(c.id); };
+// the player's next match. Bot matches of earlier match days (and the third-place match before the final) are settled first.
+handlers.tourPlay = (c) => {
+  const run = tourRun(c.id), L = tourL(c.id);
+  if (!run || run.done || c.match) return;
+  if (!tourAlive(run)) { send(c, { t: 'error', text: 'Bạn không còn trận nào trong giải này.' }); return; }
+  if (L.mine && !L.mine.ended) { send(c, { t: 'error', text: 'Trận của bạn trong giải này đang chạy.' }); return; }   // one attempt per match, whatever the number of devices
+  if (L.m && L.m.spectators.has(c)) { send(c, { t: 'error', text: 'Trận bạn đang xem chưa xong.' }); return; }
+  quickQueue = quickQueue.filter((x) => x !== c); leaveRoom(c);
+  L.want = { lt: 0, play: c }; tourPump(c.id); tourSend(c.id);
+};
+// { t: 'tourWatch', i }  watch a bot match of the current match day live
+handlers.tourWatch = (c, msg) => {
+  const run = tourRun(c.id), L = tourL(c.id), i = msg.i | 0;
+  if (!run || c.match || L.want || L.sim) return;
+  if (L.m) { if (L.m.tour.i === i && !L.m.ended) watchMatch(c, L.m); return; }
+  if (!(i >= 0 && i < run.res.length) || !tourWatchable(run, i)) { send(c, { t: 'error', text: 'Trận này chưa xem được.' }); return; }
+  quickQueue = quickQueue.filter((x) => x !== c); leaveRoom(c);
+  const m = tourStartBot(c.id, run, i);
+  if (m) { watchMatch(c, m); tourSend(c.id); }
+};
+// settle every match that is left (only when the player has no match left to play)
+handlers.tourSkip = (c) => {
+  const run = tourRun(c.id), L = tourL(c.id);
+  if (!run || run.done || c.match) return;
+  if (tourAlive(run)) { send(c, { t: 'error', text: 'Bạn vẫn còn trận phải đấu.' }); return; }
+  if (c.spectating) { const o = matches.get(c.spectating); if (o) o.spectators.delete(c); c.spectating = null; }
+  L.want = { lt: Infinity }; tourPump(c.id); tourSend(c.id);
+};
+// { t: 'tourClaim', keep?: true }  one claim per run. keep: decline this reward (a 2nd/3rd place) and keep this week's reward for a better run.
+handlers.tourClaim = (c, msg) => {
+  const run = tourRun(c.id), p = data.players[c.id];
+  if (!run || !p || !run.done || run.claimed) { send(c, tourView(c.id)); return; }
+  let tourGrant;
+  if (msg.keep === true) { run.claimed = 'kept'; tourGrant = { ok: false, kept: true, why: 'Đã để dành lượt thưởng tuần này' }; }
+  else { tourGrant = Eco.grantTour(p, run.k, run.place, Date.now()); run.claimed = tourGrant.ok ? 'paid' : 'none'; }
+  save();
+  send(c, Object.assign(Eco.view(p, Date.now(), c.char), { tourGrant })); send(c, tourView(c.id));
+};
+if (TOUR_TEST) handlers.tourTest = (c, msg) => {
+  if (msg.oldSeason && data.players[c.id]) {   // the record as a player who was last here in the season before would have it
+    const p = data.players[c.id], T = Eco.tourState(Eco.ensure(p, Date.now()), Date.now()); T.season = '2000-01'; T.seasonName = 'Mùa tháng 11/2026'; T.pts = 640; T.scups = { k1: 2 }; T.cups.k1 = 2; save(); send(c, Eco.view(p, Date.now(), c.char)); return;
+  }
+  c.tourTest = { auto: Sim.clamp(msg.auto === undefined ? -1 : msg.auto | 0, -1, 4), speed: Sim.clamp(msg.speed | 0, 1, 40), easy: msg.easy === true, hard: msg.hard === true }; };
+
 wss.on('connection', (ws) => {
   const c = { ws, id: null, name: 'Khách', char: 'cat', room: null, match: null, slot: -1, spectating: null };
   clients.add(c);

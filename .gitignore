@@ -30,3 +30,4 @@ __pycache__/
 !/package-lock.json
 !/render.yaml
 !/venue_art.js
+!/art/

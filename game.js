@@ -31,14 +31,8 @@ let keymap = Object.assign({}, DEFAULT_KEYS, store.get('sp.keys2', {}));
 const P = Object.assign({ matches: 0, wins: 0, perfect: 0, smash: 0, dives: 0, diveSaves: 0, longest: 0, streak: 0, bestStreak: 0, venues: [], onlineWins: 0, onlinePlayed: 0, hits: 0 }, store.get('sp.progress', {}));
 const achieved = store.get('sp.ach', {});
 const history = store.get('sp.history', []);
-// tournament: 5 knockout rounds, losing sends you back to round 1
-const TOUR = [
-  { name: 'Vòng loại',  opp: 'duck',    oppName: 'Quạc Quạc',   diff: 0, venue: 4, points: 11, games: 1 },
-  { name: 'Vòng 1/8',   opp: 'bunny',   oppName: 'Bông Tuyết',  diff: 1, venue: 3, points: 11, games: 1 },
-  { name: 'Tứ kết',     opp: 'fox',     oppName: 'Cáo Lửa',     diff: 1, venue: 2, points: 11, games: 3 },
-  { name: 'Bán kết',    opp: 'panda',   oppName: 'Tròn Tròn',   diff: 2, venue: 5, points: 11, games: 3 },
-  { name: 'Chung kết',  opp: 'tiger',   oppName: 'Vằn Sấm Sét', diff: 2, venue: 1, points: 21, games: 3 },
-];
+// tournaments run on the server (see "tournaments" near the end of this file). `tour` is the saved state of the old local ladder:
+// only its cup count is still used (profile, lobby); round / best / runs are kept as they were so an old save loads unchanged.
 const tour = Object.assign({ round: 0, cups: 0, best: 0, runs: 0 }, store.get('sp.tour', {}));
 const saveAll = () => { store.set('sp.profile', profile); store.set('sp.settings', settings); store.set('sp.keys2', keymap); store.set('sp.progress', P); store.set('sp.ach', achieved); store.set('sp.history', history); store.set('sp.tour', tour); };
 
@@ -67,7 +61,7 @@ const FREE_OWNED = ['cat', 'bunny', 'bear', 'panda'];
 const ownedChars = () => (wallet && wallet.owned) || FREE_OWNED;
 const charPrice = (id) => (wallet && wallet.prices && wallet.prices[id]) || 0;
 // usable = owned (free or bought with gold) or earned through its achievement
-const isUnlocked = (c) => ownedChars().includes(c.id) || !!(c.unlock && achieved[c.unlock]);
+const isUnlocked = (c) => ownedChars().includes(c.id) || !!(c.unlock && achieved[c.unlock] && !(wallet && wallet.achIn));
 const charById = (id) => S.CHARS.find((c) => c.id === id) || S.CHARS[0];
 if (!isUnlocked(charById(profile.char))) profile.char = 'cat';
 
@@ -529,6 +523,7 @@ function mapCourt(K, o) {
   for (const sd of [-1, 1]) K.add(new THREE.BoxGeometry(0.34, 0.04, 0.05), um, 0.0, 1.62, sd * 0.36, u);                                   // arm rests
   for (let i = 0; i < 4; i++) { const y = 0.28 + i * 0.3, off = 0.366 - (y / 1.46) * 0.132; K.add(new THREE.CylinderGeometry(0.02, 0.02, off * 2, 5), um, -off, y, 0, u).rotation.x = Math.PI / 2; }   // rungs run between the two court-side legs, following their slant
   g.userData.seat = { x: ux, y: 1.43 };
+  if (settings.gfx < 1) g.remove(u);   // low graphics draws no umpire: no empty chair either
   return [];
 }
 // ---- crowd of the maps: round little spectators, two instanced meshes (body, head), hopping more when the rally is exciting
@@ -6368,7 +6363,7 @@ function beginSession(kind, m, me, extra) {
   $('chatLog').innerHTML = '';
   const teamNames = (t) => m.athletes.filter((a) => a.team === t).map((a) => (a.i === me ? 'Bạn' : a.name)).join(' & ');
   const L = session.myTeam;
-  $('nameA').textContent = $('nameA').title = teamNames(L); $('nameB').textContent = $('nameB').title = teamNames(1 - L);
+  for (const [id, t] of [['nameA', L], ['nameB', 1 - L]]) { $(id).title = teamNames(t); $(id).textContent = teamNames(t).replace(/([^&]+?) \(bot\)/g, (s, n) => (n[0] === ' ' ? ' Bot ' : 'Bot ') + n.trim()); }
   session.gamesTxt = '';
   setTargetText();
   $('venueName').textContent = (S.VENUES[m.opts.venue] || S.VENUES[0]).name;
@@ -6576,7 +6571,7 @@ function setTargetText() {
   const m = session.m, L = session.myTeam, g = m.games || [0, 0];
   const bo = (m.opts.games || 1) > 1;
   const txt = 'tới ' + m.opts.points + (bo ? ` · Ván ${m.gameNo || 1}` : '');
-  const sub = bo ? `Ván thắng ${g[L]} – ${g[1 - L]}` : (session.tourRound !== undefined ? TOUR[session.tourRound].name : '');
+  const sub = bo ? `Ván thắng ${g[L]} – ${g[1 - L]}` : (session.tour ? session.tour.stage : '');
   const key = txt + sub;
   if (session.gamesTxt === key) return;
   session.gamesTxt = key;
@@ -7441,7 +7436,7 @@ function renderMatchRewards() {
 }
 function onWallet(msg) {
   store.set('sp.level', msg.level || 1);
-  wallet = { gold: msg.gold, owned: msg.owned, prices: msg.prices, login: msg.login, quests: msg.quests, localLeft: msg.localLeft, localXpLeft: msg.localXpLeft || 0, pity: msg.pity || {}, wish: msg.wish || null, items: msg.items || [], equip: msg.equip || {}, outfits: msg.outfits || null, level: msg.level || 1, xp: msg.xp || 0, levelAt: msg.levelAt || 0, levelNext: msg.levelNext || 40, gems: msg.gems || 0, shards: msg.shards || 0, sh: msg.sh || {}, lv: msg.lv || {}, daily: msg.daily ? Object.assign({ at: Date.now() }, msg.daily) : null, rules: msg.rules || {}, chests: msg.chests || [], gemRules: msg.gemRules || {}, free: msg.freeChests || {}, levelRewards: msg.levelRewards || [], boss: msg.boss || null };
+  wallet = { achIn: msg.achIn || 0, gold: msg.gold, owned: msg.owned, prices: msg.prices, login: msg.login, quests: msg.quests, localLeft: msg.localLeft, localXpLeft: msg.localXpLeft || 0, pity: msg.pity || {}, wish: msg.wish || null, items: msg.items || [], equip: msg.equip || {}, outfits: msg.outfits || null, level: msg.level || 1, xp: msg.xp || 0, levelAt: msg.levelAt || 0, levelNext: msg.levelNext || 40, gems: msg.gems || 0, shards: msg.shards || 0, sh: msg.sh || {}, lv: msg.lv || {}, daily: msg.daily ? Object.assign({ at: Date.now() }, msg.daily) : null, rules: msg.rules || {}, chests: msg.chests || [], gemRules: msg.gemRules || {}, free: msg.freeChests || {}, levelRewards: msg.levelRewards || [], boss: msg.boss || null, tour: msg.tour || null };
   document.querySelectorAll('.gemN').forEach((b) => { b.textContent = fmtN(wallet.gems); }); document.querySelectorAll('.goldN').forEach((b) => { b.textContent = fmtN(wallet.gold); }); document.querySelectorAll('.shardN').forEach((b) => { b.textContent = fmtN(wallet.shards); });
   wallet.levelReceipts = msg.levelReceipts || [];
   if (msg.note) {
@@ -7477,6 +7472,7 @@ function onWallet(msg) {
     if (!g.gold && !g.gems && g.why && screen === 'rewards') toast(g.why, '', 'clock');
   }
   overLevel();
+  if (msg.tourGrant) tourGranted(msg.tourGrant);
   const ch = msg.chest; if (ch && ch.ok) { Sound.ach(); chestPop(ch); } else if (ch) toast(ch.why, '', 'lock');
   const b = msg.bought;
   if (b && b.ok) { profile.char = b.char; infoChar = b.char; saveAll(); Net.profile(); fitPrewarmInvalidate(); botPrewarmSig = ''; botPrewarmSlots = null; Sound.ach(); toast(charById(b.char).name, '−' + b.spent + ' vàng', 'check', 'Đã mở khóa nhân vật'); showPreview(true); }
@@ -7491,6 +7487,7 @@ function renderWallet() {
   $('homeGold').textContent = wallet ? fmtN(wallet.gold) : '…'; paintCash();
   { const n = shardReadyCount(), dot = $('bagDot'); if (dot) { dot.textContent = n; dot.classList.toggle('hidden', !n); } }
   if (screen === 'bag') renderBag();
+  tourHomeLine(); if (screen === 'tour' && !session && !tourCut) renderTour();
   bossHomeLine(); if (screen === 'boss' && !session) renderBoss(); if (screen === 'bossroom' && !session) renderBossRoom();
   const n = wallet ? (wallet.login.can ? 1 : 0) + wallet.quests.filter((q) => q.prog >= q.goal && !q.claimed).length : 0;
   $('rewardDot').textContent = n; $('rewardDot').classList.toggle('hidden', !n); $('rewardsBtn').classList.toggle('can', !!n);
@@ -7559,7 +7556,7 @@ function handleEvent(e) {
         const [t, c] = LABELS[e.label]; popup(t, c, { x: e.x, y: e.y + 0.6, z: e.z });
         if (e.label === 'perfect' && e.i === me) Sound.perfect();
       }
-      m.rally = (m.rally || 0) + 1;
+      if (session.kind !== 'local') m.rally = (m.rally || 0) + 1;   // a local match is the sim itself and has counted this hit already
       trailPts.length = 0;
       break;
     }
@@ -7632,15 +7629,12 @@ function finishMatch(res) {
   $('overScore').innerHTML = multi
     ? `${res.games[L]} – ${res.games[1 - L]}<small class="games-line">${res.gameScores.map((g) => g[L] + '-' + g[1 - L]).join(' · ')}</small>`
     : `${res.score[L]} – ${res.score[1 - L]}`;
-  const tr = session.tourRound;
   let tourMsg = '', champ = false;
-  if (tr !== undefined && me >= 0) {
-    if (won) {
-      tour.round = tr + 1; tour.best = Math.max(tour.best, tour.round);
-      if (tour.round >= TOUR.length) { champ = true; tour.cups++; tour.round = 0; tour.runs++; tourMsg = icon('cup', 'gold') + 'VÔ ĐỊCH GIẢI ĐẤU! Cúp thứ ' + tour.cups; }
-      else tourMsg = icon('check', 'green') + 'Vào vòng tiếp: ' + esc(TOUR[tour.round].name);
-    } else { tourMsg = icon('x', 'red') + 'Bị loại ở ' + esc(TOUR[tr].name) + ' — giải đấu bắt đầu lại từ Vòng loại'; tour.round = 0; tour.runs++; }
-    if (champ) $('overTitle').innerHTML = 'VÔ ĐỊCH!' + icon('cup');
+  if (session.tour && me >= 0) {   // a bracket match: the server's note says what the result means for the run
+    const tn = res.tour || null, okWin = tn ? !!tn.won : won;
+    champ = okWin && !!(tn && tn.final);
+    if (champ) { tour.cups++; $('overTitle').innerHTML = 'VÔ ĐỊCH!' + icon('cup'); }
+    tourMsg = icon(okWin ? 'check' : 'x', okWin ? 'green' : 'red') + esc(tn && tn.text ? tn.text : session.tour.stage);
   }
   const st = (me >= 0 && res.stats[me]) || { perfect: 0, smash: 0, hits: 0, diveSaves: 0, winners: 0, errors: 0 };
   $('overStats').innerHTML = [['Perfect', st.perfect], ['Đập cầu', st.smash], ['Rally dài nhất', res.longest || 0], ['Cú đánh', st.hits], ['Ghi điểm trực tiếp', st.winners], ['Cứu cầu', st.diveSaves]]
@@ -7649,7 +7643,7 @@ function finishMatch(res) {
   $('overAch').innerHTML = ''; overLevel();
   $('rematchInfo').textContent = '';
   $('again').classList.toggle('hidden', session.kind === 'watch');
-  $('again').textContent = session.kind === 'local' ? (tr !== undefined ? (won && !champ ? 'Trận tiếp: ' + TOUR[tour.round].name + ' ›' : 'Đấu giải mới') : 'Đấu lại') : 'Tái đấu';
+  $('again').textContent = session.tour ? (res.tour && res.tour.done ? 'Tới lễ trao giải ›' : 'Tiếp tục giải ›') : session.kind === 'local' ? 'Đấu lại' : 'Tái đấu';
   if (tourMsg) $('rematchInfo').innerHTML = tourMsg;
   if (me >= 0) {
     if (won) Sound.win(); else Sound.lose();
@@ -7663,7 +7657,7 @@ function finishMatch(res) {
         const nm = (cb.newMem || []).map((r) => r.map((v) => Math.round(v * 100) / 100)); store.set('sp.dareM', S.dareCompact((store.get('sp.dareM', []) || []).concat(nm.map((r) => r.slice())), 400));   // the shots of this match, kept on this device
         const rpos = {}; for (const k in cb.learn.pos || {}) if (k !== '_all') rpos[k] = r2(cb.learn.pos[k] - (+((d0.mem.pos || {})[k]) || 0));
         if ((m.clock || 0) > 40) dareQueue({ t: 'dareLearn', front: r2(cb.learn.front - (+d0.mem.front || 0)), bad: rep, pos: rpos, T: repT, mem: nm.slice(-250), log: Net.dareLog !== false ? (m.dareLog || []).slice(-60) : undefined }); } }
-    if (session.kind === 'local') Net.send({ t: 'localResult', win: won, champ: !!champ, diff: session.localOpts ? session.localOpts.diff : 0, dur: Math.round(m.clock || 0) });   // the server decides the gold
+    if (session.kind === 'local') Net.send({ t: 'localResult', win: won, champ: !!champ, diff: session.localOpts ? session.localOpts.diff : 0, dur: Math.round(m.clock || 0), perfect: st.perfect || 0, smash: st.smash || 0, dives: st.diveSaves || 0, longest: res.longest || 0 });   // the server decides the gold
     P.matches++; if (won) { P.wins++; P.streak++; P.bestStreak = Math.max(P.bestStreak, P.streak); } else P.streak = 0;
     P.perfect += st.perfect || 0; P.smash += st.smash || 0; P.diveSaves += st.diveSaves || 0; P.hits += st.hits || 0;
     P.longest = Math.max(P.longest, res.longest || 0);
@@ -7686,7 +7680,7 @@ function finishMatch(res) {
 
 $('again').onclick = () => {
   if (!session) return;
-  if (session.kind === 'local' && session.tourRound !== undefined) startTour();
+  if (session.tour) $('toMenu').onclick();   // a bracket match has no rematch: back to the bracket
   else if (session.kind === 'local') startLocal(session.localOpts);
   else { Net.send({ t: 'rematch' }); $('rematchInfo').textContent = 'Đang chờ đối thủ đồng ý…'; }
 };
@@ -7709,14 +7703,14 @@ function togglePause() {
 }
 $('resume').onclick = togglePause;
 $('pauseBtn').onclick = togglePause;
-$('restart').onclick = () => { paused = false; $('pause').classList.add('hidden'); const tr = session.tourRound; if (tr !== undefined) startTour(); else startLocal(session.localOpts); };
+$('restart').onclick = () => { paused = false; $('pause').classList.add('hidden'); startLocal(session.localOpts); };
 $('quit').onclick = () => {
   const kind = session && session.kind;
   paused = false; $('pause').classList.add('hidden');
   endSession();
   if (kind === 'online') { Net.send({ t: 'leaveMatch' }); go(netBack()); } else go('home');
 };
-$('stopWatch').onclick = () => { Net.send({ t: 'unspectate' }); endSession(); go('online'); };
+$('stopWatch').onclick = () => { Net.send({ t: 'unspectate' }); endSession(); go(lastViewTour ? 'tour' : 'online'); };
 
 // ================================================================ animation
 // Authored match clips are ON by default (verified 2026-11-15: all venues, low gfx, phones, online, spectate, 2v2);
@@ -9288,6 +9282,7 @@ function frame(now) {
     preview.update?.(rdt,t);
     if (preview.podium) { const sg = preview.podium.userData.stars; sg.rotation.y = t * 0.5; sg.children.forEach((c, i) => { c.position.y = 0.6 + (i % 3) * 0.5 + Math.sin(t * 2 + i) * 0.12; c.rotation.y = t * 3; }); }
   }
+  if (tourCut) tourCutTick(now);
   excite = damp(excite, 0, 0.8, rdt);
   if (venue) {
     venue.crowd(t, excite);
@@ -9361,6 +9356,7 @@ function go(name, view = {}) {
   if (session && !session.over) return;
   if (name !== screen) { previewYaw = null; turning = null; }
   endSession();
+  tourCutEnd(); tourOpenEnd(); if (name !== 'tour') tourEv = ''; $('tourClaim').classList.add('hidden'); $('tourVs').classList.add('hidden'); $('tourCab').classList.add('hidden'); $('tourSeason').classList.add('hidden');
   if (name === 'chars' && screen !== 'chars') { charsBack = screen; infoChar = profile.char; }
   gearTry = null;
   gearTrySet = null;
@@ -9378,7 +9374,7 @@ function go(name, view = {}) {
   $('searching').classList.add('hidden'); $('over').classList.add('hidden');
   showPreview(true);
   ({ home: renderHome, bot: renderBot, tour: renderTour, chars: renderChars, ach: renderAch, gear: renderGear, shop: renderShop, bag: renderBag, rewards: renderRewards, stats: renderStats, profile: renderProfile, guide: renderGuide, settings: renderSettings, online: enterOnline, room: renderRoom, boss: renderBoss, bossroom: renderBossRoom }[name] || (() => {}))();
-  paintCash();
+  paintCash(); socScreen(name);
   if (name === 'shop') {
     document.querySelector('#s-shop .panel').scrollTop = 0;
     $('gearTabs').querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -9418,31 +9414,9 @@ function renderHome() {
   renderWallet();
   $('homeStats').textContent = `${P.matches} trận · ${P.wins} thắng · ${Object.keys(achieved).length}/${ACH.length} thành tích`;
   bossHomeLine();
-  $('homeTour').textContent = tour.cups ? `${tour.cups} cúp · đang ở ${TOUR[tour.round].name}` : tour.round ? `Đang ở ${TOUR[tour.round].name} · cố lên!` : '5 vòng đấu loại trực tiếp';
+  tourHomeLine();
 }
 
-function renderTour() {
-  fillChip($('tourChar'));
-  $('tourCups').innerHTML = `<b>${tour.cups}</b> ${icon('cup', 'gold')}<br>vào sâu nhất: ${tour.cups ? 'Vô địch' : tour.best ? TOUR[Math.min(tour.best, TOUR.length - 1)].name : '—'}`;
-  const next = TOUR[tour.round];
-  $('tourInfo').textContent = tour.round === 0 ? 'Thắng liền 5 trận để giành cúp. Thua một trận là bị loại, phải đấu lại từ đầu!' : `Đang ở ${next.name}. Thua là bị loại — tập trung nhé!`;
-  $('tourList').innerHTML = TOUR.map((r, i) => {
-    const c = charById(r.opp), v = S.VENUES[r.venue] || S.VENUES[0];
-    const cls = i < tour.round ? 'done' : i === tour.round ? 'next' : 'lock';
-    const st = i < tour.round ? icon('check') + 'Đã thắng' : i === tour.round ? icon('play') + 'Trận tiếp' : icon('lock');
-    return `<div class="tour-row ${cls}${i === TOUR.length - 1 ? ' final' : ''}"><span class="tf">${i === TOUR.length - 1 ? icon('cup') : faceImg(c.id)}</span>`
-      + `<span class="tn"><b>${esc(r.name)} · ${esc(r.oppName)}</b><small>Bot ${esc(S.DIFF[r.diff].name)} · ${esc(v.name)} · ${r.points} điểm${r.games > 1 ? ' · 3 ván' : ''}</small></span><span class="ts">${st}</span></div>`;
-  }).join('');
-  $('tourStart').textContent = 'Vào trận: ' + next.name + ' ›';
-  $('tourReset').classList.toggle('hidden', tour.round === 0);
-}
-function startTour() {
-  const r = TOUR[tour.round];
-  startLocal({ mode: '1v1', diff: r.diff, points: r.points, games: r.games, venue: r.venue, opp: r.opp, oppName: r.oppName, tourRound: tour.round });
-}
-$('tourStart').onclick = () => { Sound.init(); startTour(); };
-$('tourReset').onclick = () => { tour.round = 0; saveAll(); renderTour(); Sound.boop(); };
-$('tourChar').onclick = () => { Sound.boop(); go('chars'); };
 
 // pinned title bars need each panel's top padding (it differs per screen size)
 // A panel with a title bar does not scroll itself: everything under the bar is moved into an inner box that scrolls, so the bar can
@@ -9655,7 +9629,7 @@ function renderGuide() {
   rows.push(G('court', 'Giao cầu', (isTouch ? (charge ? 'Chạm nhanh ' + T('ĐÁNH') + ' = giao ngắn, giữ rồi thả = giao cao.' : T('PHÔNG') + ' = giao cao sâu, ' + T('BỎ NHỎ') + ' = giao ngắn sát vạch.')
     : (charge ? 'Bấm nhanh ' + K('hit') + ' = giao ngắn, giữ rồi thả = giao cao.' : K('hit') + ' = giao cao sâu, ' + K('drop') + ' = giao ngắn sát vạch.')) + ' Có 25 giây để giao; hết giờ máy tự giao cao. Giao chéo sân theo điểm chẵn/lẻ.'));
   rows.push(G('camera', 'Góc nhìn', (isTouch ? 'Bấm nút máy quay ở góc trên bên phải trong trận' : 'Bấm <kbd>C</kbd> hoặc nút máy quay ở góc trên bên phải trong trận') + ' để đổi góc nhìn: Trên cao · Vừa · Thấp · Sau lưng · Toàn sân.'));
-  rows.push(G('wind', 'Gió', 'Sân ngoài trời có gió (mũi tên trên màn hình). Gió đẩy cầu bay lệch, nhất là cú phông cao.'));
+  if (S.VENUES.some((v) => v.wind !== 'none')) rows.push(G('wind', 'Gió', 'Sân ngoài trời có gió (mũi tên trên màn hình). Gió đẩy cầu bay lệch, nhất là cú phông cao.'));
   rows.push(G('ruler', 'Luật', 'Tính điểm từng pha (rally point). Chạm 11 hoặc 21, phải hơn 2 điểm. Có thể chơi <b>1 ván</b> hoặc <b>3 ván thắng 2</b>. Ai thắng pha thì giao tiếp. Đơn dùng biên dọc trong, đôi dùng biên dọc ngoài.'));
   rows.push(G('smile', 'Biểu cảm &amp; chat', isTouch ? 'Bấm nút mặt cười ở góc trên bên phải để thả biểu cảm. Khi online có thêm nút chat bên cạnh.' : 'Phím <kbd>1</kbd>–<kbd>8</kbd> hoặc ' + K('emote') + ' để thả biểu cảm. Khi online bấm ' + K('chat') + ' để chat.'));
   $('guideBox').innerHTML = rows.join('');
@@ -9701,6 +9675,7 @@ function renderKeys() {
 $('resetKeys').onclick = () => { keymap = Object.assign({}, DEFAULT_KEYS); saveAll(); renderKeys(); };
 
 // ================================================================ network
+const searchText = (s) => s + ' giây · sau 15 giây chưa có người thì đấu với bot';
 const Net = {
   ws: null, ok: false, rtt: 0.06, room: null, lobby: null, pendingJoin: null, searching: false, searchStart: 0, retry: 0,
   url() {
@@ -9714,14 +9689,14 @@ const Net = {
     let ws;
     try { ws = new WebSocket(this.url()); } catch (e) { this.status('Địa chỉ server không hợp lệ', false); return; }
     this.ws = ws;
-    ws.onopen = () => { this.send({ t: 'hello', dareN: (store.get('sp.dareG', null) || {}).n || 0, backup: store.get('sp.backup', null) || undefined, id: profile.id, secret: profile.secret, name: profile.name, char: profile.char, assist: settings.assist, hand: settings.hand }); this.retry = 0; };
+    ws.onopen = () => { this.send({ t: 'hello', ach: { got: S.CHARS.filter((c) => c.unlock && achieved[c.unlock]).map((c) => c.unlock), n: P.matches, dive: P.diveSaves }, dareN: (store.get('sp.dareG', null) || {}).n || 0, backup: store.get('sp.backup', null) || undefined, id: profile.id, secret: profile.secret, name: profile.name, char: profile.char, assist: settings.assist, hand: settings.hand }); this.retry = 0; };
     ws.onmessage = (ev) => { let msg; try { msg = JSON.parse(ev.data); } catch (e) { return; } this.onMsg(msg); };
     ws.onclose = () => {
       this.grantRequests.length = 0;
       if (session?.over && !session.reward) { session.rewardDisconnected = true; renderMatchRewards(); }
       const was = this.ok; this.ok = false; this.ws = null; this.room = null;
       this.status('Mất kết nối · đang thử lại…', false);
-      if (session && session.kind !== 'local') { if (session.kind === 'online' && !session.over) this.autoRejoin = session.netId; toast('Mất kết nối tới máy chủ', this.autoRejoin ? 'Bot đánh thay · sẽ tự vào lại khi có mạng' : ''); session.over = true; go('online'); }
+      if (session && session.kind !== 'local') { if (session.kind === 'online' && !session.over) this.autoRejoin = session.netId; toast('Mất kết nối tới máy chủ', this.autoRejoin ? 'Bot đánh thay · sẽ tự vào lại khi có mạng' : ''); session.over = true; go(session.tour ? 'tour' : 'online'); }
       this.rejoin = null; renderRejoin();
       setTimeout(() => this.connect(), Math.min(8000, 1000 * ++this.retry));   // the wallet needs the server on every screen, so always retry
     };
@@ -9737,7 +9712,7 @@ const Net = {
     }
   },
   profile() { this.send({ t: 'profile', name: profile.name, char: profile.char, assist: settings.assist, hand: settings.hand }); },
-  status(text, ok) { const el = $('netStatus'); el.textContent = text; el.classList.toggle('ok', ok); bossNetPaint(text, ok); },
+  status(text, ok) { const el = $('netStatus'); el.textContent = text; el.classList.toggle('ok', ok); bossNetPaint(text, ok); tourNetPaint(text, ok); },
   onMsg(msg) {
     switch (msg.t) {
       case 'wallet': onWallet(msg); break;
@@ -9761,10 +9736,10 @@ const Net = {
       case 'pong': { const r = (performance.now() - msg.c) / 1000; this.rtt = this.rtt * 0.7 + r * 0.3; break; }
       case 'lobby': this.lobby = msg; this.status(`● Online · ${msg.online} người`, true); renderLobby(); break;
       case 'leaderboard': renderBoard(msg.top); break;
-      case 'queued': this.searching = true; this.searchStart = performance.now(); $('searchTime').textContent = '0 giây'; $('searching').classList.remove('hidden'); break;
+      case 'queued': this.searching = true; this.searchStart = performance.now(); $('searchTime').textContent = searchText(0); $('searching').classList.remove('hidden'); break;
       case 'unqueued': case 'found':
         this.searching = false; $('searching').classList.add('hidden');
-        if (msg.t === 'found') toast('Đã tìm thấy đối thủ!');
+        if (msg.t === 'found') toast(msg.bot ? 'Chưa có người chơi nào' : 'Đã tìm thấy đối thủ!', msg.bot ? 'Trận này bạn đấu với bot' : '', msg.bot ? 'bot' : undefined);
         break;
       case 'room':
         this.room = msg.room;
@@ -9784,9 +9759,10 @@ const Net = {
         this.searching = false; $('searching').classList.add('hidden'); $('over').classList.add('hidden');
         this.rejoin = null; this.autoRejoin = null; $('rejoinBar').classList.add('hidden');
         const view = makeView(msg);
+        lastViewTour = !!msg.tour; tourOpenEnd(); $('tourVs').classList.add('hidden'); if (msg.tour) { tourPage = 'auto'; Net.room = null; }
         fitPrewarmScheduleSlots(msg.slots);
         if (msg.you >= 0) view.athletes[msg.you].assist = 1;   // server plays everyone at the same level online
-        beginSession(msg.you >= 0 ? 'online' : 'watch', view, msg.you, { netId: msg.id, snapCam: true });
+        beginSession(msg.you >= 0 ? 'online' : 'watch', view, msg.you, { netId: msg.id, snapCam: true, tour: msg.tour || undefined });
         netIn.h = netIn.j = netIn.d = netIn.e = 0;
         break;
       }
@@ -9810,14 +9786,277 @@ const Net = {
         break;
       case 'notice': toast(msg.text); break;
       case 'error': toast(msg.text); break;
+      case 'tour': case 'tourRank': onTour(msg); break;
     }
   },
 };
 setInterval(() => { if (Net.ok) Net.send({ t: 'ping', c: performance.now() }); }, 2000);
 setInterval(() => {
   if (Net.ok && screen === 'online' && !session) Net.send({ t: 'lobby' });
-  if (Net.searching) $('searchTime').textContent = Math.floor((performance.now() - Net.searchStart) / 1000) + ' giây';
+  if (Net.searching) $('searchTime').textContent = searchText(Math.floor((performance.now() - Net.searchStart) / 1000));
 }, 1000);
+
+// ================================================================ friends, chat, invitations, notices (apply-game.py, block soc-client.js)
+// One panel (#soc) with three tabs and the chat inside it. On a computer it stands beside the lobby and the rooms, on a phone it is a
+// drawer or a sheet. The server holds everything ({ t: 'soc' }, see server.js); this only draws it. Every name and text goes through esc().
+const Soc = { on: false, v: null, open: false, tab: 'list', chat: null, hist: {}, found: null, busy: false, invs: [], sent: new Map(), want: null, card: null, ask: null, newFrom: 0, toastAt: {}, html: {} };
+const SOC_SCREENS = ['home', 'online', 'room', 'bossroom'];
+const socWide = window.matchMedia ? matchMedia('(min-width:1100px) and (orientation:landscape) and (min-height:481px)') : { matches: true };
+const socPlaying = () => !!(session && !session.over);
+const socDo = (a, o) => Net.send(Object.assign({ t: 'soc', a }, o));
+const socOnline = (f) => f.st && f.st !== 'offline';
+const socFind = (id) => (Soc.v ? Soc.v.friends.find((f) => f.id === id) : null);
+const socUn = () => (Soc.v ? Soc.v.friends.reduce((n, f) => n + f.un, 0) : 0);
+const socNews = () => (Soc.v ? Soc.v.in.length + Soc.v.notes.filter((n) => n.i > Soc.v.seen).length : 0) + Soc.invs.length;
+const socNum = (n) => (n > 99 ? '99+' : n);
+const socBadge = (n) => (n ? `<em class="soc-n">${socNum(n)}</em>` : '');
+const SOC_MODE = { '1v1': 'đơn', '2v2': 'đôi', boss: 'boss' };
+function socAgo(at) {
+  if (!at) return 'Ngoại tuyến';
+  const m = Math.floor(Math.max(0, Date.now() - at) / 60000);
+  return m < 1 ? 'Vừa xong' : m < 60 ? m + ' phút trước' : m < 1440 ? Math.floor(m / 60) + ' giờ trước' : m < 2880 ? 'Hôm qua' : m < 43200 ? Math.floor(m / 1440) + ' ngày trước' : new Date(at).toLocaleDateString('vi-VN');
+}
+const socStatus = (f) => ({ online: 'Đang online', watch: 'Đang xem trận', match: 'Đang đấu', room: 'Trong phòng · ' + (SOC_MODE[f.mode] || 'chờ') }[f.st] || (f.seen ? 'Online ' + socAgo(f.seen).toLowerCase() : 'Ngoại tuyến'));
+const socSub = (p) => charById(p.char).name + ' · Cấp ' + p.lv + (p.title ? ' · ' + p.title : '');
+const socFace = (p, st) => `<span class="soc-f">${faceImg(p.char)}${st ? `<i class="${st}"></i>` : ''}</span>`;
+const socBtn = (a, id, text, cls, off) => `<button type="button" class="soc-go ${cls || ''}" data-a="${a}" data-id="${esc(id)}"${off ? ' disabled' : ''}>${text}</button>`;
+const socIcon = (a, id, ic, label, cls, n) => `<button type="button" class="soc-ib ${cls || ''}" data-a="${a}" data-id="${esc(id)}" aria-label="${esc(label)}" title="${esc(label)}">${icon(ic)}${socBadge(n)}</button>`;
+const socRow = (p, sub, cls, st, act) => `<div class="soc-r ${st === 'offline' ? 'off' : ''}" role="button" tabindex="0" data-a="card" data-id="${esc(p.id)}">${socFace(p, st)}<span class="soc-t"><b>${esc(p.name)}</b><small class="${cls || ''}">${esc(sub)}</small></span>${act || ''}</div>`;
+const socInRoom = () => (Net.room && !socPlaying() ? Net.room : null);
+const socHere = (id) => { const r = Net.room; return !!r && r.slots.concat(r.bench || []).some((s) => s && s.id === id); };
+// the button that fits the moment: invite to my room, or walk into the friend's open room
+function socPlay(f) {
+  if (socInRoom()) return !socOnline(f) || f.st === 'match' || f.st === 'watch' || socHere(f.id) ? '' : Soc.sent.has(f.id) ? socBtn('', f.id, 'Đã mời', '', true) : socBtn('inv', f.id, 'Mời');
+  return f.st === 'room' && f.code ? socBtn('join', f.id, 'Vào', 'quiet') : '';
+}
+const socFriendRow = (f) => socRow(f, f.un ? f.last : socStatus(f), f.un ? 'new' : f.st, f.st || 'offline', socPlay(f) + socIcon('chat', f.id, 'chat', 'Nhắn tin cho ' + f.name, '', f.un));
+const socReqRow = (p) => socRow(p, 'Muốn kết bạn · Cấp ' + p.lv, '', '', socIcon('yes', p.id, 'check', 'Đồng ý kết bạn', 'yes') + socIcon('no', p.id, 'x', 'Không đồng ý')).replace('class="soc-r ', 'class="soc-r box ');
+const socRelBtn = (p) => ({ friend: '', me: '', out: socBtn('cancel', p.id, 'Huỷ', 'quiet'), in: socBtn('yes', p.id, 'Đồng ý'), blocked: socBtn('unblock', p.id, 'Bỏ chặn', 'quiet') }[p.rel] ?? socBtn('add', p.id, 'Kết bạn'));
+const socEmpty = (ic, title, text, btn) => `<div class="soc-e">${icon(ic)}<b>${title}</b>${text}${btn ? '<br>' + btn : ''}</div>`;
+const socSort = (a, b) => (b.un > 0) - (a.un > 0) || (a.st === 'match') - (b.st === 'match') || a.name.localeCompare(b.name, 'vi');
+function socListHtml() {
+  const v = Soc.v, on = v.friends.filter(socOnline).sort(socSort), off = v.friends.filter((f) => !socOnline(f)).sort((a, b) => (b.un > 0) - (a.un > 0) || (b.seen || 0) - (a.seen || 0));
+  let h = v.in.length ? `<div class="soc-l">Lời mời kết bạn · ${v.in.length}</div>` + v.in.map(socReqRow).join('') : '';
+  if (!v.friends.length) return h || socEmpty('users', 'Chưa có bạn nào', 'Tìm theo tên, hoặc gửi mã của bạn cho người quen.', socBtn('tab', 'add', 'Thêm bạn'));
+  h += `<div class="soc-l">Đang online · ${on.length}</div>` + (on.length ? on.map(socFriendRow).join('') : '<div class="soc-e sm">Chưa có ai online. Nhắn một câu để hẹn nhau nhé.</div>');
+  return h + (off.length ? `<div class="soc-l">Ngoại tuyến · ${off.length}</div>` + off.map(socFriendRow).join('') : '');
+}
+function socAddHtml() {
+  const v = Soc.v, sec = (t, list, f) => (list.length ? `<div class="soc-l">${t}</div>` + list.map(f).join('') : ''); let h = '';
+  if (Soc.found) h += Soc.found.list.length ? sec('Kết quả · ' + Soc.found.list.length, Soc.found.list.map((p) => Object.assign({}, p, { rel: socRel(p.id) })), (p) => socRow(p, p.rel === 'friend' ? 'Đã là bạn bè' : socSub(p), '', '', socRelBtn(p)))
+    : `<div class="soc-e sm">Không thấy ai tên “${esc(Soc.found.q)}”. Thử gõ ít chữ hơn, hoặc nhập mã 6 ký tự.</div>`;
+  h += sec('Vừa chơi cùng', v.met.map((p) => Object.assign({}, p, { rel: socRel(p.id) })), (p) => socRow(p, socSub(p), '', '', socRelBtn(p)));
+  h += sec('Đã gửi, đang chờ · ' + v.out.length, v.out, (p) => socRow(p, socSub(p), '', '', socBtn('cancel', p.id, 'Huỷ', 'quiet')));
+  h += sec('Đang chặn · ' + v.blocked.length, v.blocked, (p) => socRow(p, 'Không nhắn, không mời được bạn', '', '', socBtn('unblock', p.id, 'Bỏ chặn', 'quiet')));
+  return h || '<div class="soc-e sm">Gõ tên người chơi, hoặc mã 6 ký tự bạn được gửi.<br>Người vừa đấu online với bạn cũng sẽ hiện ở đây.</div>';
+}
+const socRel = (id) => { const v = Soc.v, has = (l) => l.some((p) => p.id === id); return id === profile.id ? 'me' : !v ? 'none' : has(v.friends) ? 'friend' : has(v.in) ? 'in' : has(v.out) ? 'out' : has(v.blocked) ? 'blocked' : 'none'; };
+const socRoomText = (r) => (r.mode === 'boss' ? 'Đấu boss ' + (r.boss || '') + (r.tier ? ' cấp ' + r.tier : '') : (r.mode === '2v2' ? 'Đánh đôi' : 'Đánh đơn') + ' · tới ' + r.points + (r.games > 1 ? ' · 3 ván' : '') + ' · ' + (r.venue < 0 ? 'Sân ngẫu nhiên' : (S.VENUES[r.venue] || S.VENUES[0]).name)) + (r.watch ? ' · vào ngồi xem' : '');
+function socNotesHtml() {
+  const v = Soc.v;
+  const h = Soc.invs.map((i) => `<div class="soc-note new">${socFace(i.from, 'room')}<span class="soc-t"><b>${esc(i.from.name)} mời bạn vào phòng</b><small>${esc(socRoomText(i.room))}</small></span>${socBtn('invYes', i.id, 'Vào')}</div>`).join('') + v.in.map(socReqRow).join('') + v.notes.map((n) => {
+    const who = n.who ? n.who.name : 'Một người chơi', text = n.k === 'acc' ? who + ' đã đồng ý kết bạn' : n.k === 'miss' ? who + ' đã mời bạn vào phòng' : n.title || '';
+    const sub = (n.k === 'miss' ? 'Lời mời đã hết hạn · ' : n.k === 'sys' && n.text ? n.text + ' · ' : '') + socAgo(n.at);
+    return `<div class="soc-note${n.i > Soc.newFrom ? ' new' : ''}"${n.who ? ` role="button" tabindex="0" data-a="card" data-id="${esc(n.who.id)}"` : ''}>${n.who ? socFace(n.who) : icon(/^[a-z]+$/.test(n.icon || '') ? n.icon : 'bell')}<span class="soc-t"><b>${esc(text)}</b><small>${esc(sub)}</small></span></div>`;
+  }).join('');
+  return h || socEmpty('bell', 'Chưa có thông báo', 'Lời mời kết bạn và lời mời vào phòng sẽ nằm ở đây.');
+}
+const SOC_HELLO = ['Chào bạn!', 'Làm một trận không?', 'Đánh hay lắm!'];
+const socHour = (at) => new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+function socChatHtml(f) {
+  const list = Soc.hist[f.id];
+  if (!list) return '<div class="soc-e">Đang tải tin nhắn…</div>';
+  if (!list.length) return `<div class="soc-e">${icon('chat')}<b>Chưa có tin nhắn</b>Gửi ${esc(f.name)} một câu đi.<div class="soc-q">${SOC_HELLO.map((t, i) => `<button type="button" data-a="quick" data-id="${i}">${t}</button>`).join('')}</div></div>`;
+  let day = '', h = '';
+  const today = new Date().toDateString(), yest = new Date(Date.now() - 864e5).toDateString();
+  list.forEach((m, i) => {
+    const d = new Date(m.at).toDateString(), next = list[i + 1];
+    if (d !== day) { day = d; h += `<div class="soc-day">${d === today ? 'Hôm nay' : d === yest ? 'Hôm qua' : new Date(m.at).toLocaleDateString('vi-VN')}</div>`; }
+    h += `<div class="soc-c${m.me ? ' me' : ''}${m.wait ? ' wait' : ''}${m.fail ? ' fail' : ''}"${m.fail ? ` data-a="again" data-id="${esc(m.ref)}" role="button"` : ''}>${esc(m.text)}</div>`;
+    // the time stands under the last message of a run by one person
+    if (m.fail || !next || next.me !== m.me || next.at - m.at > 300000) h += `<span class="soc-at${m.me ? ' me' : ''}">${m.fail ? 'Chưa gửi được · bấm để thử lại' : m.wait ? 'Đang gửi…' : socHour(m.at)}</span>`;
+  });
+  return h;
+}
+const socShown = () => Soc.open && !session && SOC_SCREENS.includes(screen);
+// The panel is built once per view; after that only the parts whose text changed are replaced. The input box is never rebuilt while
+// someone types in it (a rebuilt box would lose the caret and break Vietnamese typing).
+function socPart(id, html) { const el = $(id); if (el && Soc.html[id] !== html) { Soc.html[id] = html; el.innerHTML = html; return true; } return false; }
+function socPaint() {
+  const el = $('soc'), show = socShown();
+  el.classList.toggle('away', !show); $('socScrim').classList.toggle('hidden', !show); document.body.classList.toggle('soc-on', show);
+  for (const [id, n] of [['socBtn', socUn()], ['socBell', socNews()]]) { const b = $(id).querySelector('.soc-n'); b.textContent = socNum(n); b.classList.toggle('hidden', !n); }
+  const un = socUn(), pb = $('pauseBtn'); pb.classList.toggle('soc-has', un > 0); pb.dataset.soc = socNum(un);
+  socRoom(); socInvite();
+  if (!show) return;
+  const f = Soc.chat && socFind(Soc.chat); if (Soc.chat && Soc.v && !f) Soc.chat = null;   // removed as a friend meanwhile
+  const key = f ? 'chat ' + f.id : Soc.tab;
+  if (Soc.key !== key) {
+    Soc.key = key; Soc.html = {};
+    el.innerHTML = f ? `<div class="soc-h chat" id="socHead"></div><div class="soc-m" id="socBody"></div><form class="soc-form soc-send" id="socForm"><input id="socIn" maxlength="${Soc.v.max.text}" placeholder="Nhắn cho ${esc(f.name)}…" autocomplete="off" enterkeyhint="send"><button class="soc-ib" aria-label="Gửi">${icon('send')}</button></form>`
+      : `<div class="soc-h" id="socHead"></div><div class="soc-tabs" id="socTabs"></div>${Soc.tab === 'add' ? `<div style="flex:none;padding:2px 8px 4px"><div class="soc-code"><span>Mã của bạn<b id="socCode"></b></span>${socBtn('copy', '', 'Sao chép', 'quiet')}</div><form class="soc-form" id="socForm"><input id="socIn" maxlength="24" placeholder="Tên hoặc mã người chơi" autocomplete="off" enterkeyhint="search"><button class="soc-ib" aria-label="Tìm">${icon('find')}</button></form></div>` : ''}<div class="soc-b" id="socBody"></div>`;
+    if ($('socForm')) $('socForm').addEventListener('submit', (e) => { e.preventDefault(); if (Soc.chat) socSay($('socIn').value); else socSearch(); });
+  }
+  if (f) {
+    socPart('socHead', `<button type="button" class="soc-ib" data-a="back" aria-label="Quay lại"><b style="font:900 22px/1 var(--display)">‹</b></button>${socFace(f, f.st || 'offline')}<button type="button" class="soc-id" data-a="card" data-id="${esc(f.id)}"><b>${esc(f.name)}</b><small>${esc(socStatus(f))}</small></button>${socPlay(f)}${socIcon('close', '', 'x', 'Đóng')}`);
+    if (socPart('socBody', socChatHtml(f))) $('socBody').scrollTop = 1e6;
+    return;
+  }
+  socPart('socHead', `<b>${socInRoom() ? 'Mời bạn bè' : 'Bạn bè'}</b>${socIcon('close', '', 'x', 'Thu gọn')}`);
+  socPart('socTabs', [['list', 'Bạn bè', un], ['add', 'Thêm bạn', 0], ['notes', 'Thông báo', socNews()]].map(([k, t, n]) => `<button type="button" data-a="tab" data-id="${k}" class="${Soc.tab === k ? 'on' : ''}">${t}${socBadge(n)}</button>`).join(''));
+  if (!Soc.v || !Net.ok) { socPart('socBody', socEmpty('globe', 'Đang kết nối…', 'Danh sách bạn hiện ra khi có mạng.')); return; }
+  if (Soc.tab === 'add') socPart('socCode', esc(Soc.v.code));
+  const b = $('socBody'), top = b.scrollTop; if (socPart('socBody', Soc.tab === 'add' ? socAddHtml() : Soc.tab === 'notes' ? socNotesHtml() : socListHtml())) b.scrollTop = top;
+  if (Soc.tab === 'notes' && Soc.v.notes.length && Soc.v.notes[0].i > Soc.v.seen) { Soc.v.seen = Soc.v.notes[0].i; socDo('seen'); socPaint(); }
+}
+function socOpen(tab, chat) {
+  Soc.open = true; if (tab === 'notes' && Soc.tab !== 'notes' && Soc.v) Soc.newFrom = Soc.v.seen;
+  Soc.tab = tab || Soc.tab; Soc.chat = chat || null; if (socWide.matches) store.set('sp.socOpen', 1);
+  if (chat) socDo('open', { id: chat });
+  if (!SOC_SCREENS.includes(screen)) go('home'); else socPaint();
+  if (chat && !isTouch && $('socIn')) $('socIn').focus();
+}
+function socClose() { Soc.open = false; Soc.chat = null; if (socWide.matches) store.set('sp.socOpen', 0); if ($('soc').contains(document.activeElement)) document.activeElement.blur(); socPaint(); }
+function socSay(text) {
+  text = String(text).trim(); const id = Soc.chat; if (!text || !id) return;
+  if (!Net.ok) { toast('Đang mất kết nối', 'Có mạng lại rồi gửi nhé'); return; }
+  const ref = 'r' + Math.random().toString(36).slice(2, 9); (Soc.hist[id] = Soc.hist[id] || []).push({ n: 0, me: true, at: Date.now(), text, ref, wait: true });
+  socDo('say', { to: id, text, ref }); $('socIn').value = ''; socPaint(); $('socBody').scrollTop = 1e6;
+}
+function socSearch() { const q = $('socIn').value.trim(); if (q.length < 2) { toast('Gõ ít nhất 2 chữ', '', 'find'); return; } if (needNet()) socDo('find', { q }); if (isTouch) $('socIn').blur(); }
+// invite: into the room I am in, or into a new private room made for it
+function socInviteTo(id) {
+  if (!needNet()) return;
+  if (Net.room) { socDo('invite', { id }); return; }
+  Soc.want = id; $('roomChat').innerHTML = ''; Net.send(Object.assign({ t: 'createRoom' }, createOpts, { open: false }));
+}
+function socJoined() { $('socCard').classList.add('hidden'); $('venueSheet').classList.add('hidden'); if (!socWide.matches) { Soc.open = false; Soc.chat = null; } }
+const socCopy = (text, what) => (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(() => toast('Đã sao chép ' + what, text, 'check'), () => toast(what[0].toUpperCase() + what.slice(1), text));
+function socAct(a, id, el) {
+  if (el && el.disabled) return;
+  Sound.init(); Sound.boop();
+  if (a === 'close') socClose();
+  else if (a === 'back') { Soc.chat = null; socPaint(); }
+  else if (a === 'tab') socOpen(id);
+  else if (a === 'chat') { if (session) return; $('socCard').classList.add('hidden'); socOpen('list', id); }
+  else if (a === 'card') { Soc.ask = null; socDo('card', { id }); }
+  else if (a === 'copy') socCopy(Soc.v ? Soc.v.code : '', 'mã của bạn');
+  else if (a === 'quick') socSay(SOC_HELLO[+id] || '');
+  else if (a === 'again') { const l = Soc.hist[Soc.chat] || [], i = l.findIndex((m) => m.ref === id); if (i >= 0) { const t = l[i].text; l.splice(i, 1); socSay(t); } }
+  else if (a === 'inv') { if (Soc.card && !$('socCard').classList.contains('hidden')) $('socCard').classList.add('hidden'); socInviteTo(id); }
+  else if (a === 'join') { const f = socFind(id); if (f && f.code && needNet()) { $('roomChat').innerHTML = ''; socJoined(); Net.send({ t: 'joinRoom', code: f.code }); } }
+  else if (a === 'invYes' || a === 'invNo') {
+    if (a === 'invYes') { if (socPlaying()) return; if (session) { $('over').classList.add('hidden'); const watch = session.kind === 'watch'; endSession(); if (watch) Net.send({ t: 'unspectate' }); go('online'); } $('roomChat').innerHTML = ''; socJoined(); }
+    Soc.invs = Soc.invs.filter((i) => i.id !== id); socDo(a, { id }); socPaint();
+  } else if (a === 'askRemove' || a === 'askBlock' || a === 'askNo') { Soc.ask = a === 'askNo' ? null : a; socCard(); }
+  else if (a === 'remove' || a === 'block') { socDo(a, { id }); $('socCard').classList.add('hidden'); toast(a === 'block' ? 'Đã chặn' : 'Đã xoá khỏi danh sách bạn', Soc.card ? Soc.card.name : ''); }
+  else if (['add', 'cancel', 'yes', 'no', 'unblock'].includes(a) && needNet()) { socDo(a, { id }); if (Soc.card && Soc.card.id === id) $('socCard').classList.add('hidden'); if (a === 'yes') { const p = Soc.v && Soc.v.in.find((x) => x.id === id); if (p) toast('Đã thành bạn bè', p.name, 'check'); } }
+}
+// ---- profile card: the look of my own profile page, with what the server says about the other player
+const socCups = (p) => (!p.cupList ? '' : p.cupList.length ? `<div class="soc-cups">${p.cupList.map((c) => `<span title="${esc(c.name)}"><img src="${tourTrophy(c.k)}" alt="${esc(c.name)}">${c.n > 1 ? `<em>×${c.n}</em>` : ''}</span>`).join('')}</div>` : '<p class="soc-cups none">Tủ cúp còn trống</p>');
+function socCard() {
+  const p = Soc.card; if (!p) return;
+  const st = p.rel === 'friend' ? (p.st || 'offline') : '', f = p.rel === 'friend' ? Object.assign({}, p, socFind(p.id)) : p, busy = f.st === 'match' || f.st === 'watch';
+  const stats = [['Sức mạnh', fmtN(p.power)], ['Cấp', p.lv], p.cups === undefined ? ['Boss đã hạ', p.boss + '/' + p.bossOf] : ['Cúp giải đấu', p.cups], ['Trận online', fmtN(p.played)], ['Thắng online', fmtN(p.wins)], ['Tỉ lệ thắng', (p.played ? Math.round(p.wins / p.played * 100) : 0) + '%']];
+  const rel = socRel(p.id), here = socHere(p.id), id = p.id;
+  const act = rel === 'me' ? '' : rel === 'friend' ? `<div class="soc-act">${session ? '' : here ? socBtn('', id, 'Đang cùng phòng', '', true) : Soc.sent.has(id) ? socBtn('', id, 'Đã mời', '', true) : socBtn('inv', id, icon('play') + 'Mời chơi', '', !socOnline(f) || busy)}${socBtn('chat', id, icon('chat') + 'Nhắn tin', 'quiet' + (session ? ' one' : ''), !!session)}</div>`
+    : `<div class="soc-act">${rel === 'in' ? socBtn('yes', id, icon('check') + 'Đồng ý kết bạn') + socBtn('no', id, 'Không', 'quiet') : rel === 'out' ? socBtn('cancel', id, 'Huỷ lời mời kết bạn', 'quiet one') : rel === 'blocked' ? socBtn('unblock', id, 'Bỏ chặn', 'quiet one') : socBtn('add', id, icon('uadd') + 'Kết bạn', 'one')}</div>`;
+  const more = rel === 'me' || rel === 'blocked' ? '' : Soc.ask ? `<div class="soc-ask">${Soc.ask === 'askBlock' ? `Chặn ${esc(p.name)}? Hai bên không còn là bạn, không nhắn và không mời nhau được. Người đó không được báo.` : `Xoá ${esc(p.name)} khỏi danh sách bạn?`}<div>${socBtn('askNo', id, 'Thôi', 'quiet')}${socBtn(Soc.ask === 'askBlock' ? 'block' : 'remove', id, Soc.ask === 'askBlock' ? 'Chặn' : 'Xoá bạn')}</div></div>`
+    : `<div class="soc-more">${rel === 'friend' ? `<button type="button" data-a="askRemove" data-id="${esc(id)}">Xoá bạn</button>` : ''}<button type="button" data-a="askBlock" data-id="${esc(id)}">Chặn</button></div>`;
+  $('socCardBody').innerHTML = `<div class="cd"><div class="pf-top"><span class="pf-face">${faceImg(p.char)}</span><div class="pf-id"><b>${esc(p.name)}</b><small>${esc(charById(p.char).name)} · mã ${esc(p.code)}${p.title ? `<br><em class="soc-ttl">${icon('medal')}${esc(p.title)}${p.pts ? ' · ' + fullN(p.pts) + ' điểm' : ''}</em>` : ''}</small>${st ? `<span class="st"><i class="${f.st || 'offline'}"></i>${esc(socStatus(f))}</span>` : ''}</div></div>` +
+    `<div class="stat-grid">${stats.map(([k, v]) => `<div class="stat"><b>${v}</b><small>${k}</small></div>`).join('')}</div>${socCups(p)}<div class="side2">${Soc.ask ? '' : act}${more}</div></div>`;
+  $('socCard').classList.remove('hidden');
+}
+// ---- the invitation card at the top of the screen; it waits while a match is being played
+function socInvite() {
+  const el = $('socInv'), now = performance.now(); Soc.invs = Soc.invs.filter((i) => i.until > now);
+  const v = !socPlaying() && ['tourCut', 'tourOpen', 'tourVs'].every((x) => $(x).classList.contains('hidden')) && Soc.invs[Soc.invs.length - 1]; el.classList.toggle('hidden', !v); if (!v) { Soc.html.inv = ''; return; }
+  if (Soc.html.inv === v.id) return; Soc.html.inv = v.id;
+  el.innerHTML = `<div class="in">${socFace(v.from, 'room')}<span class="soc-t"><b>${esc(v.from.name)} mời bạn vào phòng</b><small>${esc(socRoomText(v.room))}</small></span></div><div class="bt">${socBtn('invNo', v.id, 'Để sau', 'quiet')}${socBtn('invYes', v.id, 'Vào phòng')}</div><div class="tm"></div>`;
+  const t = el.querySelector('.tm'), left = v.until - now; t.style.transform = `scaleX(${left / 60000})`; void t.offsetWidth; t.style.transition = `transform ${left}ms linear`; t.style.transform = 'scaleX(0)';
+}
+// ---- waiting rooms: friends to invite, and a profile button on the other players
+function socRoom() {
+  const r = Net.room; if (!r || (screen !== 'room' && screen !== 'bossroom')) return;
+  const on = Soc.v ? Soc.v.friends.filter((f) => socOnline(f) && !socHere(f.id)).sort(socSort) : [], free = on.filter((f) => f.st !== 'match' && f.st !== 'watch');
+  const html = `<h4>${icon('users')}Mời bạn bè <small>${free.length ? free.length + ' người rảnh' : ''}</small><button type="button" class="pill sm" data-a="tab" data-id="${Soc.v && Soc.v.friends.length ? 'list' : 'add'}">${Soc.v && Soc.v.friends.length ? 'Tất cả' : 'Thêm bạn'}</button></h4>` +
+    (free.length ? `<div class="ls">${free.slice(0, 12).map((f) => `<span class="one" data-a="card" data-id="${esc(f.id)}">${socFace(f, f.st)}<b>${esc(f.name)}</b>${socPlay(f)}</span>`).join('')}</div>` : `<p>${Soc.v && Soc.v.friends.length ? 'Chưa có bạn nào rảnh lúc này.' : 'Kết bạn để mời nhau chỉ bằng một lần bấm.'}</p>`);
+  const id = screen === 'room' ? 'roomInv' : 'bossInv', el = $(id); if (el.dataset.h !== html) { el.dataset.h = html; const l = el.querySelector('.ls'), x = l ? l.scrollLeft : 0; el.innerHTML = html; if (x && el.querySelector('.ls')) el.querySelector('.ls').scrollLeft = x; }
+  const others = r.slots.filter((s) => s && s.id !== profile.id), box = $(screen === 'room' ? 'roomTeams' : 'bossRoomBody');
+  box.querySelectorAll('.slot.other').forEach((s, i) => { if (others[i] && !s.querySelector('.soc-who')) s.insertAdjacentHTML('beforeend', `<button type="button" class="soc-who" data-a="card" data-id="${esc(others[i].id)}" aria-label="Hồ sơ" title="Hồ sơ">${icon('user')}</button>`); });
+}
+// go() calls this after it has drawn a screen
+function socScreen(name) {
+  if ((name === 'room' || name === 'bossroom') && document.body.dataset.scr !== name && !Soc.chat) Soc.tab = 'list';   // a waiting room opens on the friends to invite
+  document.body.dataset.scr = name; $('overSoc').innerHTML = ''; $('socCard').classList.add('hidden');
+  if (!socWide.matches) { Soc.open = false; Soc.chat = null; } else Soc.open = store.get('sp.socOpen', 1) !== 0;
+  socPaint();
+}
+function socMsg(msg) {
+  const v = Soc.v, f = msg.id && socFind(msg.id);
+  switch (msg.k) {
+    case 'state': if (!v) Soc.newFrom = msg.seen; Soc.v = msg; Soc.on = true; $('pfCode').innerHTML = icon('uadd') + 'Mã kết bạn <b>' + esc(msg.code) + '</b>'; if (Soc.card && !$('socCard').classList.contains('hidden')) socCard(); break;
+    case 'pres': { const o = socFind(msg.who.id); if (o) { for (const k of ['mode', 'code', 'seen']) delete o[k]; Object.assign(o, msg.who); if (Soc.card && Soc.card.id === o.id && !Soc.ask && !$('socCard').classList.contains('hidden')) socCard(); } break; }
+    case 'req': if (!session && !socShown()) toast(msg.who.name, 'muốn kết bạn với bạn', 'uadd'); break;
+    case 'ok': if (!session) toast(msg.text, msg.sub, 'check'); break;
+    case 'found': Soc.found = msg; break;
+    case 'card': Soc.card = msg.who; socCard(); break;
+    case 'people': $('overSoc').innerHTML = msg.list.map((p) => socRow(p, socSub(p), '', '', p.rel === 'none' ? socBtn('add', p.id, 'Kết bạn') : p.rel === 'in' ? socBtn('yes', p.id, 'Đồng ý kết bạn') : '')).join(''); break;
+    case 'chat': Soc.hist[msg.id] = msg.list.concat((Soc.hist[msg.id] || []).filter((m) => m.fail)); break;
+    case 'msg': {
+      const l = Soc.hist[msg.id], m = msg.m, i = l && m.ref ? l.findIndex((x) => x.ref === m.ref) : -1;
+      if (i >= 0) l[i] = m; else if (l && !l.some((x) => x.n === m.n)) l.push(m);
+      if (!f) break;
+      f.last = m.text.slice(0, 60); f.lastAt = m.at;
+      if (m.me) break;
+      if (socShown() && Soc.chat === msg.id && !document.hidden) socDo('read', { id: msg.id });
+      else { f.un++; if (!session && Date.now() - (Soc.toastAt[msg.id] || 0) > 6000) { Soc.toastAt[msg.id] = Date.now(); toast(f.name, m.text.slice(0, 80), 'chat'); Sound.pop(); } }
+      break;
+    }
+    case 'read': if (f) f.un = 0; break;
+    case 'seen': if (v) v.seen = Math.max(v.seen, msg.i); break;
+    case 'inv': Soc.invs = Soc.invs.filter((i) => i.from.id !== msg.from.id).concat([Object.assign({}, msg, { until: performance.now() + msg.left })]); if (!session) Sound.pop(); break;
+    case 'invGone': Soc.invs = Soc.invs.filter((i) => i.id !== msg.id); break;
+    case 'invSent': Soc.sent.set(msg.to, performance.now() + msg.left); break;
+    case 'invDone': { const o = socFind(msg.to); Soc.sent.delete(msg.to); if (o && !session && msg.why === 'no') toast(o.name + ' để sau nhé', '', 'clock'); else if (o && !session && msg.why === 'late') toast(o.name + ' chưa trả lời', 'Bạn mời lại được rồi', 'clock'); break; }
+    case 'err': { const l = msg.chat && Soc.hist[msg.chat], m = l && msg.ref && l.find((x) => x.ref === msg.ref); if (m) { m.wait = false; m.fail = true; } toast(msg.text); break; }
+  }
+  socPaint();
+}
+{ const other = Net.onMsg;   // every other message first does what it always did
+  Net.onMsg = function (msg) {
+    if (msg.t === 'soc') { socMsg(msg); return; }
+    other.call(this, msg);
+    if (msg.t === 'welcome') { Soc.hist = {}; Soc.invs = []; Soc.sent.clear(); socDo('on'); if (Soc.chat) socDo('open', { id: Soc.chat }); }
+    else if (msg.t === 'start') { $('overSoc').innerHTML = ''; Soc.want = null; if (msg.you >= 0) socDo('people'); }
+    else if (msg.t === 'room' || msg.t === 'kicked') { if (msg.room && Soc.want) { socDo('invite', { id: Soc.want }); Soc.want = null; } socPaint(); }
+    else if (msg.t === 'wallet') socRoom();
+  };
+  $('overAch').insertAdjacentHTML('afterend', '<div id="overSoc"></div>');
+  $('pfXp').parentElement.insertAdjacentHTML('afterend', '<button type="button" class="pill" id="pfCode">Mã kết bạn</button>');   // on my own profile page
+  $('pfCode').onclick = () => { Sound.boop(); if (Soc.v) socCopy(Soc.v.code, 'mã của bạn'); };
+  for (const id of ['soc', 'socCard', 'socInv', 'roomInv', 'bossInv', 'roomTeams', 'bossRoomBody', 'overSoc']) {
+    const hit = (e) => { const b = e.target.closest('[data-a]'); if (!b || !$(id).contains(b)) return; e.preventDefault(); e.stopPropagation(); socAct(b.dataset.a, b.dataset.id, b); };
+    $(id).addEventListener('click', hit, true);   // capture: a profile button on a seat must not also ask to trade seats
+    $(id).addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.getAttribute && e.target.getAttribute('role') === 'button' && e.target.dataset.a) hit(e); });
+  }
+  $('socBtn').onclick = () => { Sound.init(); Sound.boop(); if (socShown() && Soc.tab === 'list' && !Soc.chat) socClose(); else socOpen('list'); };
+  $('socBell').onclick = () => { Sound.init(); Sound.boop(); if (socShown() && Soc.tab === 'notes' && !Soc.chat) socClose(); else socOpen('notes'); };
+  $('socScrim').onclick = socClose; $('socCardX').onclick = () => { Sound.boop(); $('socCard').classList.add('hidden'); };
+  $('socCard').addEventListener('click', (e) => { if (e.target === $('socCard')) $('socCard').classList.add('hidden'); });
+  document.addEventListener('keydown', (e) => { if (e.key !== 'Escape') return; if (!$('socCard').classList.contains('hidden')) { $('socCard').classList.add('hidden'); e.stopPropagation(); } else if (!session && socShown() && !socWide.matches) socClose(); }, true);
+  document.addEventListener('visibilitychange', () => { const f = !document.hidden && socShown() && Soc.chat && socFind(Soc.chat); if (f && f.un) socDo('read', { id: f.id }); });
+  if (socWide.addEventListener) socWide.addEventListener('change', () => { Soc.open = socWide.matches && store.get('sp.socOpen', 1) !== 0; socPaint(); });
+  if (window.visualViewport) { const kb = () => document.documentElement.style.setProperty('--soc-kb', Math.max(0, Math.round(innerHeight - visualViewport.height - visualViewport.offsetTop)) + 'px'); visualViewport.addEventListener('resize', kb); visualViewport.addEventListener('scroll', kb); }
+  let was = false, tick = 0;
+  setInterval(() => {   // invitations that ran out, a lost connection, "5 phút trước"
+    const now = performance.now(); let hit = was !== Net.ok || ++tick % 30 === 0; was = Net.ok;
+    if (!Net.ok) for (const id in Soc.hist) for (const m of Soc.hist[id]) if (m.wait) { m.wait = false; m.fail = true; hit = true; }
+    for (const [id, t] of Soc.sent) if (now > t) { Soc.sent.delete(id); hit = true; }
+    if (Soc.invs.length) hit = true;
+    if (hit && !session) socPaint();
+  }, 1000);
+}
 
 let onTab = 'play';
 const createOpts = { mode: '1v1', points: 11, games: 1, venue: -1, open: true };
@@ -9843,7 +10082,7 @@ function showTab() {
   if (onTab === 'rooms') { Net.send({ t: 'lobby' }); renderLobby(); }
 }
 $('crVenue').onchange = (e) => { createOpts.venue = +e.target.value; };
-const needNet = () => { if (!Net.ok) { toast('Chưa kết nối được server', 'Chạy "node server.js" rồi mở http://localhost:3040'); Net.connect(); return false; } return true; };
+const needNet = () => { if (!Net.ok) { toast('Chưa kết nối được máy chủ', 'Kiểm tra mạng rồi thử lại. Trong lúc chờ, bạn vẫn đấu với bot được.'); Net.connect(); return false; } return true; };
 $('quickBtn').onclick = () => { if (needNet()) Net.send({ t: 'quick' }); };
 $('stopSearch').onclick = () => Net.send({ t: 'unquick' });
 $('createRoom').onclick = () => { if (needNet()) { $('roomChat').innerHTML = ''; Net.send(Object.assign({ t: 'createRoom' }, createOpts)); } };
@@ -11362,7 +11601,7 @@ const bossInfo = () => (wallet && wallet.boss) || null;
 const hex6 = (n) => '#' + (n >>> 0).toString(16).padStart(6, '0');
 const roomScreen = () => (Net.room && Net.room.mode === 'boss' ? 'bossroom' : 'room');
 let lastViewBoss = false;                                   // the last match shown was a boss fight (where "back" leads)
-const netBack = () => (Net.room ? roomScreen() : lastViewBoss ? 'boss' : 'online');
+const netBack = () => (Net.room ? roomScreen() : lastViewTour ? 'tour' : lastViewBoss ? 'boss' : 'online');
 
 // ---- the boss model (stage 2: its own look). a: an athlete (or a slot) with .char, .hand, .boss (the descriptor) and .scale
 // buildCharacter of the species with the boss's coat, scaled as a whole (PLAYER_SCALE x a.scale) - untouched, so the fit memo and
@@ -11904,6 +12143,492 @@ function bossRewardAfter(grant) {
   setTimeout(() => { if (session !== mine) return;
     if (d.kind === 'item' && !d.dup) gotPop({ title: 'Rương boss cho bạn một món mới', items: [it] }); else chestPop(d); }, 900);
 }
+
+// ================================================================ tournaments (apply-tour-client.py)
+// A circuit of five tournaments (economy.js, TOURS). Every match runs on the server: the player's own like an online match, the bot
+// matches as matches one can watch. The server keeps the draw and pays the reward; this code only shows what the server says
+// (wallet.tour = the circuit and this week's rewards, tourState = the run in progress).
+// Screens: circuit (posters) -> event page -> opening (title card, draw) -> run page (next match, road to the cup, groups, bracket)
+//          -> walk-on card -> match -> ... -> ceremony (3D) -> reward -> trophy cabinet.
+let lastViewTour = false;                                   // the last match shown was a bracket match (where "back" leads)
+let tourState = null, tourPage = 'auto', tourCut = null, tourAsked = 0, tourArm = null, tourSeenKey = '', tourCutSeen = store.get('sp.tourCut', 0);
+let tourDrawSeen = store.get('sp.tourDraw', 0), tourKoSeen = store.get('sp.tourKo', 0), tourZoom = store.get('sp.tourZoom', 0), tourVsT = null, tourRankData = null;
+let tourTab = '', tourGrp = 0, tourPhaseKey = '', tourMode = '', tourRnd = -1, tourEv = '', tourOpenT = [], tourTickN = 0, tourSeasonSeen = store.get('sp.tourSeason', '');
+const TOUR_PLACE = ['', 'Vô địch', 'Á quân', 'Hạng ba', 'Hạng tư', 'Dừng bước', 'Dừng ở vòng bảng'];
+const tourInfo = () => (wallet && wallet.tour) || null;
+const tourDef = (k) => { const ti = tourInfo(); return (ti && ti.list.find((t) => t.id === k)) || null; };
+const tourChestName = (id) => (((wallet && wallet.chests) || []).find((c) => c.id === id) || { name: 'Rương' }).name;
+const tourEntName = (e) => (e.me ? profile.name : e.n);
+const tourArt = (k) => `art/tour-${k}.jpg`, tourArena = (k) => `art/tour-s${k[1]}.jpg`, tourTrophy = (k) => `art/tour-t${k[1]}.webp`;   // poster with crest, wide arena, cut-out trophy
+const tourCrest = (k) => `<span class="t-crest" style="background-image:url(${tourArt(k)})"></span>`;
+const tourRewardHtml = (r) => `<span class="tr-amt">${cashIcon('gold')}${fullN(r.gold)}</span><span class="tr-amt">${cashIcon('gems')}${r.gems}</span>` + (r.chest ? `<span class="tr-amt"><span class="chest t${+r.chest[1]} mini"><i></i></span>${esc(tourChestName(r.chest))}</span>` : '');
+// order of play: matches are numbered in draw order; the late rounds are on the centre court (the server says which)
+const tourCourt = (run, i) => (run.centre && run.centre[i] ? 'Sân trung tâm' : 'Sân ' + (i % 4 + 1));
+const tourMatchTag = (run, i) => `Trận ${i + 1} · ${tourCourt(run, i)}`;
+const tourFmt = (run, d, i) => (run.games[i] > 1 ? 'đánh 3 ván thắng 2' : 'một ván ' + d.points + ' điểm');
+const tourLow = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+// results of an entrant so far, oldest first: match indices
+const tourPlayed = (run, e) => run.res.map((r, i) => i).filter((i) => run.res[i] && run.pairs[i] && run.pairs[i].includes(e)).sort((a, b) => run.ord[a] - run.ord[b] || a - b);
+const tourWon = (run, i, e) => run.pairs[i][run.res[i].w] === e;
+const tourForm = (run, e) => { const L = tourPlayed(run, e).slice(-5); return L.length ? `<span class="t-form">${L.map((i) => (tourWon(run, i, e) ? '<i class="w">T</i>' : '<i class="l">B</i>')).join('')}</span>` : ''; };
+const tourTitleOf = (pts) => { const ti = tourInfo(), R = (ti && ti.ranks) || [[0, 'Tân binh']]; let k = 0; while (k + 1 < R.length && pts >= R[k + 1][0]) k++; const nx = R[k + 1] || null; return { k, name: R[k][1], next: nx ? nx[1] : '', need: nx ? nx[0] - pts : 0, part: nx ? (pts - R[k][0]) / (nx[0] - R[k][0]) : 1 }; };
+const tourSeasonOf = () => { const ti = tourInfo(); return (ti && ti.season) || null; };
+// a season reward without its empty parts
+const tourPayHtml = (r) => (r.gold ? `<span class="tr-amt">${cashIcon('gold')}${fullN(r.gold)}</span>` : '') + (r.gems ? `<span class="tr-amt">${cashIcon('gems')}${r.gems}</span>` : '') + (r.chest ? `<span class="tr-amt"><span class="chest t${+r.chest[1]} mini"><i></i></span>${esc(tourChestName(r.chest))}</span>` : '');
+// what the present title pays when the season ends; full: also what the next title would pay
+function tourSeasonPay(pts, full) {
+  const Z = tourSeasonOf(), q = tourTitleOf(pts), L = Z && Z.rewards; if (!L || !L[q.k]) return '';
+  return `<div class="t-pay"><p><small>${pts > 0 ? 'Hết mùa bạn nhận' : 'Có điểm là hết mùa nhận'}</small>${tourPayHtml(L[q.k])}</p>${full && q.next && L[q.k + 1] ? `<p><small>Lên ${esc(q.next)}</small>${tourPayHtml(L[q.k + 1])}</p>` : ''}</div>`;
+}
+const tourTitleBar = (pts) => { const q = tourTitleOf(pts), Z = tourSeasonOf(); return `<div class="t-rank r${q.k}"><i>${icon('medal')}</i><div><p><b>${esc(q.name)}</b>${Z ? `<em>${esc(Z.name)} · ${Z.daysLeft > 1 ? 'còn ' + Z.daysLeft + ' ngày' : 'ngày cuối'}</em>` : ''}</p><span><u style="width:${Math.round(q.part * 100)}%"></u></span><small>${fullN(pts)} điểm xếp hạng${q.next ? ` · còn ${fullN(q.need)} điểm tới ${esc(q.next)}` : ' · bậc cao nhất'}</small></div></div>`; };
+// what the player's next match decides
+function tourStake(run) {
+  const i = run.mine; if (i < 0) return '';
+  if (run.f === 'de') return i === 14 ? 'Hai bên cùng thua một trận. Người thắng trận này nâng cúp.' : i === 13 ? (run.pairs[13][0] === 0 ? 'Thắng: vô địch. Thua: còn trận quyết định, vì bạn chưa thua trận nào.' : 'Thắng: đấu thêm trận quyết định. Thua: á quân.') : i === 12 ? 'Thắng: vào chung kết tổng. Thua: hạng ba.' : i === 11 ? 'Thắng: vào chung kết nhánh thua. Thua: dừng bước ở hạng tư.' : i === 6 ? 'Thắng: vào thẳng chung kết tổng. Thua: xuống chung kết nhánh thua.' : i < 6 ? 'Thắng: đi tiếp ở nhánh thắng. Thua: xuống nhánh thua, vẫn còn cơ hội.' : 'Thắng: đi tiếp. Thua: dừng bước.';
+  if (i < run.B) {
+    const c = run.sc || {};
+    if (c.now === 'in') return 'Đã chắc suất đi tiếp. Trận này tranh ngôi nhất bảng.';
+    if (c.now === 'out') return 'Hết cơ hội đi tiếp. Trận này đấu vì danh dự.';
+    if (c.win === 'in') return c.lose === 'out' ? 'Thắng: đi tiếp. Thua: dừng bước.' : 'Thắng: chắc suất đi tiếp. Thua: chờ kết quả trận khác.';
+    if (c.lose === 'out') return 'Phải thắng mới còn cơ hội đi tiếp.';
+    return 'Hai người đứng đầu bảng đi tiếp.';
+  }
+  const st = run.stage[i], cols = run.tree[0].cols, k = cols.findIndex((C) => C.m.includes(i));
+  return i === run.res.length - 1 ? 'Người thắng nâng cúp.' : st === 'Tranh hạng ba' ? 'Trận tranh huy chương đồng.' : st === 'Bán kết' ? 'Thắng: vào chung kết. Thua: tranh hạng ba.' : `Thắng: vào ${tourLow(cols[k + 1] ? cols[k + 1].name : 'Chung kết')}. Thua: dừng bước.`;
+}
+// ---- whole figures (the real 3D model in what it wears), drawn once with the small portrait renderer; the face stands in until then
+const tourFigs = new Map(), tourFigQ = [];
+function tourFig(e, me) {
+  const id = me ? profile.char : e.c, hand = me ? settings.hand : e.h, gear = me ? myGear(profile.char) : (e.g || []), key = [id, hand, me ? 1 : 0].concat(gear).join('|'), u = tourFigs.get(key);
+  if (u === undefined && !tourFigQ.some((q) => q.key === key)) { tourFigQ.push({ key, id, hand, gear, me }); if (tourFigQ.length === 1) setTimeout(tourFigDrain, 60); }
+  return `<img class="t-fig" data-fig="${esc(key)}" alt="" src="${u || portraitCache.get(id) || BLANK_IMG}">`;
+}
+function tourFigDrain() {
+  const q = tourFigQ[0]; if (!q) return;
+  if (session && !session.over) { tourFigQ.length = 0; return; }   // never during a match
+  let url = '';
+  try {
+    if (!portraitR) renderPortrait('cat');
+    const W = 300, H = 340, mdl = buildCharacter(charById(q.id), q.me ? 0xff7a59 : 0x6b8cff, 1, q.hand, q.gear, true);
+    scene.remove(mdl.root); portraitScene.add(mdl.root); mdl.root.rotation.y = q.me ? 0.4 : -0.4; setArm(mdl, 'arm', mdl.fitReady || POSE.ready, 0, 0); mdl.root.updateMatrixWorld(true);
+    const box = new THREE.Box3(); mdl.root.traverse((o) => { if (!o.isMesh || !o.visible || o.userData.isOutline) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(o.geometry.boundingBox.clone().applyMatrix4(o.matrixWorld)); });
+    const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3()), dist = Math.max(sz.y / 2, sz.x / 2 * H / W) * 1.06 / Math.tan(THREE.MathUtils.degToRad(12));
+    portraitCam.aspect = W / H; portraitCam.updateProjectionMatrix(); portraitR.setSize(W, H, false);
+    portraitCam.position.set(c.x, c.y + dist * 0.06, c.z + dist); portraitCam.lookAt(c); portraitR.render(portraitScene, portraitCam);
+    url = portraitR.domElement.toDataURL('image/png');
+    portraitScene.remove(mdl.root); disposeTree(mdl.root);
+  } catch (err) { console.warn('figure', q.id, err); }
+  if (portraitR) { portraitCam.aspect = 1; portraitCam.updateProjectionMatrix(); portraitR.setSize(176, 176, false); }
+  if (tourFigs.size > 14) tourFigs.delete(tourFigs.keys().next().value);
+  tourFigs.set(q.key, url); tourFigQ.shift();
+  if (url) document.querySelectorAll('img.t-fig').forEach((im) => { if (im.dataset.fig === q.key) im.src = url; });
+  if (tourFigQ.length) setTimeout(tourFigDrain, 60);
+}
+const tourPre = {};
+const tourPreload = (k) => Promise.race([Promise.all([tourArena(k), tourTrophy(k), 'art/tour-back.jpg'].map((u) => tourPre[u] || (tourPre[u] = new Promise((r) => { const im = new Image(); im.onload = im.onerror = r; im.src = u; })))), new Promise((r) => setTimeout(r, 2500))]);
+function tourPlaceText(run) {
+  if ((run.place >= 1 && run.place <= 4) || run.place === 6) return TOUR_PLACE[run.place];
+  let last = -1; for (let i = 0; i < run.res.length; i++) { const q = run.pairs[i], r = run.res[i]; if (q && r && q.includes(0) && q[r.w] !== 0) last = i; }   // the defeat that ended the run
+  return last >= 0 ? 'Dừng bước ở ' + run.stage[last].toLowerCase() : 'Dừng bước';
+}
+function tourNetPaint(text, ok) { const el = $('tourNet'); if (el) { el.textContent = text; el.classList.toggle('ok', !!ok); } if (screen === 'tour' && !session && !tourCut) renderTour(); }
+function tourHomeLine() {
+  const el = $('homeTour'); if (!el) return;
+  const run = tourState && tourState.run, d = run && !run.done ? tourDef(run.k) : null, ti = tourInfo();
+  const cups = Math.max(tour.cups || 0, ti ? ti.list.reduce((a, t) => a + (t.cups || 0), 0) : 0);
+  el.textContent = d ? `Đang đấu ${d.name}${run.mine >= 0 ? ' · ' + run.stage[run.mine] : ''}` : cups ? `${cups} cúp · 5 giải từ phường tới thế giới` : '5 giải từ phường tới thế giới';
+}
+function onTour(msg) {
+  if (msg.t === 'tourRank') { tourRankData = msg; if (!$('tourCab').classList.contains('hidden')) tourCabPaint(); return; }
+  tourState = msg; tourHomeLine();
+  if (screen === 'tour' && !session && !tourCut) renderTour();
+}
+function renderTour() {
+  const body = $('tourBody'); if (!body) return;
+  const ti = tourInfo(), online = Net.ok, run = tourState && tourState.run;
+  { const el = $('tourNet'); if (el && !el.textContent.trim()) { el.textContent = online ? '● Online' : 'Đang kết nối…'; el.classList.toggle('ok', online); } }
+  const off = online ? '' : '<div class="boss-off">Giải đấu chạy trên máy chủ nên cần kết nối. Chưa kết nối được, đang thử lại…</div>';
+  if (online && !tourState && Date.now() - tourAsked > 3000) { tourAsked = Date.now(); Net.send({ t: 'tourInfo' }); }
+  if (!ti || !tourState) { $('tourTitle').textContent = 'Giải đấu'; $('tourCrest').style.backgroundImage = ''; body.className = ''; body.innerHTML = off + `<p class="tiny">${wallet && online && !ti ? 'Máy chủ này chưa có Giải đấu.' : 'Đang chờ máy chủ…'}</p>`; return; }
+  const active = !!run && !(run.done && run.claimed);   // a run that still needs the player: matches to play or watch, or a reward to settle
+  if (run && run.done && tourCutSeen !== run.id) { tourCutStart(run); return; }   // placings just settled: the ceremony (once per run on this device), then the reward menu
+  if (tourEv && !ti.list.some((t) => t.id === tourEv)) tourEv = '';
+  const onRun = !tourEv && run && tourDef(run.k) && (tourPage === 'run' || (tourPage === 'auto' && active)), sk = tourEv || (onRun ? run.k : '');
+  $('s-tour').style.backgroundImage = sk ? `linear-gradient(rgba(8,24,30,.1),rgba(8,24,30,.45)),url(${tourArena(sk)})` : '';   // every tournament has its own arena
+  if (tourEv) tourRenderEvent(body, off, tourDef(tourEv), run);
+  else if (onRun) {
+    tourRenderRun(body, off, run);
+    if (!run.res.some(Boolean) && tourDrawSeen !== run.id) { tourDrawSeen = run.id; store.set('sp.tourDraw', run.id); tourOpening(run, false); }
+    else if (run.f === 'gk' && run.ko && run.mine >= run.B && !run.busy && !tourPlayed(run, 0).some((i) => i >= run.B) && tourKoSeen !== run.id) { tourKoSeen = run.id; store.set('sp.tourKo', run.id); tourOpening(run, true); }
+  } else tourRenderList(body, off, ti, run, active);
+}
+// ---- the circuit: one poster per tournament
+function tourRenderList(body, off, ti, run, active) {
+  $('tourTitle').textContent = 'Giải đấu'; $('tourCrest').style.backgroundImage = ''; body.className = 'tour-list-page';
+  const rd = run ? tourDef(run.k) : null, won = ti.list.filter((t) => t.cups > 0).length;
+  const banner = rd ? `<button type="button" class="tour-now" id="tourResume" style="--tc:${rd.col}"><span style="background-image:url(${tourArt(rd.id)})"></span><div><b>${active ? 'Đang đấu' : 'Giải vừa xong'}: ${esc(rd.name)}</b><small>${run.done ? esc(tourPlaceText(run)) + (run.claimed ? '' : ' · chưa nhận thưởng') : run.mine >= 0 ? 'Trận tiếp theo của bạn: ' + esc(run.stage[run.mine]) : run.alive ? 'Bạn đang chờ trận sau' : 'Còn trận để xem'}</small></div><em>${active ? 'Tiếp tục ›' : 'Xem nhánh đấu ›'}</em></button>` : '';
+  const cards = ti.list.map((t, i) => {
+    const prev = i ? ti.list[i - 1] : null, state = !t.open ? 'lock' : t.cups ? 'won' : 'open';
+    const line = !t.open ? `Vào top ${ti.needPlace} ${esc(prev.name)} để mở` : t.paid ? `Tuần này đã nhận thưởng hạng ${t.paid}` : t.best ? `Tốt nhất: ${esc(TOUR_PLACE[Math.min(6, t.best)].toLowerCase())}` : 'Chưa từng dự';
+    return `<button type="button" class="tp-card ${state}${t.name.length > 15 ? ' long' : ''}" data-enter="${t.id}" style="--tc:${t.col}"><span class="tp-art" style="background-image:url(${tourArt(t.id)})"></span><span class="tp-flat" style="background-image:url(${tourArena(t.id)})"><img src="${tourTrophy(t.id)}" alt=""></span>${t.cups ? `<span class="tp-cups">${icon('cup')}×${t.cups}</span>` : ''}${t.open ? '' : `<span class="tp-lock">${icon('lock')}</span>`}` +
+      `<span class="tp-info"><b>${esc(t.name)}</b><small>${t.size} tay vợt · ${t.fmt === 'de' ? 'hai nhánh đấu' : (t.size / 4) + ' bảng'}</small>` +
+      `<span class="tp-rew">${tourRewardHtml(t.rewards[0])}</span><small class="tp-week">${line}</small>` +
+      `<span class="cta tp-go">${t.open ? 'Vào giải' : 'Xem giải'}</span></span></button>`;
+  }).join('');
+  body.innerHTML = off + `<div class="tour-bar"><button type="button" class="pill" id="tourCabBtn">${icon('cup')}Tủ cúp <b>${won}/${ti.list.length}</b></button>${tourTitleBar(ti.pts || 0)}</div>${tourSeasonPay(ti.pts || 0)}` +
+    banner + `<div class="tp-row">${cards}</div><p class="tiny tour-rule">Thưởng top 3 mỗi giải một lần mỗi tuần, còn ${ti.daysLeft} ngày nữa sang tuần mới.</p>`;
+  tourSeasonNote(ti);
+  if ($('tourResume')) $('tourResume').onclick = () => { Sound.boop(); tourPage = active ? 'auto' : 'run'; tourSeenKey = ''; renderTour(); };
+  $('tourCabBtn').onclick = () => { Sound.boop(); tourCabOpen(); };
+  body.querySelectorAll('[data-enter]').forEach((b) => { b.onclick = () => { Sound.boop(); tourEv = b.dataset.enter; tourArm = null; tourSeenKey = ''; renderTour(); }; });
+  if (tourSeenKey !== 'list') { tourSeenKey = 'list'; const row = body.querySelector('.tp-row'), o = [...body.querySelectorAll('.tp-card.open,.tp-card.won')].pop();   // start at the highest tournament that is open
+    if (row && o) row.scrollLeft = Math.max(0, o.offsetLeft - (row.clientWidth - o.offsetWidth) / 2); }
+}
+// ---- once after a season change: what the last season brought, and that a new one has begun
+function tourSeasonNote(ti) {
+  const Z = ti.season, el = $('tourSeason'); if (!Z || !el || tourSeasonSeen === Z.id) return;
+  const first = !tourSeasonSeen, P = Z.past[0]; tourSeasonSeen = Z.id; store.set('sp.tourSeason', Z.id);
+  if (!P || (first && P.id >= Z.id)) return;   // nothing played before: no notice
+  const n = Object.values(P.cups || {}).reduce((a, x) => a + (x | 0), 0);
+  $('tourSeasonBody').innerHTML = `<h2>${esc(Z.name)} bắt đầu!</h2><p class="se-old"><small>${esc(P.name)} của bạn</small><b>${esc(P.title)}</b><span>${fullN(P.pts)} điểm${n ? ' · ' + n + ' cúp' : ''}</span></p>${P.reward ? `<div class="se-pay"><small>Thưởng cuối mùa đã vào túi</small><p>${tourPayHtml(P.reward)}</p>${P.reward.chest ? '<small>Rương chờ bạn mở ở Cửa hàng.</small>' : ''}</div>` : ''}<p>Điểm xếp hạng và danh hiệu tính lại từ đầu. Cúp trong tủ, bảng vàng và đồ của bạn vẫn còn nguyên.</p><button class="cta" id="tourSeasonOk">Vào mùa mới ›</button>`;
+  el.classList.remove('hidden'); Sound.ach(); $('tourSeasonOk').onclick = () => { Sound.boop(); el.classList.add('hidden'); };
+}
+// ---- the event page of one tournament: what it is, how it is played, what it pays, who holds it; here the player signs up
+function tourRenderEvent(body, off, t, run) {
+  const ti = tourInfo(), i = ti.list.findIndex((x) => x.id === t.id), prev = i ? ti.list[i - 1] : null, lv = S.DIFF[t.lo].name + (t.hi > t.lo ? ' đến ' + S.DIFF[t.hi].name : '');
+  const need = !!run && (!run.done || !run.claimed), koName = { 8: 'tứ kết', 16: 'vòng 1/8', 32: 'vòng 1/16' }[t.size / 2], hold = (t.honour || [])[0];
+  const steps = t.fmt === 'de' ? [['Nhánh thắng', 'Thắng thì đi tiếp ở nhánh này'], ['Nhánh thua', 'Thua một trận xuống đây, thua trận thứ hai mới bị loại'], ['Chung kết tổng', 'Hai người thắng của hai nhánh. Người nhánh thua thắng thì đấu thêm trận quyết định']]
+    : [['Vòng bảng', `${t.size / 4} bảng 4 người, mỗi người 3 trận, hai người đầu bảng đi tiếp`], ['Loại trực tiếp', `Từ ${koName}, thua là dừng bước`], ['Chung kết', t.bo3 > 1 ? 'Bán kết và chung kết đánh 3 ván thắng 2' : t.bo3 ? 'Đánh 3 ván thắng 2, trên sân trung tâm' : 'Một ván ' + t.points + ' điểm, trên sân trung tâm']];
+  $('tourTitle').textContent = t.name; $('tourCrest').style.backgroundImage = `url(${tourArt(t.id)})`; body.className = 'tour-ev-page';
+  body.innerHTML = off + `<div class="ev-grid" style="--tc:${t.col}"><div class="ev-stage" style="background-image:url(${tourArena(t.id)})"><i class="ev-ray"></i><img src="${tourTrophy(t.id)}" alt=""><p>${hold ? `Đương kim vô địch<b>${esc(hold.me ? profile.name : hold.n)}</b>` : 'Chưa có nhà vô địch<b>Chờ cái tên đầu tiên</b>'}</p></div>` +
+    `<div class="ev-info"><p class="ev-meta"><span>${t.size} tay vợt</span><span>Bot ${esc(lv)}</span>${t.cups ? `<span class="got">${icon('cup')}Bạn vô địch ${t.cups} lần</span>` : t.best ? `<span class="got">Bạn từng: ${esc(TOUR_PLACE[Math.min(6, t.best)].toLowerCase())}</span>` : ''}</p>` +
+    `<ol class="ev-steps">${steps.map((x) => `<li><b>${x[0]}</b><small>${x[1]}</small></li>`).join('')}</ol>` +
+    `<table class="ev-prize"><tbody>${t.rewards.map((r, k) => `<tr class="p${k + 1}"><td><em class="m${k + 1}">${k + 1}</em></td><td><span>${tourRewardHtml(r)}</span></td><td>+${fullN(t.rank[k])} điểm</td></tr>`).join('')}</tbody></table>` +
+    `<div class="tb-foot"><button type="button" class="cta${tourArm === t.id ? ' arm' : ''}" id="tourJoin" ${t.open ? '' : 'disabled'}>${!t.open ? `Vào top ${ti.needPlace} ${esc(prev.name)} để mở` : tourArm === t.id ? 'Bỏ giải đang đấu để dự giải này?' : 'Đăng ký dự giải ›'}</button></div>` +
+    `<p class="tiny">${t.paid ? `Tuần này bạn đã nhận thưởng giải này (hạng ${t.paid}); đấu tiếp vẫn tính cúp và điểm.` : 'Nghỉ giữa giải lúc nào cũng được, lần sau vào đấu tiếp. Mọi trận theo luật online, không tự chạy.'}</p></div></div>`;
+  tourPreload(t.id);
+  $('tourJoin').onclick = () => {
+    Sound.init(); Sound.boop(); if (!needNet()) return;
+    if (need && tourArm !== t.id) { tourArm = t.id; renderTour(); setTimeout(() => { if (tourArm === t.id) { tourArm = null; if (screen === 'tour' && !session && !tourCut) renderTour(); } }, 4000); return; }   // entering gives up a run in progress (or an unsettled reward): ask once more
+    tourArm = null; tourEv = ''; tourPage = 'auto'; tourSeenKey = ''; Net.send({ t: 'tourEnter', id: t.id, drop: need || undefined });
+  };
+}
+// ---- the opening: title card in the arena, then the draw, card by card, the hardest name last. ko: the same stage for the knockout draw.
+function tourOpenEnd() { tourOpenT.forEach(clearTimeout); tourOpenT = []; const el = $('tourOpen'); if (el) { el.classList.add('hidden'); el.innerHTML = ''; } }
+async function tourOpening(run, ko) {
+  const d = tourDef(run.k), el = $('tourOpen'), de = run.f === 'de', id = run.id; if (!d || !el) return;
+  tourOpenEnd(); await tourPreload(d.id);
+  if (screen !== 'tour' || session || tourCut || tourEv || !tourState.run || tourState.run.id !== id || !$('tourVs').classList.contains('hidden')) return;   // the player has moved on while the pictures loaded
+  let list, pairs = false, sub, last;   // entrants in the order they are turned over
+  if (ko) {   // my match and the match whose winner waits in the next round
+    const C = run.tree[0].cols[0].m, k = C.indexOf(run.mine), me = run.pairs[run.mine], nb = run.pairs[C[k ^ 1]], opp = run.ents[me.find((x) => x)];
+    list = [0, me.find((x) => x)].concat(nb || []); pairs = true; sub = 'Bốc thăm ' + tourLow(run.tree[0].cols[0].name); last = `Bạn gặp ${opp.n}. Người thắng cặp bên cạnh là đối thủ kế tiếp.`;
+  } else if (de) { list = run.pairs.slice(0, 4).flat(); pairs = true; sub = 'Lễ bốc thăm · nhánh thắng vòng 1'; const o = run.ents[run.pairs[run.mine].find((x) => x)]; last = `Trận mở màn của bạn: gặp ${o.n}${o.s ? ', hạt giống số ' + o.s : ''}.`; }
+  else { list = [0, 3, 2, 1]; sub = 'Lễ bốc thăm · bảng A'; const g = run.ents.findIndex((e) => e.s === 1) >> 2; last = `Đối thủ nặng ký nhất của bạn: ${run.ents[1].n}, hạt giống số ${run.ents[1].s}.` + (g > 0 ? ` Hạt giống số 1 ${run.ents[4 * g].n} ở bảng ${tourGL(g)}.` : ''); }
+  const step = list.length > 4 ? 0.3 : 0.6, t0 = 1.5;
+  const card = (i, n) => { const e = run.ents[i]; return `<div class="to-card${e.me ? ' me' : ''}${e.s ? ' seed' : ''}" style="--dl:${(t0 + n * step).toFixed(2)}s"><div class="to-in"><i class="to-back"></i><div class="to-face"><small>${e.me ? 'Bạn' : e.s ? 'Hạt giống ' + e.s : 'Bot'}</small>${faceImg(e.me ? profile.char : e.c)}<b>${esc(tourEntName(e))}</b><em>${e.me ? 'Sức mạnh ' + fullN(S.powerOf(profile.char, myGear())) : esc(S.DIFF[e.d].name)}</em></div></div></div>`; };
+  const cards = pairs ? Array.from({ length: list.length / 2 }, (_, j) => `<div class="to-pair">${card(list[2 * j], 2 * j)}<i>gặp</i>${card(list[2 * j + 1], 2 * j + 1)}</div>`).join('') : list.map(card).join('');
+  el.style.setProperty('--tc', d.col); el.style.backgroundImage = `url(${tourArena(d.id)})`;
+  el.innerHTML = `<div class="to-head">${tourCrest(d.id)}<h1>${ko ? 'Vào vòng loại trực tiếp' : esc(d.name)}</h1><p>${esc(sub)}</p></div><div class="to-cards n${list.length}">${cards}</div>` +
+    `<div class="to-foot" style="--dl:${(t0 + list.length * step + 0.3).toFixed(2)}s"><p>${esc(last)}</p></div><button type="button" class="cta" id="toGo">Bỏ qua ›</button>`;
+  el.classList.remove('hidden'); Sound.cheer(true);
+  list.forEach((i, n) => tourOpenT.push(setTimeout(() => (n === list.length - 1 ? Sound.ach() : Sound.boop()), (t0 + n * step + 0.2) * 1000)));
+  tourOpenT.push(setTimeout(() => { const b = $('toGo'); if (b) b.textContent = 'Vào giải ›'; }, (t0 + list.length * step + 0.4) * 1000));
+  $('toGo').onclick = () => { Sound.boop(); tourOpenEnd(); };
+}
+// ---- one tournament: the next match, the road to the cup, the group stage, the bracket
+const tourGL = (g) => String.fromCharCode(65 + g);
+function tourRenderRun(body, off, run) {
+  const d = tourDef(run.k); $('tourTitle').textContent = d.name; $('tourCrest').style.backgroundImage = `url(${tourArt(d.id)})`; body.className = 'tour-run-page';
+  const gk = run.f === 'gk', G = gk ? run.groups.length : 0, last = run.res.length - 1;
+  // who comes into a knockout match that has no players yet: "Nhất bảng A" / "Nhì bảng B" in the first knockout round
+  const hintOf = (i, k) => {
+    if (i === 14 && run.f === 'de') return k === 0 ? 'Nếu người nhánh thua' : 'thắng trận đầu';
+    if (gk && i >= run.B && !run.ko) { const j = i - run.B; if (j < G) { const top = j < G / 2, a = top ? 2 * j : 2 * (j - G / 2) + 1, b = top ? a + 1 : a - 1; return k === 0 ? 'Nhất bảng ' + tourGL(a) : 'Nhì bảng ' + tourGL(b); } }
+    return 'Chờ trận trước';
+  };
+  const ent = (i, k, r, hint) => {
+    if (i === null || i === undefined) return `<div class="tb-p tbd"><span class="tb-f"></span><b>${hint}</b></div>`;
+    const e = run.ents[i], cls = (r ? (r.w === k ? ' win' : ' lose') : '') + (e.me ? ' me' : '');
+    return `<div class="tb-p${cls}"><span class="tb-f">${faceImg(e.me ? profile.char : e.c)}</span>${e.s ? `<u>${e.s}</u>` : ''}<b title="${e.me ? 'Bạn' : 'Bot ' + esc(S.DIFF[e.d].name)}">${esc(tourEntName(e))}</b><em>${r ? r.s[k] : ''}</em></div>`;
+  };
+  const box = (i, tag) => {
+    const q = run.pairs[i] || (run.half && run.half[i]) || [null, null], r = run.res[i], mine = run.mine === i, live = run.live === i, me = q.includes(0);   // half: one side is known, the other still open
+    const watch = !r && !mine && !run.busy && (live || (run.watch[i] && run.live < 0));
+    return `<div class="tb-m${mine ? ' mine' : ''}${me ? ' path' : ''}${r ? ' done' : ''}${live ? ' live' : ''}" data-m="${i}"><i class="tb-no">${tag || 'T' + (i + 1)}</i>${ent(q[0], 0, r, hintOf(i, 0))}${ent(q[1], 1, r, hintOf(i, 1))}` +
+      (watch ? `<button type="button" class="tb-eye" data-watch="${i}" title="Xem trận này">${icon('eye')}</button>` : live ? '<span class="tb-live">Đang đấu</span>' : r && r.ff ? '<span class="tb-live ff">Bỏ trận</span>' : '') + `</div>`;
+  };
+  const onPath = (i) => ((run.pairs[i] || (run.half && run.half[i]) || []).includes(0) ? ' path' : '');
+  const cupImg = `<img class="tb-cup" src="${tourTrophy(d.id)}" alt="">`;
+  // the deciding match of a double elimination: waiting for the grand final, needed, or not needed
+  const resetHtml = (i) => (run.reset === 'off' ? '<p class="tb-off">Người nhánh thắng đã thắng trận đầu: không cần trận quyết định</p>' : `<h4 class="h3${run.reset === 'on' ? ' on' : ''}">${run.reset === 'on' ? 'Trận quyết định' : 'Trận quyết định (nếu cần)'}</h4>${box(i, 'QĐ')}`);
+  const treeHtml = (sec) => (sec.title ? `<h5 class="tsec">${esc(sec.title)}</h5>` : '') + `<div class="tree${sec.flat ? ' flat' : ''}" style="--tc:${d.col}">` +
+    sec.cols.map((C) => `<div class="tcol"><h4>${esc(C.name)}</h4><div class="tcol-b">${C.m.map((i) => `<div class="tm${onPath(i)}">${box(i)}</div>`).join('')}</div></div>`).join('') +
+    (sec.fin >= 0 ? `<div class="tcol last"><h4>${esc(sec.finName)}</h4><div class="tcol-b"><div class="tm fin${onPath(sec.fin)}">${cupImg}${box(sec.fin, 'CK')}${sec.third >= 0 ? `<h4 class="h3">Tranh hạng ba</h4>${box(sec.third, 'H3')}` : ''}${sec.reset ? resetHtml(sec.reset) : ''}</div></div></div>` : '') + `</div>`;
+  // the group stage: tabs A, B, C ... (the player's group first and marked), the table, the fixtures of the three match days
+  const tab = gk ? (tourTab === 'g' || tourTab === 'k' ? tourTab : run.ko ? 'k' : 'g') : 'k';
+  if (tourGrp >= G) tourGrp = 0;
+  // one round at a time (phones): the rounds of all sections as tabs; two matches whose winners meet stand together
+  const rounds = run.tree.flatMap((sec) => sec.cols.map((C, k) => ({ name: (sec.title ? sec.title + ' · ' : '') + C.name, m: C.m, next: sec.flat ? null : sec.cols[k + 1] || (sec.fin >= 0 && C.m.length === 2 ? { name: sec.finName, m: [sec.fin] } : null) })));
+  { const f = run.tree.find((x) => x.fin >= 0); rounds.push({ name: f.finName, m: f.third >= 0 ? [f.third, f.fin] : f.reset && run.reset !== 'off' ? (run.reset === 'on' ? [f.reset, f.fin] : [f.fin, f.reset]) : [f.fin], next: null, fin: f.fin, reset: f.reset }); }
+  const mode = tourMode || (window.innerWidth < 620 ? 'r' : 't');
+  const roundsHtml = () => {
+    let k = tourRnd; if (!(k >= 0 && k < rounds.length)) { k = rounds.findIndex((R) => R.m.includes(run.mine)); if (k < 0) k = run.done ? rounds.length - 1 : rounds.findIndex((R) => R.m.some((i) => !run.res[i])); if (k < 0) k = 0; }
+    const R = rounds[k], one = (i) => box(i, i === R.fin ? 'CK' : 0), grp = [];
+    if (R.next && R.m.length > 1) for (let j = 0; j < R.m.length; j += 2) grp.push(`<div class="rp">${one(R.m[j])}${one(R.m[j + 1])}<small>Hai người thắng gặp nhau ở ${esc(tourLow(R.next.name))}, trận ${R.next.m[j >> 1] + 1}</small></div>`);
+    else R.m.forEach((i) => grp.push(i === R.reset ? `<div class="rp one">${run.reset === 'on' ? cupImg : ''}${resetHtml(i)}</div>` : `<div class="rp one">${i === R.fin ? (run.reset === 'on' ? '<h4>Chung kết tổng, trận đầu</h4>' : cupImg) : run.stage[i] === 'Tranh hạng ba' ? '<h4>Tranh hạng ba</h4>' : ''}${one(i)}</div>`));
+    return `<div class="tg-tabs">${rounds.map((x, j) => `<button type="button" data-r="${j}" class="${j === k ? 'on' : ''}${x.m.includes(run.mine) ? ' mine' : ''}">${esc(x.name)}</button>`).join('')}</div><div class="rp-list">${grp.join('')}</div>`;
+  };
+  // every group at a glance
+  const allHtml = () => `<div class="tg-all">${run.groups.map((T, g) => `<button type="button" class="tg-mini${g === 0 ? ' mine' : ''}" data-g="${g}"><b>Bảng ${tourGL(g)}</b>${T.map((x, k) => { const e = run.ents[x.i]; return `<span class="${k < 2 ? 'q' : ''}${e.me ? ' me' : ''}"><i>${k + 1}</i><u>${esc(tourEntName(e))}</u><em>${x.w}-${x.l}</em></span>`; }).join('')}</button>`).join('')}</div>`;
+  const groupHtml = () => {
+    const tabs = `<div class="tg-tabs">${`<button type="button" class="${tourGrp < 0 ? 'on' : ''}" data-g="-1">Toàn cảnh</button>` + run.groups.map((_, g) => `<button type="button" class="${g === tourGrp ? 'on' : ''}${g === 0 ? ' mine' : ''}" data-g="${g}">${g === 0 ? 'Bảng A · của bạn' : 'Bảng ' + tourGL(g)}</button>`).join('')}</div>`;
+    if (tourGrp < 0) return tabs + allHtml();
+    const T = run.groups[tourGrp], full = T.every((x) => x.p === 3);
+    const rows = T.map((x, k) => { const e = run.ents[x.i], hs = x.pf - x.pa;
+      return `<tr class="${k < 2 ? 'q' : ''}${k === 1 ? ' cut' : ''}${e.me ? ' me' : ''}"><td><i>${k + 1}</i></td><td class="tg-n"><div><span class="tb-f">${faceImg(e.me ? profile.char : e.c)}</span><p><b>${esc(tourEntName(e))}</b><small>${e.me ? 'Bạn' : (e.s ? 'Hạt giống ' + e.s + ' · ' : '') + esc(S.DIFF[e.d].name)}</small></p></div></td><td>${x.w}</td><td>${x.l}</td><td>${hs > 0 ? '+' : ''}${hs}</td><td class="tg-f">${tourForm(run, x.i) || '<span class="t-form"><i></i></span>'}</td></tr>`; }).join('');
+    const days = [0, 1, 2].map((dd) => `<div class="tg-day${run.day === dd && !run.ko ? ' now' : ''}"><h6>Lượt ${dd + 1}${run.day === dd && !run.ko ? ' · hôm nay' : ''}</h6>${box(6 * tourGrp + 2 * dd)}${box(6 * tourGrp + 2 * dd + 1)}</div>`).join('');
+    return tabs + `<div class="tg-grid"><div class="tg-table"><table><thead><tr><th></th><th class="tg-n">Bảng ${tourGL(tourGrp)}</th><th title="Thắng">Thắng</th><th title="Thua">Thua</th><th title="Hiệu số điểm">Hiệu số</th><th class="tg-f">Phong độ</th></tr></thead><tbody>${rows}</tbody></table>` +
+      `<small class="tiny">${full ? 'Hai người đầu bảng đã đi tiếp.' : 'Hai người đầu bảng đi tiếp.'} Bằng số trận thắng: hai người thì xét trận đối đầu; ba người thì xét hiệu số ván, hiệu số điểm, sau cùng là bốc thăm.${T.some((x) => x.lot) ? ' <b>Bảng này có thứ hạng phải bốc thăm.</b>' : ''}</small></div><div class="tg-fix">${days}</div></div>`;
+  };
+  const oi = run.mine >= 0 && run.pairs[run.mine] ? run.pairs[run.mine].find((x) => x !== 0) : -1, opp = oi >= 0 ? run.ents[oi] : null;
+  const total = run.res.length - (gk || run.reset === 'on' ? 0 : 1), played = run.res.filter(Boolean).length;
+  const cta = run.done ? (run.claimed ? 'Về danh sách giải' : 'Nhận thưởng ›') : run.busy ? `Các sân đang đấu… ${played}/${total}` : run.mine >= 0 ? 'Ra sân ›' : run.alive ? 'Tới trận tiếp theo ›' : 'Tới lễ trao giải ›';
+  const keep = body.querySelector('.tree-wrap,.tg-wrap'), sx = keep ? keep.scrollLeft : 0, sy = keep ? keep.scrollTop : 0, keepT = body.querySelector('.tg-tabs'), st = keepT ? keepT.scrollLeft : 0;
+  // the next match, on the tournament's own court
+  const who = (e, me, i) => `<div class="tn-p${me ? ' me' : ''}">${tourFig(e, me)}<b>${esc(tourEntName(e))}</b><small>${me ? 'Bạn' : (e.s ? 'Hạt giống ' + e.s + ' · ' : '') + esc(S.DIFF[e.d].name)}</small>${tourForm(run, i)}</div>`;
+  const big = (img, title, text) => `<div class="tn-big">${img}<b>${title}</b><p>${text}</p></div>`;
+  const dayT = run.done ? 'Giải đã kết thúc' : (run.days[run.day] || '').split(' · ')[0] + ' / ' + run.days.length;
+  const next = `<div class="tn" style="--tc:${d.col};background-image:linear-gradient(180deg,rgba(6,20,26,.05),rgba(6,20,26,.72)),url(${tourArena(d.id)})"><div class="tn-top"><small>${esc(dayT)}</small><b>${opp ? esc(run.stage[run.mine]) : esc(run.done ? d.name : (run.days[run.day] || '').split(' · ').slice(1).join(' · '))}</b></div>` +
+    (run.done ? big(run.place === 1 ? cupImg : run.place <= 3 ? `<span class="tcl-medal m${run.place}"><i>${run.place}</i></span>` : '', esc(tourPlaceText(run)), run.pts ? `+${fullN(run.pts)} điểm xếp hạng` : 'Cảm ơn bạn đã dự giải')
+      : opp ? `<div class="tn-row">${who(run.ents[0], true, 0)}<i>VS</i>${who(opp, false, oi)}</div><p class="tn-stake">${esc(tourStake(run))}</p><small class="tn-court">${esc(tourMatchTag(run, run.mine))} · ${esc(tourFmt(run, d, run.mine))}</small>`
+      : run.alive ? big(tourFig(run.ents[0], true), 'Bạn đã vào trận sau', 'Đối thủ sẽ rõ khi các trận còn lại của nhánh đấu xong.')
+      : big(tourFig(run.ents[0], true), 'Bạn đã dừng bước', 'Bấm hình con mắt để xem các trận còn lại, hoặc tới thẳng lễ trao giải.')) + `</div>`;
+  // the road to the cup: one stop per match day with the player's own result
+  const stops = run.days.concat(run.reset === 'on' ? ['Trận quyết định'] : []).map((n, k) => {
+    const dec = k === run.days.length, i = dec ? (run.pairs[14].includes(0) ? 14 : -1) : run.pairs.findIndex((q, j) => q && q.includes(0) && run.ord[j] === k), r = i >= 0 ? run.res[i] : null, won = r && tourWon(run, i, 0), me = r ? run.pairs[i].indexOf(0) : 0;
+    const name = dec ? 'Quyết định' : k === run.days.length - 1 ? 'Chung kết' : gk ? (k < 3 ? 'Lượt ' + (k + 1) : run.tree[0].cols[k - 3].name.replace('Vòng ', '')) : 'Ngày ' + (k + 1);
+    const cls = r ? (won ? 'win' : 'lose') : run.done || !run.alive ? 'off' : i >= 0 && i === run.mine ? 'now' : k < run.day ? 'off' : k === run.day && run.mine < 0 ? 'now' : 'next';
+    return `<li class="${cls}" title="${esc(n)}"><i>${r ? (won ? icon('check') : icon('x')) : ''}</i><b>${esc(name)}</b><small>${r ? `${r.s[me]}-${r.s[1 - me]}` : cls === 'off' && k < run.day ? 'nghỉ' : ''}</small></li>`; }).join('');
+  const road = `<ol class="tr-road">${stops}<li class="cup${run.done && run.place === 1 ? ' got' : ''}">${cupImg}</li></ol>`;
+  body.innerHTML = off + `<div class="tr-grid"><aside class="tr-side">${next}<div class="tb-foot"><button class="cta${cta.length > 12 ? ' long' : ''}" id="tourGo" ${run.busy && !run.done ? 'disabled' : ''}>${cta}</button>` +
+    (run.done ? '' : `<button type="button" class="pill${tourArm === 'quit' ? ' arm' : ''}" id="tourQuit">${tourArm === 'quit' ? 'Bỏ thật à?' : 'Bỏ giải'}</button>`) + `</div></aside><div class="tr-main">${road}<div class="tb-head">` +
+    (gk ? `<div class="seg tb-seg"><button type="button" data-tab="g" class="${tab === 'g' ? 'on' : ''}">Vòng bảng</button><button type="button" data-tab="k" class="${tab === 'k' ? 'on' : ''}">Nhánh đấu</button></div>` : '') +
+    (tab === 'k' ? `<button type="button" class="pill sm" id="tourModeBtn">${mode === 'r' ? 'Xem cả cây' : 'Xem từng vòng'}</button>` + (mode === 't' ? `<button type="button" class="pill sm" id="tourZoomBtn">${tourZoom ? 'Phóng to' : 'Thu nhỏ'}</button>` : '') : '') + `<em class="tb-prog">${played}/${total} trận</em></div>` +
+    (tab === 'g' ? `<div class="tg-wrap">${groupHtml()}</div>` : mode === 'r' ? `<div class="tg-wrap">${roundsHtml()}</div>` : `<div class="tree-wrap${tourZoom ? ' small' : ''}">${run.tree.map(treeHtml).join('')}</div>`) +
+    `<div class="tb-tick">${icon('flag')}<span id="tourTickT"></span></div></div></div>`;
+  tourTickN = 0; tourTickPaint();
+  const wrap = body.querySelector('.tree-wrap');
+  body.querySelectorAll('[data-watch]').forEach((b) => { b.onclick = () => { Sound.init(); Sound.boop(); if (needNet()) Net.send({ t: 'tourWatch', i: +b.dataset.watch }); }; });
+  body.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { Sound.boop(); tourTab = b.dataset.tab; tourSeenKey = ''; renderTour(); }; });
+  body.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { Sound.boop(); tourGrp = +b.dataset.g; renderTour(); }; });
+  body.querySelectorAll('[data-r]').forEach((b) => { b.onclick = () => { Sound.boop(); tourRnd = +b.dataset.r; renderTour(); }; });
+  if ($('tourModeBtn')) $('tourModeBtn').onclick = () => { Sound.boop(); tourMode = mode === 'r' ? 't' : 'r'; tourRnd = -1; tourSeenKey = ''; renderTour(); };
+  if ($('tourZoomBtn')) $('tourZoomBtn').onclick = () => { Sound.boop(); tourZoom = tourZoom ? 0 : 1; store.set('sp.tourZoom', tourZoom); tourSeenKey = ''; renderTour(); };
+  { const key = run.id + ':' + run.mine + ':' + tourZoom + ':' + tab + mode + ':' + (run.ko ? 1 : 0), tabs = body.querySelector('.tg-tabs'); if (tourPhaseKey.split('/')[1] !== String(run.mine)) tourRnd = -1;   // a new stage: bring the player's match into view; a new phase: back to the automatic tab
+    const ph = run.id + ':' + (run.ko ? 1 : 0), old = tourPhaseKey; tourPhaseKey = ph + '/' + run.mine;
+    if (old.split('/')[0] !== ph && (tourTab || tourGrp)) { tourTab = ''; tourGrp = 0; tourSeenKey = ''; renderTour(); return; }
+    const el = body.querySelector('.tb-m.mine') || body.querySelector('.tb-m.live') || (wrap && run.done ? body.querySelector('[data-m="' + (gk ? last : run.reset === 'on' ? 14 : 13) + '"]') : null);
+    if (tourSeenKey !== key) { tourSeenKey = key; if (wrap && !el) { wrap.scrollLeft = 0; wrap.scrollTop = 0; } if (el && wrap) { const a = el.getBoundingClientRect(), w = wrap.getBoundingClientRect(); wrap.scrollLeft += a.left + a.width / 2 - (w.left + w.width / 2); wrap.scrollTop += a.top + a.height / 2 - (w.top + w.height / 2); }
+      const on = body.querySelector('.tg-tabs .on'); if (on && tabs) tabs.scrollLeft = on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2; }
+    else { const w = body.querySelector('.tree-wrap,.tg-wrap'); if (w) { w.scrollLeft = sx; w.scrollTop = sy; } if (tabs) tabs.scrollLeft = st; } }
+  $('tourGo').onclick = () => {
+    Sound.init(); Sound.boop();
+    if (run.done) { if (run.claimed) { tourPage = 'list'; tourSeenKey = ''; renderTour(); } else tourClaimOpen(run); return; }
+    if (!needNet()) return;
+    if (run.mine >= 0) tourVsOpen(run); else { if (run.alive) Net.room = null; Net.send({ t: run.alive ? 'tourPlay' : 'tourSkip' }); }
+  };
+  if ($('tourQuit')) $('tourQuit').onclick = () => {
+    Sound.boop();
+    if (tourArm !== 'quit') { tourArm = 'quit'; renderTour(); setTimeout(() => { if (tourArm === 'quit') { tourArm = null; if (screen === 'tour' && !session && !tourCut) renderTour(); } }, 4000); return; }
+    tourArm = null; tourPage = 'list'; tourSeenKey = ''; if (needNet()) Net.send({ t: 'tourQuit' });
+  };
+}
+// the results line: the latest match day, one result after another, surprises first
+function tourTickPaint() {
+  const el = $('tourTickT'), run = tourState && tourState.run; if (!el || !run) return;
+  const dn = run.res.map((r, i) => i).filter((i) => run.res[i] && run.pairs[i]); if (!dn.length) { el.textContent = 'Kết quả các sân sẽ hiện ở đây'; return; }
+  const day = Math.max(...dn.map((i) => run.ord[i])), side = (i, l) => run.ents[run.pairs[i][l ? 1 - run.res[i].w : run.res[i].w]], up = (i) => { const w = side(i), l = side(i, 1); return !w.me && !l.me && (w.d < l.d || (l.s && !w.s && w.d <= l.d)) ? 1 : 0; };
+  const L = dn.filter((i) => run.ord[i] === day).sort((a, b) => up(b) - up(a) || b - a), i = L[tourTickN % L.length], r = run.res[i];
+  el.innerHTML = (up(i) ? '<b>Bất ngờ!</b> ' : '') + `${esc(run.stage[i])}: ${esc(tourEntName(side(i)))} thắng ${esc(tourEntName(side(i, 1)))} ${r.s[r.w]}-${r.s[1 - r.w]}`;
+}
+// turning the phone: another layout, and the player's match comes back into view
+let tourW = window.innerWidth, tourWT = null;
+window.addEventListener('resize', () => { if (window.innerWidth === tourW) return; tourW = window.innerWidth; clearTimeout(tourWT); tourWT = setTimeout(() => { if (screen === 'tour' && !session && !tourCut && tourState) { tourSeenKey = ''; renderTour(); } }, 200); });
+setInterval(() => { if (screen !== 'tour' || session || document.hidden) return; tourTickN++; tourTickPaint(); }, 3200);
+$('tourBack').onclick = () => {
+  const run = tourState && tourState.run, onRun = !!run && !!tourDef(run.k) && (tourPage === 'run' || (tourPage === 'auto' && !(run.done && run.claimed)));
+  tourSeenKey = '';
+  if (tourEv) { Sound.boop(); tourEv = ''; tourArm = null; renderTour(); return; }
+  if (onRun) { Sound.boop(); tourPage = 'list'; tourArm = null; renderTour(); } else { tourPage = 'auto'; tourArm = null; navigate('home', true); }
+};
+
+// ---- the walk-on card before the player's match: the arena, both athletes, what is at stake (a few seconds, the button starts at once)
+function tourVsOpen(run) {
+  const d = tourDef(run.k), i = run.mine, q = i >= 0 ? run.pairs[i] : null; if (!d || !q) { Net.room = null; Net.send({ t: 'tourPlay' }); return; }
+  tourOpenEnd();
+  const oi = q.find((x) => x !== 0), opp = run.ents[oi], el = $('tourVs');
+  const side = (e, me, k) => `<div class="vs-p${me ? ' me' : ''}">${tourFig(e, me)}<div class="vs-n"><b>${esc(tourEntName(e))}</b><small>${me ? (d.cups ? 'Vô địch ' + d.cups + ' lần' : d.best ? 'Tốt nhất: ' + esc(TOUR_PLACE[Math.min(6, d.best)]).toLowerCase() : 'Lần đầu dự giải') : (e.s ? 'Hạt giống ' + e.s + ' · ' : '') + esc(S.DIFF[e.d].name)} · ${fullN(me ? S.powerOf(profile.char, myGear()) : S.powerOf(e.c, e.g || []))}</small>${tourForm(run, k)}</div></div>`;
+  el.style.backgroundImage = `url(${tourArena(d.id)})`; el.style.setProperty('--tc', d.col);
+  el.innerHTML = `<div class="vs-title">${tourCrest(d.id)}<div><b>${esc(run.stage[i])}</b><small>${esc(d.name)} · ${esc(tourCourt(run, i))} · ${esc(tourFmt(run, d, i))}</small></div></div>` +
+    `<div class="vs-row">${side(run.ents[0], true, 0)}<i>VS</i>${side(opp, false, oi)}</div><div class="vs-foot"><p>${esc(tourStake(run))}</p><button type="button" class="cta" id="vsGo">Vào sân ›</button></div>`;
+  el.classList.remove('hidden'); Sound.cheer(!!(run.centre && run.centre[i]));
+  const go = () => { clearTimeout(tourVsT); tourVsT = null; if (el.classList.contains('hidden')) return; el.classList.add('hidden'); if (needNet()) { Net.room = null; Net.send({ t: 'tourPlay' }); } };
+  $('vsGo').onclick = () => { Sound.boop(); go(); };
+  clearTimeout(tourVsT); tourVsT = setTimeout(go, 4500);
+}
+
+// ---- the trophy cabinet: the five cups on their shelf, title and points, the ranking, the roll of honour
+function tourCabOpen() {
+  const ti = tourInfo(); if (!ti) return;
+  tourRankData = null; if (Net.ok) Net.send({ t: 'tourRank' });
+  tourCabPaint(); $('tourCab').classList.remove('hidden');
+}
+function tourCabPaint() {
+  const ti = tourInfo(), el = $('tourCabBody'); if (!ti || !el) return;
+  const cups = ti.list.map((t, i) => `<button type="button" class="cab-cup c${i + 1}${t.cups ? ' on' : ''}" data-cab="${t.id}" title="${esc(t.name)}"><img src="${tourTrophy(t.id)}" alt=""><b>${t.cups ? '×' + t.cups : icon('lock')}</b></button>`).join('');
+  const miss = ti.list.filter((t) => !t.cups), goal = !miss.length ? 'Trọn bộ năm cúp! Cả làng cầu lông biết tên bạn.' : `Còn ${miss.length} cúp nữa là trọn bộ. Tiếp theo: ${esc(miss[0].name)}.`;
+  const R = tourRankData, rank = !R ? '<p class="tiny">Đang tải bảng xếp hạng…</p>' : !R.top.length ? '<p class="tiny">Mùa này chưa ai có điểm. Kết thúc một giải để ghi điểm đầu tiên.</p>'
+    : `<ol class="cab-rank">${R.top.slice(0, 10).map((x) => `<li class="${x.me ? 'me' : ''}"><i>${x.rank}</i><b>${esc(x.name)}</b><em>${fullN(x.pts)} điểm</em></li>`).join('')}</ol>` + (R.me && R.me.rank > 10 ? `<p class="tiny">Bạn đang hạng ${R.me.rank}/${R.of} với ${fullN(R.me.pts)} điểm.</p>` : '');
+  const hon = ti.list.filter((t) => t.honour && t.honour.length).map((t) => `<div class="cab-hon" style="--tc:${t.col}">${tourCrest(t.id)}<b>${esc(t.name)}</b><span>${t.honour.map((h) => `<u class="${h.me ? 'me' : ''}">${esc(h.me ? profile.name : h.n)}</u>`).join('')}</span></div>`).join('');
+  el.innerHTML = `<div class="cab-shelf">${cups}</div><p class="cab-goal">${goal}</p>${tourTitleBar(ti.pts || 0)}${tourSeasonPay(ti.pts || 0, true)}${ti.season && ti.season.top ? `<p class="cab-top">Danh hiệu cao nhất các mùa trước: <b>${esc(ti.season.top.title)}</b> · ${esc(ti.season.top.name)} · ${fullN(ti.season.top.pts)} điểm</p>` : ''}` +
+    `<div class="cab-cols"><div><h3>Bảng vàng</h3>${hon || '<p class="tiny">Nhà vô địch của mỗi giải bạn dự sẽ được khắc tên ở đây.</p>'}</div><div><h3>Bảng xếp hạng${ti.season ? ' ' + esc(tourLow(ti.season.name)) : ''}</h3>${rank}</div></div><button class="cta" id="tourCabClose">Đóng</button>`;
+  el.querySelectorAll('[data-cab]').forEach((b) => { b.onclick = () => { Sound.boop(); $('tourCab').classList.add('hidden'); tourEv = b.dataset.cab; tourArm = null; renderTour(); }; });
+  $('tourCabClose').onclick = () => { Sound.boop(); $('tourCab').classList.add('hidden'); };
+}
+
+// ---- the ceremony on the centre court: third, second and first are called up one by one, then the champion lifts the tournament's own
+// trophy and the stands cheer (about ten seconds, can be skipped); then the reward menu
+function tourPlate(w, h, draw) { const tex = canvasTex(w, h, draw); return new THREE.MeshBasicMaterial({ map: tex, transparent: true }); }
+function tourLaurel(g, x, y, s, dir) { g.save(); g.translate(x, y); g.scale(dir * s, s); g.fillStyle = 'rgba(255,246,214,.95)'; for (let k = 0; k < 6; k++) { const a = -1.15 + k * 0.42; g.save(); g.translate(Math.cos(a) * 30, Math.sin(a) * 34); g.rotate(a + 1.9); g.beginPath(); g.ellipse(0, 0, 12, 5.5, 0, 0, 7); g.fill(); g.restore(); } g.restore(); }
+function tourNumPlate(n, col, dark) {
+  return tourPlate(320, 128, (g, w, h) => { g.fillStyle = col; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, 0, w, 14); g.fillStyle = dark; g.fillRect(0, h - 20, w, 20);
+    tourLaurel(g, w / 2 + 34, 56, 1.1, 1); tourLaurel(g, w / 2 - 34, 56, 1.1, -1);
+    g.font = '900 92px Nunito, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 12; g.strokeStyle = dark; g.strokeText(String(n), w / 2, 60); g.fillStyle = '#fff'; g.fillText(String(n), w / 2, 60); });
+}
+function tourTrophyMesh() {
+  const g = new THREE.Group(), gold = toon(0xffc933), red = toon(0xc8402e);
+  const add = (geo, mat, y) => { const m = new THREE.Mesh(geo, mat); m.position.y = y; g.add(m); return m; };
+  add(new THREE.CylinderGeometry(0.13, 0.15, 0.07, 16), red, 0.035); add(new THREE.CylinderGeometry(0.035, 0.07, 0.12, 12), gold, 0.13);
+  add(new THREE.CylinderGeometry(0.17, 0.07, 0.24, 20), gold, 0.31); add(new THREE.TorusGeometry(0.17, 0.02, 6, 20), gold, 0.43).rotation.x = Math.PI / 2;
+  for (const sd of [-1, 1]) { const h = add(new THREE.TorusGeometry(0.075, 0.018, 6, 12, Math.PI), gold, 0.32); h.position.x = sd * 0.17; h.rotation.z = -sd * Math.PI / 2; }
+  return g;
+}
+function tourCutStart(run) {
+  if (tourCut || session) return;
+  tourCutSeen = run.id; store.set('sp.tourCut', run.id); tourOpenEnd();
+  const d = tourDef(run.k), top = (run.podium || []).map((i) => run.ents[i]).filter(Boolean);
+  if (top.length < 3 || !d) { tourClaimOpen(run); return; }
+  hideScreens(); setVenue(S.VENUES[d.home] ? d.home : 0);
+  const root = new THREE.Group(), tc = parseInt(d.col.slice(1), 16); root.position.set(0, 0, 3.2);
+  const spec = [{ e: top[1], x: -1.42, h: 0.56, col: 0xc9d2df, plate: '#a9b5c8', dark: '#66748c', medal: 0xcfd8e6, at: 2.1, n: 2 }, { e: top[0], x: 0, h: 0.86, col: 0xf6bd2b, plate: '#eeb022', dark: '#a86f00', medal: 0xffc933, at: 3.8, n: 1 }, { e: top[2], x: 1.42, h: 0.36, col: 0xcf8a52, plate: '#c67f45', dark: '#7d4620', medal: 0xd08a4a, at: 0.5, n: 3 }];
+  const mesh = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; };
+  mesh(new THREE.BoxGeometry(5.4, 0.07, 2.1), toon(0xfff6ea), 0, 0.035, 0.12).receiveShadow = true; mesh(new THREE.BoxGeometry(5.1, 0.07, 1.9), toon(tc), 0, 0.1, 0.12).receiveShadow = true;   // the stage carpet in the tournament's colour
+  // the board behind the podium: crest colours and the name of the tournament
+  mesh(new THREE.BoxGeometry(5.3, 0.98, 0.08), toon(0xf3cf86), 0, 3.98, -1.12); mesh(new THREE.BoxGeometry(5.16, 0.86, 0.09), toon(tc), 0, 3.98, -1.11);
+  mesh(new THREE.PlaneGeometry(5.1, 0.8), tourPlate(1024, 160, (g, w, h) => { tourLaurel(g, 70, 84, 1.7, -1); tourLaurel(g, w - 70, 84, 1.7, 1); g.font = '900 84px Nunito, Segoe UI, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = 'rgba(30,16,8,.55)'; const T = d.name.toUpperCase(); g.strokeText(T, w / 2, h / 2 + 4, w - 260); g.fillStyle = '#fff'; g.fillText(T, w / 2, h / 2 + 4, w - 260); }), 0, 3.98, -1.06);
+  for (const sd of [-1, 1]) { mesh(new THREE.CylinderGeometry(0.06, 0.08, 4.46, 10), toon(0xfff6ea), sd * 2.72, 2.23, -1.12); mesh(new THREE.SphereGeometry(0.13, 12, 10), toon(0xffc933), sd * 2.72, 4.52, -1.12); }
+  const parts = spec.map((s) => {
+    mesh(new THREE.BoxGeometry(1.4, s.h, 1.2), toon(s.col), s.x, 0.13 + s.h / 2, 0).receiveShadow = true; mesh(new THREE.BoxGeometry(1.46, 0.06, 1.26), toon(0xfffaf0), s.x, 0.13 + s.h + 0.03, 0);
+    const ph = Math.min(0.54, s.h * 0.96); mesh(new THREE.PlaneGeometry(1.38, ph), tourNumPlate(s.n, s.plate, s.dark), s.x, 0.13 + s.h / 2, 0.606);
+    const top0 = 0.13 + s.h + 0.06, hold = new THREE.Group(); hold.position.set(s.x, top0, 0); hold.visible = false; root.add(hold);
+    const me = !!s.e.me, model = buildCharacter(charById(me ? profile.char : s.e.c), me ? 0xff7a59 : 0x6b8cff, 1.1, me ? settings.hand : s.e.h, me ? myGear(profile.char) : (s.e.g || []), true);
+    hold.add(model.root); model.wrist.visible = false;   // rackets are put down for the ceremony: free paws
+    // the medal: a short ribbon and a disc on the chest (a long ribbon covers the chin of short-necked characters)
+    const med = new THREE.Group(); med.scale.setScalar(0.001); hold.add(med);
+    const rb = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.02), toon(s.n === 1 ? 0xd8402e : s.n === 2 ? 0x3f7fe0 : 0x2f9e62)); rb.position.set(0, 0.115, -0.005); med.add(rb); med.position.set(0, 0.76, 0.43);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.115, 0.03, 20), toon(s.medal)); disc.rotation.x = Math.PI / 2; med.add(disc);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.016, 6, 20), toon(0xfff6ea)); rim.position.z = 0.015; med.add(rim);
+    model.root.updateMatrixWorld(true); const hp = model.head.getWorldPosition(new THREE.Vector3());
+    return { s, hold, model, med, top0, headY: hp.y - hold.getWorldPosition(new THREE.Vector3()).y + 0.42 };   // headY: the crown, between the ears
+  });
+  // the trophy of this tournament (its drawn art; a simple 3D cup if the picture does not load)
+  const cup = new THREE.Group(); cup.visible = false; root.add(cup);
+  new THREE.TextureLoader().load(tourTrophy(d.id), (tex) => { if (!tourCut || tourCut.root !== root) { tex.dispose(); return; } const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true })), k = tex.image.width / tex.image.height; s.center.set(0.5, 0); s.scale.set(1.02 * k, 1.02, 1); cup.add(s); }, undefined, () => cup.add(tourTrophyMesh()));
+  scene.add(root);
+  $('tcNames').innerHTML = ''; $('tcSkip').classList.remove('hidden'); $('tourCut').classList.remove('hidden'); $('tourCut').style.setProperty('--tc', d.col);
+  tourCut = { run, d, top, root, parts, cup, t0: performance.now(), last: performance.now(), dur: 11500, ended: false, burst: 0, call: -1 };
+}
+// the caption: who is being called up, at the end the whole podium
+function tourCutCall(k) {
+  const C = tourCut; if (C.call === k) return; C.call = k;
+  const line = (n, cls) => `<span class="${C.top[n - 1].me ? 'me ' : ''}${cls || ''}"><em class="m${n}">${n}</em>${esc(tourEntName(C.top[n - 1]))}</span>`;
+  $('tcTitle').textContent = k < 0 ? 'Lễ trao giải' : ['Hạng ba', 'Á quân', 'Nhà vô địch', 'Nhà vô địch'][k]; $('tcSub').textContent = k < 0 ? C.d.name : tourEntName(C.top[[2, 1, 0, 0][k]]);
+  $('tcNames').innerHTML = k === 3 ? line(1) + line(2) + line(3) : '';
+  const t = $('tourCut').querySelector('.tc-top'); t.className = 'tc-top k' + k; void t.offsetWidth; t.classList.add('tpop');
+  if (k === 0 || k === 1) Sound.cheer(false); else if (k === 2) Sound.cheer(true); else if (k === 3) Sound.win();
+}
+const TOUR_LIFT = { s: [-2.86, 0.46], e: [-0.06, -0.34], w: 0 };   // both arms up and a little out, the paws beside the foot of the cup
+function tourCutTick(now) {
+  const C = tourCut, e = (now - C.t0) / 1000, dt = Math.min(0.1, Math.max(0, (now - C.last) / 1000)), portrait = viewH > viewW, short = !portrait && viewH < 480, lift = S.clamp((e - 5.6) / 0.9, 0, 1), up = 1 - Math.pow(1 - lift, 3); C.last = now;
+  tourCutCall(e < 0.5 ? -1 : e < 2.1 ? 0 : e < 3.8 ? 1 : e < 5.8 ? 2 : 3);
+  for (const p of C.parts) {
+    const on = e - p.s.at, k = S.clamp(on / 0.5, 0, 1), first = p.s.n === 1, joy = first ? lift : S.clamp((on - 0.4) / 0.4, 0, 1);
+    p.hold.visible = on > 0;
+    // each one jumps up onto the step from behind, lands, gets the medal, then celebrates
+    p.hold.position.y = p.top0 + (k < 1 ? Math.sin(k * Math.PI) * 0.45 - (1 - k) * 0.5 : Math.abs(Math.sin(on * (first ? 4.2 : 3.2))) * (first ? 0.07 * lift : 0.05)); p.hold.position.z = -(1 - k) * 0.9;
+    p.model.root.rotation.y = Math.sin(e * 1.3 + p.s.x) * 0.12 - p.s.x * 0.12;
+    p.med.scale.setScalar(Math.max(0.001, S.clamp((on - 0.55) / 0.25, 0, 1)));
+    if (p.model.head) p.model.head.rotation.z = 0.04 * Math.sin(e * 1.9 + p.s.x);
+    if (joy > 0 && p.model.arm && p.model.free) {
+      try { const wave = first ? TOUR_LIFT : mixPose(FREE.up, POSE.cheer, 0.5 + 0.5 * Math.sin(e * 7 + p.s.x)); setArm(p.model, 'free', wave, 9, dt); if (first) p.model.arm.scale.y = p.model.free.scale.y = 1 + 0.6 * up;   // chibi arms are too short to reach over the big head: a little cartoon stretch
+        if (first || p.s.n === 2) setArm(p.model, 'arm', first ? TOUR_LIFT : FREE.up, 9, dt); } catch (err) { p.model.arm = null; } }
+    if (first && k >= 1) {   // the cup stands in front of the top step, then goes up over the champion's head
+      C.cup.visible = true; const y1 = p.top0 + p.headY - 0.03 + (p.hold.position.y - p.top0);
+      C.cup.position.set(0, (p.top0 + 0.02) * (1 - up) + y1 * up, 0.72 * (1 - up) + 0.2 * up); C.cup.scale.setScalar((0.55 + 0.45 * up) * Math.min(1, (on - 0.5) / 0.3 + 0.01)); }
+  }
+  if (e > 3.8) excite = Math.max(excite, 0.9);   // the stands cheer
+  if (lift > 0.5 && C.burst < 1) { C.burst = 1; confettiBurst(1); } else if (e > 9 && C.burst < 2 && settings.gfx >= 1) { C.burst = 2; confettiBurst(1); }
+  const close = S.clamp((e - 5.4) / 1.4, 0, 1), zoom = close * close * (3 - 2 * close);   // the camera goes in for the lift
+  const dist = (portrait ? 11 : short ? 9 : 8.9) - zoom * (portrait ? 1.3 : 1.2);
+  freeCam = { pos: [Math.sin(e * 0.3) * 0.7, portrait ? 2.7 : 2.3, 3.2 + dist], look: [0, (portrait ? 1.7 : 1.85) + zoom * 0.12, 3.2], fov: portrait ? 60 : 40 };
+  if (!C.ended && e * 1000 > C.dur) tourCutDone();
+}
+function tourCutDone() { if (!tourCut || tourCut.ended) return; tourCut.ended = true; $('tcSkip').classList.add('hidden'); tourClaimOpen(tourCut.run); }
+function tourCutEnd() { if (!tourCut) return; scene.remove(tourCut.root); disposeTree(tourCut.root); tourCut = null; freeCam = null; $('tourCut').classList.add('hidden'); }
+$('tcSkip').onclick = () => { Sound.boop(); tourCutDone(); };
+
+// ---- the reward menu of a finished run
+function tourClaimClose(to) { $('tourClaim').classList.add('hidden'); tourCutEnd(); tourPage = 'auto'; tourSeenKey = ''; tourEv = ''; if (to === 'shop') navigate('shop', false, 'chests'); else go('tour'); }
+function tourPrize(run, d) {
+  const p = run.place, art = p === 1 ? `<div class="tcl-cup"><i class="ev-ray"></i><img src="${tourTrophy(run.k)}" alt=""></div>` : p === 2 || p === 3 ? `<div class="tcl-medal m${p}"><i>${p}</i></div>` : `<div class="tcl-medal m0">${icon('flag')}</div>`;
+  return `<div class="tcl-hero" style="--tc:${d ? d.col : '#ff7a59'};background-image:linear-gradient(180deg,rgba(6,20,26,.05),rgba(6,20,26,.62)),url(${tourArena(run.k)})">${art}<b>${esc(tourPlaceText(run))}</b><small>${esc(d ? d.name : '')}${run.pts ? ' · +' + fullN(run.pts) + ' điểm xếp hạng' : ''}</small></div>` + tourTitleBar((tourInfo() || {}).pts || 0);
+}
+const tourTiles = (r) => `<div class="tcl-rew"><div>${cashIcon('gold')}<b>${fullN(r.gold)}</b><small>vàng</small></div><div>${cashIcon('gems')}<b>${r.gems}</b><small>kim cương</small></div>${r.chest ? `<div><span class="chest t${+r.chest[1]}"><i></i></span><small>${esc(tourChestName(r.chest))}</small></div>` : ''}</div>`;
+function tourClaimOpen(run) {
+  const d = tourDef(run.k), r = d && run.place >= 1 && run.place <= 3 ? d.rewards[run.place - 1] : null;
+  $('tclTitle').innerHTML = run.place === 1 ? 'Nhà vô địch!' : run.place >= 2 && run.place <= 3 ? 'Lên bục huy chương!' : 'Kết thúc giải';
+  let h = tourPrize(run, d);
+  if (r && !run.claimed && !d.paid) {
+    h += tourTiles(r) + `<button class="cta" id="tclGet">Nhận thưởng</button>` +
+      (run.place > 1 ? `<button class="ghost" id="tclKeep">Để dành, đấu lại lấy hạng cao hơn</button><p class="tiny">Mỗi giải trao thưởng một lần mỗi tuần. Nhận bây giờ thì tuần này ${esc(d.name)} không trao thưởng nữa. Để dành thì lượt này không có thưởng.</p>`
+        : '<p class="tiny">Mỗi giải trao thưởng một lần mỗi tuần. Rương nhận được chờ bạn mở ở Cửa hàng.</p>');
+  } else if (r && !run.claimed) {
+    h += `<p>Tuần này bạn đã nhận thưởng giải này rồi (hạng ${d.paid}). Lượt này tính thành tích${run.place === 1 ? ', thêm một cúp' : ''} và điểm xếp hạng.</p><button class="cta" id="tclOk">Đã hiểu</button>`;
+  } else if (r) {
+    h += `<p>${run.claimed === 'paid' ? 'Bạn đã nhận thưởng lượt này.' : run.claimed === 'kept' ? 'Bạn đã để dành lượt thưởng tuần này.' : 'Lượt này không có thưởng.'}</p><button class="cta" id="tclClose">Đóng</button>`;
+  } else {
+    h += `<p>Chưa vào top 3 nên lượt này chưa có thưởng. Thử lại nhé!</p><button class="cta" id="tclClose">Đóng</button>`;
+  }
+  $('tclBody').innerHTML = h; $('tourClaim').classList.remove('hidden');
+  if ($('tclGet')) $('tclGet').onclick = () => { Sound.boop(); if (needNet()) { $('tclGet').disabled = true; Net.send({ t: 'tourClaim' }); } };
+  if ($('tclKeep')) $('tclKeep').onclick = () => { Sound.boop(); if (needNet()) Net.send({ t: 'tourClaim', keep: true }); };
+  if ($('tclOk')) $('tclOk').onclick = () => { Sound.boop(); if (needNet()) Net.send({ t: 'tourClaim' }); };
+  if ($('tclClose')) $('tclClose').onclick = () => { Sound.boop(); tourClaimClose(); };
+}
+// the server's answer to a claim (it arrives with the new wallet)
+function tourGranted(g) {
+  const open = !$('tourClaim').classList.contains('hidden');
+  if (!g.ok) { if (g.why) toast(g.why, '', g.kept ? 'check' : 'clock'); if (open) tourClaimClose(); return; }
+  Sound.ach();
+  if (!open) { toast(g.why || 'Thưởng giải đấu', '+' + g.gold + ' vàng', 'star'); return; }
+  const run = tourState && tourState.run, d = run ? tourDef(run.k) : null;
+  $('tclBody').innerHTML = (run ? tourPrize(run, d) : '') + `<p class="tcl-sub">Đã nhận thưởng</p>` + tourTiles(g) +
+    (g.chest ? `<p class="tiny">${esc(tourChestName(g.chest))} đang chờ bạn mở ở Cửa hàng.</p><button class="cta" id="tclShop">Đến mở rương</button><button class="ghost" id="tclClose">Để sau</button>` : '<button class="cta" id="tclClose">Xong</button>');
+  if ($('tclShop')) $('tclShop').onclick = () => { tourClaimClose('shop'); };
+  $('tclClose').onclick = () => { Sound.boop(); tourClaimClose(); };
+}
+window.__tour = () => ({ state: tourState, page: tourPage, cut: tourCut ? { ended: tourCut.ended, t: (performance.now() - tourCut.t0) / 1000 } : null, claim: !$('tourClaim').classList.contains('hidden'), vs: !$('tourVs').classList.contains('hidden'), open: !$('tourOpen').classList.contains('hidden'), season: !$('tourSeason').classList.contains('hidden'), figs: tourFigs.size, figQ: tourFigQ.length, screen, info: tourInfo() });
 
 // ================================================================ boot
 function syncCtrlUI() { $('hitSub').textContent = settings.ctrl === 'charge' ? 'giữ = mạnh' : 'đánh cao'; }

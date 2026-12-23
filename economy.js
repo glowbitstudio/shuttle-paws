@@ -32,7 +32,7 @@ function dedupeOutfits(e) {
 }
 // gold prices; characters that also have an achievement route in the client can be bought as a shortcut
 const PRICES = { fox: 600, frog: 600, penguin: 800, duck: 800, hamster: 1200, dog: 1200, sheep: 1500, koala: 1500, tiger: 2000, otter: 2000, unicorn: 3000, dragon: 4000 };
-// only these must be owned to be used online; the others can also be earned through client-side achievements (not verifiable here)
+// characters a record from before the shop may keep (every character with a price must be owned to be used online, see canUse)
 const MUST_OWN = ['fox', 'frog', 'penguin', 'duck'];
 const START_GOLD = 200;
 const LOCAL_WIN = [30, 45, 60, 80, 120], LOCAL_LOSS = 12;                  // by bot difficulty 0..3
@@ -145,18 +145,18 @@ function ensure(p, now, char) {
   return e;
 }
 function view(p, now, char) {
-  const e = ensure(p, now), d = dayOf(now);
+  const e = ensure(p, now), d = dayOf(now); tourState(e, now);
   const canLogin = e.login.day !== d;
   const next = e.login.day === d - 1 ? e.login.streak % LOGIN_REWARDS.length + 1 : 1;   // the streak day a claim today would be
   return {
     levelReceipts: e.levelReceipts || [],
-    t: 'wallet', freeChests: Object.assign({}, e.free), levelRewards: [1, 2, 3, 4, 5, 6].map((k) => levelReward(levelOf(e.xp) + k)), xp: e.xp, level: levelOf(e.xp), levelAt: levelXp(levelOf(e.xp)), levelNext: levelXp(levelOf(e.xp) + 1), gold: e.gold, gems: e.gems, shards: e.shards, sh: Object.assign({}, e.sh), lv: Object.assign({}, e.lv), rules: { setGold: SET_GOLD, dup: DUP_SHARDS, craft: CRAFT_COST, craftShards: CRAFT_SHARDS, itemShardGems: Sim.ITEM_SHARD_PRICE, itemShardGold: Sim.ITEM_SHARD_GOLD, upSp: UP_SP, uniRate: UNI_RATE, setGems: SET_GEMS, packs: SHARD_PACKS }, chests: CHESTS, gemRules: { onlineWinsADay: GEM_ONLINE_WINS_A_DAY, online: GEM_ONLINE_WIN, champ: GEM_CHAMP, streak7: GEM_STREAK7, allQuests: GEM_ALL_QUESTS }, owned: e.owned.slice(), prices: PRICES, free: FREE_CHARS,
+    t: 'wallet', achIn: e.achIn ? 1 : 0, freeChests: Object.assign({}, e.free), levelRewards: [1, 2, 3, 4, 5, 6].map((k) => levelReward(levelOf(e.xp) + k)), xp: e.xp, level: levelOf(e.xp), levelAt: levelXp(levelOf(e.xp)), levelNext: levelXp(levelOf(e.xp) + 1), gold: e.gold, gems: e.gems, shards: e.shards, sh: Object.assign({}, e.sh), lv: Object.assign({}, e.lv), rules: { setGold: SET_GOLD, dup: DUP_SHARDS, craft: CRAFT_COST, craftShards: CRAFT_SHARDS, itemShardGems: Sim.ITEM_SHARD_PRICE, itemShardGold: Sim.ITEM_SHARD_GOLD, upSp: UP_SP, uniRate: UNI_RATE, setGems: SET_GEMS, packs: SHARD_PACKS }, chests: CHESTS, gemRules: { onlineWinsADay: GEM_ONLINE_WINS_A_DAY, online: GEM_ONLINE_WIN, champ: GEM_CHAMP, streak7: GEM_STREAK7, allQuests: GEM_ALL_QUESTS }, owned: e.owned.slice(), prices: PRICES, free: FREE_CHARS,
     items: e.items.slice(), equip: Object.assign({}, outfitOf(e, char)), char: isChar(char) ? char : e.char, oneWearer: true,
     outfits: Object.fromEntries(CHAR_IDS.map((c) => [c, Object.assign({}, plain(e.outfits[c]) ? e.outfits[c] : {})])),
     login: { can: canLogin, streak: canLogin ? next : e.login.streak, reward: canLogin ? LOGIN_REWARDS[next - 1] : 0, rewards: LOGIN_REWARDS },
     quests: QUESTS.map((q) => ({ id: q.id, name: q.name, goal: q.goal, reward: q.reward, gems: q.gems, prog: Math.min(q.goal, e.quests.prog[q.key] || 0), claimed: e.quests.claimed.includes(q.id) })),
     daily: dailyView(e, now),
-    boss: bossView(e, now), pity: Object.assign({}, e.pity), wish: (() => { const w = wishState(e, now); return { offers: w.offers.slice(), used: !!w.used, picked: w.picked || null, got: !!w.got, chance: Math.round(WISH_CHANCE * 100), shards: WISH_SHARDS, daysLeft: 7 - ((dayOf(now) + 3) % 7) }; })(), localLeft: Math.max(0, LOCAL_DAILY_CAP - e.local.gold), localXpLeft: Math.max(0, LOCAL_DAILY_XP - e.local.xp),
+    boss: bossView(e, now), tour: tourView(e, now), pity: Object.assign({}, e.pity), wish: (() => { const w = wishState(e, now); return { offers: w.offers.slice(), used: !!w.used, picked: w.picked || null, got: !!w.got, chance: Math.round(WISH_CHANCE * 100), shards: WISH_SHARDS, daysLeft: 7 - ((dayOf(now) + 3) % 7) }; })(), localLeft: Math.max(0, LOCAL_DAILY_CAP - e.local.gold), localXpLeft: Math.max(0, LOCAL_DAILY_XP - e.local.xp),
   };
 }
 function progress(e, win, online, hard) {
@@ -190,7 +190,8 @@ function grantLocal(p, msg, now) {
   const dur = +msg.dur || 0, diff = Math.max(0, Math.min(4, msg.diff | 0)), win = !!msg.win;
   if (dur < LOCAL_MIN_DUR) return { gold: 0, why: 'Trận quá ngắn, không tính thưởng' };
   if (now - e.local.last < LOCAL_MIN_GAP_MS) return { gold: 0, why: 'Vừa nhận thưởng trận trước, chờ một chút' };
-  e.local.last = now; progress(e, win, false, diff >= 3);
+  e.local.last = now; progress(e, win, false, diff >= 2);   // 'bot Khó trở lên': 0 Dễ, 1 Vừa, 2 Khó
+  matchUnlocks(p, { win, diff, perfect: msg.perfect, smash: msg.smash, dives: msg.dives, longest: msg.longest }, now);
   const want = win ? LOCAL_WIN[diff] : LOCAL_LOSS, c = capped(e, want, win ? XP_LOCAL_WIN[diff] : XP_LOCAL_LOSS), gold = c.gold, x = c.x;
   let gems = 0; if (msg.champ && win && e.champDay !== dayOf(now)) { e.champDay = dayOf(now); gems = GEM_CHAMP; e.gems += gems; }   // tournament title: once a day
   gems += x.levelGems;
@@ -221,7 +222,26 @@ function buyChar(p, id, now) {
   return { ok: true, char: id, spent: price, why: 'Đã mở khoá nhân vật' };
 }
 // may this player use the character online?
-const canUse = (p, id, now) => !MUST_OWN.includes(id) || ensure(p, now).owned.includes(id);
+const canUse = (p, id, now) => !Object.prototype.hasOwnProperty.call(PRICES, id) || ensure(p, now).owned.includes(id);
+// Characters opened by an achievement: the server keeps its own count, from matches it ran and from the local results it accepts, and
+// adds the character to the owned ones. Same conditions as ACH in game.js. e.ach = { n: matches, dive: saves }.
+const UNLOCK_CHARS = Sim.CHARS.filter((c) => c.unlock), whole = (v, hi) => Math.max(0, Math.min(hi, Math.floor(+v) || 0));
+const achOf = (e) => e.ach || (e.ach = { n: 0, dive: 0 });
+function openBy(e, done) { for (const c of UNLOCK_CHARS) if (done[c.unlock] === true && !e.owned.includes(c.id)) e.owned.push(c.id); }
+function matchUnlocks(p, r, now) {
+  const e = ensure(p, now), a = achOf(e); a.n = Math.min(a.n + 1, 1e6); a.dive = Math.min(a.dive + whole(r.dives, 200), 1e6);
+  openBy(e, { win1: !!r.win, matches5: a.n >= 5, perfect10: whole(r.perfect, 999) >= 10, rally25: whole(r.longest, 999) >= 25, smash10: whole(r.smash, 999) >= 10, dive5: a.dive >= 5, hardwin: !!r.win && r.diff >= 2, master: !!r.win && r.diff >= 3 });
+}
+// Accounts from before this rule earned their characters on the player's device only: taken over once, at the first hello that carries
+// them. An account created from now on starts at zero and can only earn them through matchUnlocks.
+function importUnlocks(p, ach, fresh, now) {
+  const e = ensure(p, now); if (e.achIn) return;
+  if (fresh) { e.achIn = 1; return; }
+  if (!plain(ach)) return;   // an old page: ask again next time
+  const a = achOf(e), got = Array.isArray(ach.got) ? ach.got.slice(0, 40) : [];
+  a.n = Math.max(a.n, whole(ach.n, 1e6)); a.dive = Math.max(a.dive, whole(ach.dive, 1e6)); e.achIn = 1;
+  openBy(e, Object.fromEntries(UNLOCK_CHARS.map((c) => [c.unlock, got.includes(c.unlock)])));
+}
 
 // ---- shards: a duplicate from a chest turns into shards; shards craft a missing item or upgrade an owned one. Whole sets are sold for diamonds.
 // Item shards (e.sh[id]): a duplicate from a chest gives DUP_SHARDS shards of that very item; they upgrade that item (UP_SP per level).
@@ -411,7 +431,7 @@ function copyOutfit(p, char, now) {
   return { ok: false, why: isChar(char) ? 'Mỗi món chỉ một nhân vật mặc được, nên không mặc chung một bộ cho mọi nhân vật được nữa' : 'Không có nhân vật này' };
 }
 
-module.exports = { wearer, dedupeOutfits, buyDaily, dailyState, dailyView, dailyPrice, dailyBase, buildingSet, DAILY_SLOTS, DAILY_OFF_GOLD, DAILY_OFF_GEMS, DAILY_FOCUS, DAILY_W_SET, DAILY_W_CLOSE, DAILY_W_OWNED, CHAR_IDS, setChar, outfit, copyOutfit, wishPick, wishState, WISH_OFFERS, WISH_SHARDS, WISH_CHANCE, setGold, SET_GOLD, GEM_ONLINE_WINS_A_DAY, CHEST_PITY, QUESTS, CRAFT_SHARDS, GEM_ALL_QUESTS, LOCAL_DAILY_XP, BOT_ROOM_DIFF, buyItemShards, testGift, levelReward, levelOf, levelXp, XP_ONLINE, XP_LOCAL_WIN, XP_LOCAL_LOSS, buySet, craftGear, upgradeGear, buyShards, setPrice, DUP_SHARDS, CRAFT_COST, UP_SP, UNI_RATE, SET_GEMS, SHARD_PACKS, openChest, CHESTS, GEM_ONLINE_WIN, GEM_CHAMP, GEM_STREAK7, buyGear, equip, equipped, ensure, view, grantOnline, grantLocal, claimLogin, claimQuest, buyChar, canUse, dayOf, PRICES, FREE_CHARS, MUST_OWN, QUESTS, LOGIN_REWARDS, LOCAL_DAILY_CAP, START_GOLD, LOCAL_WIN, LOCAL_LOSS, ONLINE_WIN, ONLINE_LOSS };
+module.exports = { matchUnlocks, importUnlocks, wearer, dedupeOutfits, buyDaily, dailyState, dailyView, dailyPrice, dailyBase, buildingSet, DAILY_SLOTS, DAILY_OFF_GOLD, DAILY_OFF_GEMS, DAILY_FOCUS, DAILY_W_SET, DAILY_W_CLOSE, DAILY_W_OWNED, CHAR_IDS, setChar, outfit, copyOutfit, wishPick, wishState, WISH_OFFERS, WISH_SHARDS, WISH_CHANCE, setGold, SET_GOLD, GEM_ONLINE_WINS_A_DAY, CHEST_PITY, QUESTS, CRAFT_SHARDS, GEM_ALL_QUESTS, LOCAL_DAILY_XP, BOT_ROOM_DIFF, buyItemShards, testGift, levelReward, levelOf, levelXp, XP_ONLINE, XP_LOCAL_WIN, XP_LOCAL_LOSS, buySet, craftGear, upgradeGear, buyShards, setPrice, DUP_SHARDS, CRAFT_COST, UP_SP, UNI_RATE, SET_GEMS, SHARD_PACKS, openChest, CHESTS, GEM_ONLINE_WIN, GEM_CHAMP, GEM_STREAK7, buyGear, equip, equipped, ensure, view, grantOnline, grantLocal, claimLogin, claimQuest, buyChar, canUse, dayOf, PRICES, FREE_CHARS, MUST_OWN, QUESTS, LOGIN_REWARDS, LOCAL_DAILY_CAP, START_GOLD, LOCAL_WIN, LOCAL_LOSS, ONLINE_WIN, ONLINE_LOSS };
 
 // ------------------------------------------------------------------ boss mode (apply-boss-economy.py)
 // A boss fight runs on the server (server.js, room mode 'boss'), so its result is trusted. The pot of a tier is split evenly over the
@@ -548,3 +568,192 @@ function grantBoss(p, info, now, rnd) {
     boss: { id: b.id, tier, win: true, first, daily, slots, share, winGems: gems, drop, unlocked, rollCap } };
 }
 Object.assign(module.exports, { grantBoss, bossView, bossOfDay, bossUnlocked, bossState, bossTable, bossToSure, BOSS_CHEST, BOSS_ROLLS_A_DAY, BOSS_POT, BOSS_XP, BOSS_GEMS, BOSS_REPEAT, BOSS_LOSS, BOSS_LOSS_MIN_POINTS, BOSS_MIN_HITS, BOSS_MIN_CTRL, BOSS_DAILY_GOLD, BOSS_DAILY_XP, BOSS_DAY_BONUS, BOSS_REPEAT_DROPS });
+
+// ------------------------------------------------------------------ tournaments (apply-tour-economy.py)
+// A circuit of five tournaments, each bigger and harder than the one before. Every match runs on the server (server.js, "tournaments").
+// No tournament ends with the first defeat. Two real formats are used:
+// fmt 'de' - "Nhánh thắng - nhánh thua" (double elimination, 8 players): a first defeat drops the player into the losers' bracket, a second
+//   one ends the run. The winner of the winners' bracket meets the winner of the losers' bracket in the grand final; if the latter wins,
+//   both have lost once and a second, deciding match is played (the bracket reset).
+//   There is no third-place match: third is the loser of the losers' final, fourth the loser of the round before it.
+// fmt 'gk' - "Vòng bảng + loại trực tiếp": round-robin groups of four (everyone plays the three others, one game each), the top two of
+//   every group go on to a knockout of size/2 (16 -> quarter-finals, 32 -> 1/8, 64 -> 1/16): group winners against runners-up of other
+//   groups, the two of one group in different halves. The third-place match is played before the final.
+// size: players (the player + size-1 bots).
+// field: the bots from strongest to weakest: [bot level 0..4 (Sim.DIFF), outfit (-1 none, or the rarity 0..3 of a full set it wears), how many].
+//   'gk': the best size/4 bots are the seeds (4 / 8 / 16 as in the BWF rules for 16 / 32 / 64 players), one per group, drawn by lot under the seeding rules.
+//   'de': two seeds, number 1 at the top and number 2 at the bottom of the winners' bracket; everyone else, the player too, is drawn by lot.
+// points: points per game. bo3: how many of the last rounds are best of three games (0 none, 1 the final, 2 semi-finals and final).
+// home: the centre court of the tournament (index in Sim.VENUES). The last matches (semi-finals on; in 'de' the bracket finals and the grand final) and the ceremony are there.
+// rewards: by placing [1st, 2nd, 3rd]: gold, gems (diamonds), chest (a free chest that waits in the shop: c0 Thường, c1 Hiếm, c2 Sử thi, c3 Huyền thoại; null none).
+// rank: ranking points by result [1st, 2nd, 3rd, 4th, out later (knockout before the semi-finals / losers' bracket), out in the group stage].
+// TOUR REWARD TABLE - the owner's numbers to change are all here.
+//   Weekly total when all five are won: 4350 gold, 200 gems, 1 Rương Hiếm + 3 Rương Sử thi + 1 Rương Huyền thoại.
+//   For comparison: a regular player earns about 47 gems a day = about 330 a week, so the 200 gems are about 60 % of a normal week on top,
+//   and the five chests would cost 90 + 3 x 300 + 900 = 1890 gems in the shop (about 5.7 weeks of gem income) - only for a player who wins everything.
+//   Every match of a run also pays the ordinary "online match against bots" amount (60 gold for a win, 12 for a defeat, inside the daily
+//   cap of 1000 gold): a whole winning run is 4-6 / 6 / 7 / 7 / 8 matches = at most 360 / 360 / 420 / 420 / 480 gold.
+const TOURS = [
+  { id: 'k1', name: 'Giải Phường Mở rộng', sub: 'Cấp phường', col: '#3fae6b', fmt: 'de', size: 8, home: 0, points: 11, bo3: 0,
+    field: [[1, -1, 2], [0, -1, 5]],
+    rewards: [{ gold: 150, gems: 5, chest: 'c1' }, { gold: 80, gems: 3, chest: 'c0' }, { gold: 40, gems: 2, chest: null }], rank: [100, 60, 40, 30, 15, 10] },
+  { id: 'k2', name: 'Giải Vùng', sub: 'Cấp vùng', col: '#3f8fe8', fmt: 'gk', size: 16, home: 2, points: 11, bo3: 0,
+    field: [[2, 0, 1], [2, -1, 3], [1, 0, 4], [1, -1, 7]],
+    rewards: [{ gold: 400, gems: 15, chest: 'c2' }, { gold: 200, gems: 8, chest: 'c1' }, { gold: 100, gems: 4, chest: 'c0' }], rank: [200, 120, 80, 60, 30, 20] },
+  { id: 'k3', name: 'Giải Quốc gia', sub: 'Cấp quốc gia', col: '#e0533f', fmt: 'gk', size: 32, home: 1, points: 11, bo3: 1,
+    field: [[3, 1, 1], [3, 0, 3], [2, 1, 4], [2, 0, 8], [1, 0, 15]],
+    rewards: [{ gold: 700, gems: 30, chest: 'c2' }, { gold: 350, gems: 15, chest: 'c1' }, { gold: 175, gems: 8, chest: 'c1' }], rank: [400, 240, 160, 120, 60, 40] },
+  { id: 'k4', name: 'Giải Quốc tế', sub: 'Cấp quốc tế', col: '#8a5be0', fmt: 'gk', size: 32, home: 13, points: 11, bo3: 1,
+    field: [[4, 2, 1], [4, 1, 3], [3, 2, 4], [3, 1, 8], [2, 1, 15]],
+    rewards: [{ gold: 1100, gems: 50, chest: 'c2' }, { gold: 550, gems: 25, chest: 'c2' }, { gold: 275, gems: 12, chest: 'c1' }], rank: [700, 420, 280, 210, 105, 70] },
+  { id: 'k5', name: 'Chung kết Thế giới', sub: 'Đỉnh cao mùa giải', col: '#e0a100', fmt: 'gk', size: 64, home: 12, points: 11, bo3: 2,
+    field: [[4, 3, 1], [4, 2, 7], [4, 1, 8], [3, 2, 16], [3, 1, 31]],
+    rewards: [{ gold: 2000, gems: 100, chest: 'c3' }, { gold: 1000, gems: 50, chest: 'c2' }, { gold: 500, gems: 25, chest: 'c2' }], rank: [1200, 720, 480, 360, 180, 120] },
+];
+for (const t of TOURS) { const n = t.field.reduce((a, f) => a + f[2], 0); if (n !== t.size - 1 || !(t.fmt === 'de' ? t.size === 8 : [16, 32, 64].includes(t.size))) throw new Error('TOURS: ' + t.id + ' needs ' + (t.size - 1) + ' bots, has ' + n); }
+const TOUR_FMT_NAME = { de: 'Nhánh thắng – nhánh thua', gk: 'Vòng bảng + loại trực tiếp' };
+// ---- group stage. Fixtures of a group of four by seat (0 = first seat ... 3 = last), two matches per match day:
+const TOUR_FIX = [[0, 3], [1, 2], [0, 2], [3, 1], [0, 1], [2, 3]];
+// The table of one group. res: its six results in fixture order (null = not played, else { w: 0|1 which of the pair won, s: [points, points] }).
+// Order (BWF General Competition Regulations 16.2): 1. matches won. 2. Two players level: the winner of the match between them. 3. Three or more
+// level: difference between games won and lost, then between points won and lost (over all group matches, compared among the level players);
+// whenever that leaves exactly two level, the match between them decides. 4. Three still level: drawing lots. The lot is worked out from the
+// results of the group, so it is the same every time the table is drawn; rows placed by lot carry lot: true. While matches are missing, seat order.
+function tourStandings(res) {
+  const row = [0, 1, 2, 3].map((i) => ({ i, p: 0, w: 0, l: 0, gf: 0, ga: 0, pf: 0, pa: 0 }));
+  TOUR_FIX.forEach((f, k) => { const r = res[k]; if (!r) return; const A = row[f[0]], B = row[f[1]], g = Array.isArray(r.g) ? r.g : (r.w === 0 ? [1, 0] : [0, 1]), s = Array.isArray(r.s) ? r.s : [0, 0];
+    A.p++; B.p++; (r.w === 0 ? A : B).w++; (r.w === 0 ? B : A).l++; A.gf += g[0]; A.ga += g[1]; B.gf += g[1]; B.ga += g[0]; A.pf += +s[0] || 0; A.pa += +s[1] || 0; B.pf += +s[1] || 0; B.pa += +s[0] || 0; });
+  const beat = (x, y) => { const k = TOUR_FIX.findIndex((f) => (f[0] === x && f[1] === y) || (f[0] === y && f[1] === x)), r = res[k]; return !r ? 0 : TOUR_FIX[k][r.w] === x ? 1 : -1; };
+  const keys = [(r) => r.gf - r.ga, (r) => r.pf - r.pa], done = res.length >= 6 && res.slice(0, 6).every(Boolean);
+  const lot = (r) => { let h = 2166136261 ^ (r.i + 1); for (const x of res) for (const v of [x.w, ...(Array.isArray(x.s) ? x.s : [])]) h = Math.imul(h ^ (v + 7), 16777619); h = Math.imul(h ^ (h >>> 13), 0x5bd1e995); return (h ^ (h >>> 15)) >>> 0; };
+  const solve = (list) => {
+    if (list.length < 2) return list;
+    if (list.length === 2) { const h = beat(list[0].i, list[1].i); if (h) return h > 0 ? list : [list[1], list[0]]; }
+    for (const f of keys) { const vals = [...new Set(list.map(f))].sort((a, b) => b - a); if (vals.length > 1) return vals.flatMap((v) => solve(list.filter((r) => f(r) === v))); }
+    if (!done) return list.slice().sort((a, b) => a.i - b.i);
+    return list.map((r) => { r.lot = true; return r; }).sort((a, b) => lot(a) - lot(b) || a.i - b.i);
+  };
+  const wins = [...new Set(row.map((r) => r.w))].sort((a, b) => b - a);
+  return wins.flatMap((w) => solve(row.filter((r) => r.w === w)));
+}
+// Can the player on `seat` still finish in the top two of the group? 'in' = certain, 'out' = impossible, 'open' = depends on results still to come
+// (or on points difference, which cannot be known beforehand). Every win / loss combination of the matches left is tried.
+// `next` (optional): suppose this fixture is won by the seat (w = true) or lost (w = false).
+function tourChance(res, seat, next, w) {
+  const R = res.slice(0, 6); let real = true;
+  if (next !== undefined) { R[next] = { w: (TOUR_FIX[next][0] === seat) === !!w ? 0 : 1 }; real = false; }
+  const left = []; for (let k = 0; k < 6; k++) if (!R[k]) left.push(k);
+  if (!left.length && real) return tourStandings(R).findIndex((r) => r.i === seat) < 2 ? 'in' : 'out';
+  let ins = 0, outs = 0; const n = 1 << left.length;
+  for (let c = 0; c < n; c++) {
+    const X = R.map((r) => (r ? r.w : 0)); left.forEach((k, j) => { X[k] = (c >> j) & 1; });
+    const wins = [0, 0, 0, 0]; TOUR_FIX.forEach((f, k) => { wins[f[X[k]]]++; });
+    const above = [0, 1, 2, 3].filter((i) => i !== seat && wins[i] > wins[seat]).length, level = [0, 1, 2, 3].filter((i) => i !== seat && wins[i] === wins[seat]);
+    let lo = above, hi = above + level.length;   // how many can stand above the seat: at least / at most
+    if (level.length === 1) { const k = TOUR_FIX.findIndex((f) => f.includes(seat) && f.includes(level[0])); lo = hi = above + (TOUR_FIX[k][X[k]] === seat ? 0 : 1); }   // two level: the match between them decides
+    if (hi < 2) ins++; else if (lo >= 2) outs++;
+  }
+  return ins === n ? 'in' : outs === n ? 'out' : 'open';
+}
+// Titles by ranking points of the season. [points needed, title]
+const TOUR_RANKS = [[0, 'Tân binh'], [100, 'Tay vợt Phường'], [500, 'Tay vợt Vùng'], [1500, 'Tay vợt Quốc gia'], [4000, 'Tay vợt Quốc tế'], [9000, 'Huyền thoại sân cầu']];
+// SEASON REWARD TABLE - PROPOSAL, the owner's numbers to change are all here (one line per title of TOUR_RANKS, same order).
+// Paid once per account when a season has ended, for the title reached in it. Whoever made no ranking points in the season gets nothing.
+// chest: a free chest that waits in the shop (c0 Thường, c1 Hiếm, c2 Sử thi, c3 Huyền thoại; null none). The gold does not count against
+// the daily cap. Value at shop prices (c0 225 gold; c1 1500 gold or 90 gems, so 1 gem is about 17 gold; c2 300 gems = about 5000 gold):
+const SEASON_REWARDS = [
+  { gold: 0, gems: 0, chest: 'c0' },       // Tân binh             about  225 gold
+  { gold: 250, gems: 0, chest: 'c0' },     // Tay vợt Phường       about  475
+  { gold: 400, gems: 10, chest: 'c0' },    // Tay vợt Vùng         about  790
+  { gold: 0, gems: 0, chest: 'c1' },       // Tay vợt Quốc gia     about 1500
+  { gold: 500, gems: 30, chest: 'c1' },    // Tay vợt Quốc tế      about 2500
+  { gold: 0, gems: 0, chest: 'c2' },       // Huyền thoại sân cầu  about 5000
+];
+if (SEASON_REWARDS.length !== TOUR_RANKS.length) throw new Error('SEASON_REWARDS needs one line per title');
+// The title that goes with a number of points, and what it pays at the end of the season (null: no points, no reward).
+const tourTitleNo = (pts) => TOUR_RANKS.reduce((a, r, i) => (pts >= r[0] ? i : a), 0);
+const tourTitle = (pts) => TOUR_RANKS[tourTitleNo(pts)][1];
+const seasonReward = (pts) => (pts > 0 ? Object.assign({}, SEASON_REWARDS[tourTitleNo(pts)]) : null);
+// ---- seasons. Ranking points (and with them the title) start again every season; cups, best placings, the roll of honour and everything a
+// player owns stay. SEASON_MONTHS: length in calendar months, 1 = a month, 3 = a quarter (must divide 12). Seasons start at midnight
+// Vietnam time on the first day of the month, like the days and weeks above. There is no timer: tourState below notices the new season
+// the next time the player's record is touched. A season is known by its first month ('2026-10'), so ids sort by time.
+const SEASON_MONTHS = 1, SEASON_KEEP = 12;   // SEASON_KEEP: how many past seasons a player's record remembers
+if (12 % SEASON_MONTHS) throw new Error('SEASON_MONTHS must divide 12');
+function tourSeason(now) {
+  const d = new Date(now + TZ_MS), y = d.getUTCFullYear(), n = Math.floor(d.getUTCMonth() / SEASON_MONTHS), m = n * SEASON_MONTHS, end = Date.UTC(y, m + SEASON_MONTHS, 1) - TZ_MS;
+  return { id: y + '-' + String(m + 1).padStart(2, '0'), name: SEASON_MONTHS === 1 ? 'Mùa tháng ' + (m + 1) + '/' + y : 'Mùa ' + (n + 1) + '/' + y, end, daysLeft: dayOf(end) - dayOf(now) };
+}
+const TOUR_NEED_PLACE = 3;   // a tournament opens once the player has finished in the top 3 of the one before it
+// One paid result per tournament per week (weeks start on Monday, Vietnam time, like the weekly wish). A player who finished 2nd or 3rd
+// may decline the reward and try again for a better placing; a claimed reward closes that tournament's reward until next week.
+// A run can be left after any match and continued later. A run that is still unfinished at the weekly reset simply goes on: its result
+// counts (reward, ranking points) for the week in which it is finished and claimed.
+// Ranking points: per tournament only the best result of the week counts (a better result adds the difference), so repeating an easy
+// tournament does not add points. pts = the total of this season; season = its id; scups = cups won in it; past = finished seasons, newest
+// first ({ id, name, pts, title, cups, reward: what was paid }); top = the best of them. A record without a season (older save) joins the current one with its points.
+function tourState(e, now) {
+  const w = weekOf(now);
+  if (!plain(e.tour)) e.tour = { week: w, paid: {}, best: {}, cups: {} };
+  const T = e.tour;
+  for (const k of ['paid', 'best', 'cups', 'wk', 'honour']) if (!plain(T[k])) T[k] = {};
+  if (typeof T.pts !== 'number') T.pts = 0;
+  if (T.week !== w) { T.week = w; T.paid = {}; T.wk = {}; }
+  const S = tourSeason(now);
+  if (!plain(T.scups)) T.scups = {};
+  if (!Array.isArray(T.past)) T.past = [];
+  if (typeof T.season !== 'string') { T.season = S.id; T.seasonName = S.name; }
+  else if (S.id > T.season) {   // a new season (never backwards, should the server clock jump)
+    if (T.pts > 0 || Object.keys(T.scups).length) {
+      const rec = { id: T.season, name: T.seasonName || T.season, pts: T.pts, title: tourTitle(T.pts), cups: T.scups, reward: seasonReward(T.pts) };
+      // the season reward: added in the same step that moves the record to the new season, so both are saved together or not at all - never twice
+      if (rec.reward) { const r = rec.reward; e.gold += r.gold; e.gems += r.gems; if (r.chest) { e.free = e.free || {}; e.free[r.chest] = (e.free[r.chest] || 0) + 1; } }
+      T.past = [rec].concat(T.past).slice(0, SEASON_KEEP);
+      if (!plain(T.top) || rec.pts > T.top.pts) T.top = { name: rec.name, pts: rec.pts, title: rec.title };
+    }
+    T.season = S.id; T.seasonName = S.name; T.pts = 0; T.scups = {}; T.wk = {};   // wk: a result of the same week counts in full for the new season; the weekly reward (paid) is not touched
+  }
+  return T;
+}
+const tourById = (id) => TOURS.find((t) => t.id === id) || null;
+// the points of a record that may not have been touched since the last season (the ranking reads every player)
+const tourSeasonPts = (T, now) => (!plain(T) || (typeof T.season === 'string' && T.season < tourSeason(now).id) ? 0 : +T.pts || 0);
+function tourOpen(T, id) {
+  const i = TOURS.findIndex((t) => t.id === id); if (i < 0) return false;
+  if (i === 0 || module.exports.TOUR_OPEN_ALL) return true;
+  const b = T.best[TOURS[i - 1].id] | 0;
+  return b >= 1 && b <= TOUR_NEED_PLACE;
+}
+function tourUnlocked(p, id, now) { return !!p && tourOpen(tourState(ensure(p, now), now), id); }
+function tourView(e, now) {
+  const T = tourState(e, now), S = tourSeason(now);
+  return { season: { id: S.id, name: S.name, daysLeft: S.daysLeft, months: SEASON_MONTHS, past: T.past.slice(0, 4), top: T.top || null, rewards: SEASON_REWARDS }, needPlace: TOUR_NEED_PLACE, ranks: TOUR_RANKS, daysLeft: 7 - ((dayOf(now) + 3) % 7), pts: T.pts,
+    list: TOURS.map((t) => ({ id: t.id, name: t.name, sub: t.sub, col: t.col, fmt: t.fmt, fmtName: TOUR_FMT_NAME[t.fmt], size: t.size, points: t.points, bo3: t.bo3, home: t.home,
+      lo: Math.min(...t.field.map((b) => b[0])), hi: Math.max(...t.field.map((b) => b[0])), rewards: t.rewards.map((r) => Object.assign({}, r)), rank: t.rank.slice(),
+      open: tourOpen(T, t.id), best: T.best[t.id] | 0, cups: T.cups[t.id] | 0, paid: T.paid[t.id] | 0,
+      honour: (Array.isArray(T.honour[t.id]) ? T.honour[t.id] : []).slice(0, 6) })) };
+}
+// a finished run: remember the best placing (it opens the next tournament), count the cup, add ranking points, write the roll of honour.
+// place: 1..3 podium, 4 fourth, 5 out later (knockout before the semi-finals / losers' bracket), 6 out in the group stage. champ: { n: name, me: the player won it }
+function tourPlace(p, id, place, now, champ) {
+  const e = ensure(p, now), T = tourState(e, now), t = tourById(id), n = place | 0;
+  if (!t || !(n >= 1 && n <= 6)) return 0;
+  if (!T.best[id] || n < T.best[id]) T.best[id] = n;
+  if (n === 1) { T.cups[id] = (T.cups[id] | 0) + 1; T.scups[id] = (T.scups[id] | 0) + 1; }
+  const got = t.rank[n - 1] | 0, add = Math.max(0, got - (T.wk[id] | 0));
+  if (add) { T.wk[id] = got; T.pts += add; }
+  if (champ && typeof champ.n === 'string') T.honour[id] = [{ n: champ.n.slice(0, 18), me: !!champ.me, at: now }].concat(Array.isArray(T.honour[id]) ? T.honour[id] : []).slice(0, 6);
+  return add;
+}
+// the reward of a finished run. The server calls this once per run, with the placing it worked out itself.
+function grantTour(p, id, place, now) {
+  const e = ensure(p, now), T = tourState(e, now), t = tourById(id), n = place | 0;
+  if (!t || !(n >= 1 && n <= 3)) return { ok: false, why: 'Hạng này không có thưởng' };
+  if (T.paid[id]) return { ok: false, paid: T.paid[id], why: 'Tuần này bạn đã nhận thưởng ' + t.name + ' rồi' };
+  const r = t.rewards[n - 1];
+  e.gold += r.gold; e.gems += r.gems;
+  if (r.chest) { e.free = e.free || {}; e.free[r.chest] = (e.free[r.chest] || 0) + 1; }
+  T.paid[id] = n;
+  return { ok: true, tour: id, place: n, gold: r.gold, gems: r.gems, chest: r.chest || null, why: 'Thưởng hạng ' + n + ' · ' + t.name };
+}
+Object.assign(module.exports, { TOURS, TOUR_FIX, TOUR_FMT_NAME, tourStandings, tourChance, TOUR_RANKS, tourTitle, SEASON_REWARDS, seasonReward, SEASON_MONTHS, tourSeason, tourSeasonPts, TOUR_NEED_PLACE, TOUR_OPEN_ALL: false, tourById, tourState, tourView, tourUnlocked, tourPlace, grantTour });

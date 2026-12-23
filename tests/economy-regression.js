@@ -13,7 +13,9 @@ let p = {}; E.ensure(p, T0, 'cat');
 assert.equal(p.eco.gold, E.START_GOLD); assert.deepEqual(p.eco.owned, E.FREE_CHARS);
 // a player from before the shop keeps the priced character they were using
 let old = {}; E.ensure(old, T0, 'fox'); assert(old.eco.owned.includes('fox')); assert(E.canUse(old, 'fox', T0)); assert(!E.canUse(p, 'fox', T0));
-assert(E.canUse(p, 'cat', T0)); assert(E.canUse(p, 'dragon', T0));    // achievement characters are not gated here
+assert(E.canUse(p, 'cat', T0)); assert(!E.canUse(p, 'dragon', T0));    // every character with a price must be owned
+{ const q = {}; E.ensure(q, T0); E.importUnlocks(q, { got: ['master'], n: 9, dive: 9 }, true, T0); assert(!E.canUse(q, 'dragon', T0), 'a new account cannot claim'); E.matchUnlocks(q, { win: true, diff: 3 }, T0); assert(E.canUse(q, 'dragon', T0) && E.canUse(q, 'hamster', T0) && !E.canUse(q, 'dog', T0));
+  const o = {}; E.ensure(o, T0); E.importUnlocks(o, { got: ['dive5', 'nope'], n: 4, dive: 7 }, false, T0); assert(E.canUse(o, 'otter', T0) && !E.canUse(o, 'dog', T0)); E.importUnlocks(o, { got: ['master'] }, false, T0); assert(!E.canUse(o, 'dragon', T0), 'taken over once only'); E.matchUnlocks(o, {}, T0); assert(E.canUse(o, 'dog', T0), 'fifth match'); }
 // income (economy v2): local win by bot level, local loss, online win / loss, the daily allowance for unverified matches
 assert.deepEqual(E.LOCAL_WIN, [30, 45, 60, 80, 120]); assert.equal(E.LOCAL_LOSS, 12); assert.deepEqual([E.ONLINE_WIN, E.ONLINE_LOSS], [80, 25]); assert.deepEqual([E.LOCAL_DAILY_CAP, E.LOCAL_DAILY_XP], [1000, 500]);
 // local grants: too short, then ok, then rate-limited
@@ -44,9 +46,9 @@ assert.equal(E.claimQuest(r, 'play3', T0).gold, 60); assert.equal(E.claimQuest(r
 assert.equal(E.claimQuest(r, 'win2', T0).gold, 80); assert.equal(E.claimQuest(r, 'online1', T0).gold, 100); assert.equal(E.claimQuest(r, 'hard1', T0).gold, 120); assert.equal(r.eco.gold, before + 360); assert.equal(r.eco.gems, 2 * 5 + 10 + 5 + 5 + 6 + 5, 'two online wins, level 2 and four quests');
 for (const id of ['play6', 'win5', 'chest1']) { const g = r.eco.gems, c = E.claimQuest(r, id, T0); assert.deepEqual([c.gold, c.gems || 0, r.eco.gems], [0, 0, g], id + ' is not finished yet'); }
 v = E.view(r, T0 + DAY); assert(v.quests.every((x) => x.prog === 0 && !x.claimed));
-// the "hard" counter: a win against bot level 3 or 4, or an online win against people. Not a loss, not an easier bot, not an online room of bots
+// the "hard" counter: a win against bot level 2 (Khó), 3 or 4, or an online win against people. Not a loss, not an easier bot, not an online room of bots
 { const hard = (f) => { const p = {}; E.ensure(p, T0, 'cat'); f(p); return p.eco.quests.prog.hard || 0; };
-  assert.equal(hard((p) => E.grantLocal(p, { win: true, diff: 2, dur: 99 }, T0)), 0); assert.equal(hard((p) => E.grantLocal(p, { win: true, diff: 3, dur: 99 }, T0)), 1); assert.equal(hard((p) => E.grantLocal(p, { win: true, diff: 4, dur: 99 }, T0)), 1);
+  assert.equal(hard((p) => E.grantLocal(p, { win: true, diff: 1, dur: 99 }, T0)), 0); assert.equal(hard((p) => E.grantLocal(p, { win: true, diff: 2, dur: 99 }, T0)), 1); assert.equal(hard((p) => E.grantLocal(p, { win: true, diff: 3, dur: 99 }, T0)), 1); assert.equal(hard((p) => E.grantLocal(p, { win: true, diff: 4, dur: 99 }, T0)), 1);
   assert.equal(hard((p) => E.grantLocal(p, { win: false, diff: 4, dur: 99 }, T0)), 0); assert.equal(hard((p) => E.grantOnline(p, true, T0, { hits: 9, vsBots: false })), 1);
   assert.equal(hard((p) => E.grantOnline(p, false, T0, { hits: 9, vsBots: false })), 0); assert.equal(hard((p) => E.grantOnline(p, true, T0, { hits: 9, vsBots: true })), 0); }
 // a whole day: the quests pay 5 + 5 + 6 + 5 + 4 + 5 + 4 diamonds, and whichever quest is claimed last carries the +6 bonus (once)
