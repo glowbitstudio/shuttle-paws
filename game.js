@@ -163,7 +163,7 @@ function drainGearIcons() {
   if (gearIconQueue.length) setTimeout(drainGearIcons, 0);
 }
 const gearIconImg = (id) => {
-  { const gi = S.gearById(id); if (!gi || (gi.boss !== 'giant' && gi.boss !== 'spring' && gi.boss !== 'blur' && gi.boss !== 'cannon')) { const bi = bossGearIcon(id); if (bi) return bi; } }   // boss mode (apply-boss-client.py): no model to photograph yet
+  { const gi = S.gearById(id); if (!gi || (gi.boss !== 'giant' && gi.boss !== 'spring' && gi.boss !== 'blur' && gi.boss !== 'cannon' && gi.boss !== 'wall' && gi.boss !== 'glass')) { const bi = bossGearIcon(id); if (bi) return bi; } }   // boss mode (apply-boss-client.py): no model to photograph yet
   const key = id + '@' + profile.char, u = gearIconCache.get(key);
   if (u === undefined && !gearIconQueue.includes(key)) { gearIconQueue.push(key); if (gearIconQueue.length === 1) setTimeout(drainGearIcons, 0); }
   return `<img class="gi-ic" data-gi="${key}" alt="" src="${u || BLANK_IMG}">`;
@@ -3025,7 +3025,7 @@ const fitClipTris = (ge, M, gF, lv) => { const ix = ge.index ? ge.index.array : 
 const FIT_MEMO = new Map();   // fit pass: remembered search results (character x outfit)
 const G10_MEMO = new Map();   /* g10a: item x item clearance results (character x hand x outfit, and character x hand x item pair) */
 /* g11: device fit cache v1 */
-const FIT_CACHE_BUILD = 'gear11-cache-v2-r11retain3-e8d0a6df3f86807e0f6ffc0bfe58174e-bossgear-giant-r5-fit19-spring-d241488b4a1beb7e48b0624fd3448dc7-blur-87cd1247056f2cb6082193a0e8fd7877-cannon-55afa04a27f2b27fa6e8bf29ee4163d2';
+const FIT_CACHE_BUILD = 'gear11-cache-v2-r11retain3-e8d0a6df3f86807e0f6ffc0bfe58174e-bossgear-giant-r5-fit19-spring-d241488b4a1beb7e48b0624fd3448dc7-blur-87cd1247056f2cb6082193a0e8fd7877-cannon-55afa04a27f2b27fa6e8bf29ee4163d2-wall-15877e27a2722253fad5f45f5fb5e1cf-glass-927e463e8df7610740fc2b2486d6fac8';
 const FIT_CACHE_STORE = 'sp.fitMemoCache.v1';
 const FIT_CACHE_MAX = 300, FIT_CACHE_LIMIT = 1572864, FIT_CACHE_RECORD_LIMIT = 65536;
 const FIT_CACHE_TYPES = { Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array, Float32Array, Float64Array };
@@ -3136,12 +3136,12 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   FIT_CACHE_HIT = false;
   let fitCacheKeyForBuild = null, fitMemoForCache = null, g10MemoForCache = null;
   const GL = {}, GI = {}; { const set = S.gearSet(gearIds); for (const k in set) { GL[k] = set[k].col; GI[k] = set[k].id; } }   // worn gear: colour and item id per slot
-  const giantHead = /^b[bcgs][123]_head$/.test(GI.head);
-  const giantShirt = /^b[bcgs][123]_shirt$/.test(GI.shirt);
-  const giantShorts = /^b[bcgs][123]_pants$/.test(GI.shorts);
-  const giantRacket = /^b[bcgs][123]_racket$/.test(GI.racket);
-  if (giantShirt) GL.shirt = GI.shirt.startsWith('bc') ? 0x4a2a34 : GI.shirt.startsWith('bb') ? 0xeef0ff : GI.shirt.startsWith('bs') ? 0x61412e : 0x395934;
-  if (giantShorts) GL.shorts = GI.shorts.startsWith('bc') ? 0xd6b47c : GI.shorts.startsWith('bb') ? 0x8a38dc : GI.shorts.startsWith('bs') ? 0x342931 : 0x35452e;
+  const giantHead = /^b[bcgswx][123]_head$/.test(GI.head);
+  const giantShirt = /^b[bcgswx][123]_shirt$/.test(GI.shirt);
+  const giantShorts = /^b[bcgswx][123]_pants$/.test(GI.shorts);
+  const giantRacket = /^b[bcgswx][123]_racket$/.test(GI.racket);
+  if (giantShirt) GL.shirt = GI.shirt.startsWith('bx') ? 0x4f7fc0 : GI.shirt.startsWith('bw') ? 0x8d8f9a : GI.shirt.startsWith('bc') ? 0x4a2a34 : GI.shirt.startsWith('bb') ? 0xeef0ff : GI.shirt.startsWith('bs') ? 0x61412e : 0x395934;
+  if (giantShorts) GL.shorts = GI.shorts.startsWith('bx') ? 0x2c3f6e : GI.shorts.startsWith('bw') ? 0x5f616c : GI.shorts.startsWith('bc') ? 0xd6b47c : GI.shorts.startsWith('bb') ? 0x8a38dc : GI.shorts.startsWith('bs') ? 0x342931 : 0x35452e;
   if (giantRacket) GL.racket = 0x5d6457;
   const h = hand === 'L' ? 1 : -1;   // racket side: +x = left hand, -x = right hand (model faces +z)
   const P = Object.assign({ size: 1, torso: [1, 1.08, 0.88], head: 1.18, sq: [1.08, 0.95, 0.98], lift: 0, headY: 0, snout: 'cat', eye: 'big', foot: 1 }, SHAPES[c.id] || {});
@@ -3151,7 +3151,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
   root.add(body); body.scale.setScalar((scale || 1.0) * (1 + (P.size - 1) * 0.5));   // species size differences kept subtle
   const mBody = toon(c.body), mBelly = toon(c.belly), mDark = toon(0x2b2220), mEarIn = toon(c.earIn);
   const mEar = c.earCol ? toon(c.earCol) : mBody;
-  const mJersey = toon(teamColor), mTrim = toon(0xffffff), mShorts = toon(GL.shorts !== undefined ? GL.shorts : shadeHex(teamColor, -0.62)), mKit = giantShirt ? toon(GI.shirt.startsWith('bc') ? 0xf2ead8 : GI.shirt.startsWith('bb') ? 0x9a3ee4 : GI.shirt.startsWith('bs') ? 0x342931 : 0x37562f) : GL.shirt !== undefined ? mJersey : toon(V.accent), mShirt = GL.shirt !== undefined ? toon(GL.shirt) : mJersey;   // a worn shirt colours the whole shirt; its trims then carry the team colour
+  const mJersey = toon(teamColor), mTrim = toon(0xffffff), mShorts = toon(GL.shorts !== undefined ? GL.shorts : shadeHex(teamColor, -0.62)), mKit = giantShirt ? toon(GI.shirt.startsWith('bx') ? 0xe8f6ff : GI.shirt.startsWith('bw') ? 0xeee6d6 : GI.shirt.startsWith('bc') ? 0xf2ead8 : GI.shirt.startsWith('bb') ? 0x9a3ee4 : GI.shirt.startsWith('bs') ? 0x342931 : 0x37562f) : GL.shirt !== undefined ? mJersey : toon(V.accent), mShirt = GL.shirt !== undefined ? toon(GL.shirt) : mJersey;   // a worn shirt colours the whole shirt; its trims then carry the team colour
   const mShoe = GL.shoes !== undefined ? toon(GL.shoes) : mTrim, mWristG = GL.wrist !== undefined ? toon(GL.wrist) : null;
   const limbMat = c.patches ? mDark : mBody;
   const pawMat = P.darkPaws ? toon(P.darkPaws) : limbMat;
@@ -5947,7 +5947,7 @@ function buildCharacter(c, teamColor, scale, hand, gearIds, displayPose = false)
       if (cuts === 'hide') { for (const m of fm) m.visible = false; }
       else if (cuts) cuts.forEach((c9, i) => { if (c9 && fm[i]) gCutGeo(fm[i], c9); }); }
   }
-  if (/^b[bcgs][123]_back$/.test(GI.back) && GI.shirt && !giantShirt)
+  if (/^b[bcgswx][123]_back$/.test(GI.back) && GI.shirt && !giantShirt)
     bossFitArmorLayers({ root, backG, waist:up, torso, collar, hem, fitSlab:true, memo:fitMemoForCache });
   if ((giantShirt || giantShorts) && (GI.back || GI.neck || (giantShorts && GI.shirt && !giantShirt) || (giantShirt && GI.head === 'as_head')))
     bossFitArmorLayers({root, neckG, backG, shirt:giantShirt, shorts:giantShorts,
@@ -10503,7 +10503,432 @@ function bossGearCannonNative(ids, rig) {
   return true;
 }
 
+/* bossgear native wall 2026-12-21 */
+/* Wall gear: one-eyed brick cap, plaster-splashed mortar shirt, scaffold shorts,
+ * cement block shoes, iron gate carried on the back and a brick-framed racket with eyes.
+ * All native pieces are chunky, attached to their parent space and tagged by slot. */
+function bossGearWallNative(ids, rig) {
+  const items = {};
+  for (const id of ids || []) {
+    const item = S.gearById(id);
+    if (item && item.boss === 'wall') items[item.slot] = item;
+  }
+  if (!Object.keys(items).length) return false;
+  const { P, c, tx, ty, tz, tc, surfZ, headGear, wrist, frame, paint, throat, collar2, strings, up, upH, backG, feet, shoulders } = rig;
+  const tau = Math.PI * 2;
+  let slot = '';
+  const palette = () => {
+    const it = items[slot];
+    const base = new THREE.Color(it.col), dull = it.tier === 1 ? .22 : 0;
+    const tint = (hex, weight) => toon(new THREE.Color(hex).lerp(base, weight).lerp(new THREE.Color(0x8c8680), dull).getHex());
+    return {
+      brick: tint(it.tier === 3 ? 0xc2553a : 0xb5523a, .04),
+      dark: tint(0x94402c, .04),
+      mortar: tint(0xeadfca, .04),
+      cement: tint(0x9c9ca6, .06),
+      slab: tint(0x6d6d78, .06),
+      iron: tint(0x494853, .06),
+      plank: tint(0xf0a030, .04),
+      strap: tint(0x8a4a2c, .06),
+      gold: tint(it.tier === 3 ? 0xffc21a : 0xe2a62a, .04),
+      white: toon(0xfaf7f0),
+      pupil: toon(0x2a2230),
+    };
+  };
+  const add = (parent, geo, mat, x, y, z) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.userData.bossGearSlot = slot;
+    mesh.userData.noOutline = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  const plate = (parent, mat, x, y, z, sx, sy, sz, rotY = 0) => {
+    const m = add(parent, new THREE.DodecahedronGeometry(1, 0), mat, x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.y = rotY;
+    return m;
+  };
+  const box = (parent, mat, x, y, z, sx, sy, sz, rotZ = 0) => {
+    const m = add(parent, new THREE.BoxGeometry(1, 1, 1), mat, x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.z = rotZ;
+    return m;
+  };
+  const ball = (parent, mat, x, y, z, r) => add(parent, new THREE.SphereGeometry(r, 8, 6), mat, x, y, z);
+  const drum = (parent, mat, x, y, z, r0, r1, h, seg = 10) => add(parent, new THREE.CylinderGeometry(r0, r1, h, seg), mat, x, y, z);
+  const ring = (parent, mat, x, y, z, radius, tube, arc = tau, rotX = 0, rotY = 0, rotZ = 0) => {
+    const m = add(parent, new THREE.TorusGeometry(radius, Math.max(.012, tube), 6, 12, arc), mat, x, y, z);
+    m.rotation.set(rotX, rotY, rotZ);
+    return m;
+  };
+  const select = name => { slot = name; return palette(); };
+
+  if (items.head) {
+    const p = select('head'), tier = items.head.tier;
+    const hat = new THREE.Group(), wool = P.wool ? 1.28 : 1;
+    hat.scale.set(...P.sq.map(axis => axis * .34 * wool));
+    hat.rotation.x = -.19;
+    if (P.wool) hat.position.y = .041;
+    headGear.add(hat);
+    const back = c.id === 'unicorn' ? -.34 : c.id === 'bunny' ? .22 : 0;
+    const k = c.id === 'frog' ? .80 : 1;
+    const g = new THREE.Group();
+    g.position.set(0, P.wool ? -.05 : 0, back);
+    g.rotation.x = back < 0 ? -.12 : back > 0 ? .20 : 0;
+    hat.add(g);
+    const course = .17, n = tier;
+    drum(g, p.brick, 0, .945, 0, .55 * k, .56 * k, .13, 8);
+    drum(g, p.mortar, 0, 1.02, 0, .47 * k, .47 * k, .03, 8);
+    for (let i = 0; i < n; i++) {
+      const y = 1.035 + course * (i + .5);
+      drum(g, i % 2 ? p.dark : p.brick, 0, y, 0, .46 * k, .46 * k, course - .03, 8).rotation.y = i % 2 ? tau / 16 : 0;
+      drum(g, p.mortar, 0, y + course / 2, 0, .44 * k, .44 * k, .03, 8);
+      for (let j = 0; j < 4; j++) { const a = j * tau / 4 + (i % 2 ? tau / 8 : 0) + tau / 16; if (i < 2 && Math.abs(Math.sin(a)) < .5 && Math.cos(a) > 0) continue; box(g, p.mortar, Math.sin(a) * .435 * k, y, Math.cos(a) * .435 * k, .035, course - .03, .035).rotation.y = a; }
+    }
+    const top = 1.035 + course * n;
+    drum(g, p.brick, 0, top + .045, 0, .36 * k, .44 * k, .07, 8);
+    const ey = 1.035 + course * Math.min(n, 2) * .5 + .01, er = tier === 1 ? .13 : .16;
+    ball(g, p.white, 0, ey, .40 * k, er);
+    ball(g, tier >= 3 ? p.gold : p.pupil, 0, ey, .40 * k + er * .62, er * .52);
+    if (tier >= 3) ball(g, p.pupil, 0, ey, .40 * k + er * .98, er * .26);
+    if (tier >= 2) {
+      plate(g, p.cement, .22 * k, top + .085, -.05, .17 * k, .05, .13 * k);
+      plate(g, p.cement, -.36 * k, 1.02, .30 * k, .12, .06, .10);
+    }
+    if (tier >= 3) for (let i = 0; i < 4; i++) {
+      const a = i * tau / 4 + tau / 8;
+      box(g, p.gold, Math.sin(a) * .30 * k, top + .13, Math.cos(a) * .30 * k, .15 * k, .11, .15 * k);
+    }
+  }
+
+  if (items.racket) {
+    const p = select('racket'), tier = items.racket.tier;
+    frame.material = p.mortar; paint.material = p.brick; throat.material = p.dark; collar2.material = p.mortar; strings.material.color.setHex(0xf6efe0);
+    for (const m of wrist.children) if (m.isMesh) m.userData.bossGearSlot = slot;
+    const center = frame.position;
+    const rx = frame.geometry.parameters.radius * frame.scale.x;
+    const ry = frame.geometry.parameters.radius * frame.scale.y;
+    const tube = frame.geometry.parameters.tube * Math.max(frame.scale.x, frame.scale.z || 1);
+    const n = 6 + 2 * tier, len = tau / n - .09;
+    for (let i = 0; i < n; i++) {
+      const at = Math.PI / 2 + (i + .5) * tau / n - len / 2;
+      ring(wrist, tier === 3 && i % 4 === 0 ? p.gold : i % 2 ? p.dark : p.brick, center.x, center.y, center.z, rx, tube + .005, len, 0, 0, at).scale.y = ry / rx;
+    }
+    const ty0 = throat.position.y;
+    box(wrist, p.brick, center.x, ty0, center.z, .062, .080, .046);
+    box(wrist, p.mortar, center.x, ty0 - .044, center.z, .070, .012, .052);
+    if (tier >= 2) box(wrist, p.mortar, center.x, ty0 + .044, center.z, .066, .012, .050);
+    for (const side of [-1, 1]) {
+      const ex = center.x + side * .024, eyy = center.y - ry - .026;
+      ball(wrist, p.white, ex, eyy, center.z, tier >= 2 ? .021 : .018);
+      ball(wrist, p.pupil, ex, eyy - .004, center.z + (tier >= 2 ? .014 : .012), .010);
+    }
+    if (tier >= 3) for (const side of [-1, 1]) ball(wrist, p.gold, center.x + side * (rx + .012), center.y, center.z, .020);
+  }
+
+  if (items.shirt) {
+    const p = select('shirt'), tier = items.shirt.tier;
+    const otherBossPants = ids.some(id => { const g = S.gearById(id); return g && g.boss && g.slot === 'shorts' && g.boss !== 'wall'; });
+    const otherBack = ids.some(id => { const g = S.gearById(id); return g && g.slot === 'back' && g.boss !== 'wall'; });
+    const y = tc + .015, k = otherBossPants ? .6 : 1, deep = otherBossPants ? .014 : .024;
+    const splash = (by, spots, w) => {
+      for (const [i, sw, sh] of spots) {
+        const x = i * w * tx * k, z = surfZ(by) - .010 - Math.abs(i) * .006;
+        plate(up, p.mortar, x, by, z, sw * tx * k, sh * ty * k, deep, i * .22);
+      }
+    };
+    splash(y + .025 * ty * k, [[-1.6, .062, .036], [-.1, .074, .040], [1.5, .056, .034]], .058);
+    if (tier >= 2 && !otherBossPants) splash(y - .125 * ty, [[-1.1, .064, .036], [.9, .072, .038]], .060);
+    if (!otherBossPants) {
+      const by = y - (tier >= 2 ? .060 : .110) * ty;
+      box(up, tier >= 3 ? p.gold : p.mortar, 0, by, surfZ(by) - .004, .078 * tx, .050 * ty, .026);
+      box(up, p.brick, 0, by, surfZ(by) + .004, .060 * tx, .034 * ty, .022);
+    }
+    for (const side of [-1, 1]) {
+      const sh = !otherBack && shoulders && shoulders[side < 0 ? 0 : 1];
+      if (sh) {
+        sh.updateMatrix();
+        const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(sh.matrix);
+        const a = at(side * .012, 0, .02), b = at(side * .015, .02, .05);
+        plate(up, p.strap, a.x, a.y, a.z, .095, .07, .07, side * .25);
+        if (tier >= 3) ball(up, p.gold, b.x, b.y, b.z, .028);
+      }
+    }
+    if (tier >= 3 && !otherBossPants) for (const side of [-1, 1]) plate(up, p.brick, side * .155 * tx, y + .075 * ty, surfZ(y + .075 * ty) - .016, .034, .026, .016);
+  }
+
+  if (items.shorts) {
+    const p = select('shorts'), tier = items.shorts.tier;
+    const y = (c.id === 'frog' && items.shirt) ? .341 : .373;
+    const tail = !!c.tail || ['dragon', 'otter', 'duck', 'penguin'].includes(c.id);
+    const slim = c.id === 'hamster', hipX = slim ? .16 : .215, hipW = slim ? .040 : .060;
+    for (const side of [-1, 1]) {
+      plate(upH, p.plank, side * hipX * tx, y - .045, .010 * tz, hipW * tx, .060 * ty, .070, side * .18);
+      box(upH, p.iron, side * hipX * tx, y - .012, .010 * tz, (hipW + .015) * tx * (slim ? .9 : 1), .020 * ty, .090);
+      if (tier >= 2) { if (slim) ball(upH, p.iron, side * hipX * tx, y - .012, .010 * tz + .050, .020); else ball(upH, p.iron, side * .262 * tx, y - .012, .010 * tz, .020); }
+    }
+    box(upH, p.plank, -.085 * tx, y - .085, .150 * tz, .080 * tx, .050 * ty, .026);
+    box(upH, p.iron, -.085 * tx, y - .052, .150 * tz, .092 * tx, .018 * ty, .028);
+    if (tier >= 2) { box(upH, p.plank, .090 * tx, y - .085, .150 * tz, .080 * tx, .050 * ty, .026); box(upH, p.iron, .090 * tx, y - .052, .150 * tz, .092 * tx, .018 * ty, .028); }
+    if (tier >= 3) for (const sx of [-1, 1]) box(upH, p.gold, (sx < 0 ? -.085 : .090) * tx, y - .085, .160 * tz, .030 * tx, .026 * ty, .016);
+    if (!tail) ring(upH, p.iron, 0, y + .01, 0, .22, .014, tau, Math.PI / 2, 0, 0).scale.set(tx, tz, 1);
+  }
+
+  if (items.shoes) {
+    const p = select('shoes'), tier = items.shoes.tier;
+    const low = c.id === 'penguin' || c.id === 'hamster', d = low ? -.06 : 0;
+    for (const ankle of feet || []) {
+      for (const mesh of [...ankle.children]) if (mesh.isMesh) ankle.remove(mesh);
+      box(ankle, p.cement, 0, -.072 + d, .090, .190, .076, .215);
+      box(ankle, p.slab, 0, -.116 + d, .092, .205, .020, .230);
+      box(ankle, p.cement, 0, -.032 + d, .042, .090, .042, .090);
+      if (low) plate(ankle, p.slab, 0, -.035, .02, .04, .045, .04);
+      box(ankle, p.mortar, 0, -.036 + d, .150, .100, .014, .070);
+      if (tier >= 2) { box(ankle, p.slab, .050, -.060 + d, .199, .012, .050, .012, .5); box(ankle, p.slab, -.096, -.070 + d, .080, .012, .012, .090); }
+      if (tier >= 3) { box(ankle, p.gold, 0, -.058 + d, .196, .110, .034, .022); for (const side of [-1, 1]) ball(ankle, p.gold, side * .070, -.034 + d, .185, .016); }
+    }
+  }
+
+  if (items.back) {
+    const p = select('back'), tier = items.back.tier;
+    const dragon = c.id === 'dragon', unicorn = c.id === 'unicorn', fox = c.id === 'fox';
+    const lowBack = c.id === 'bear' || c.id === 'panda';
+    const baseY = tc + (dragon ? -.075 : unicorn ? -.015 : lowBack ? -.095 : fox ? .12 : .005) * ty;
+    const z = -.20 * tz, w = (dragon ? .15 : fox ? .20 : .26) * Math.min(1.15, tx), hh = fox ? .09 : .17, dd = fox ? .07 : (c.id === 'cat' || c.id === 'tiger') ? .09 : .13;
+    const mount = plate(backG, p.iron, 0, baseY, z + .035, .10 * tx, .085 * ty, .04);
+    mount.userData.bossRearPlate = true;
+    const cz = z - dd / 2 + .01, cy = baseY + .015, gz = cz - dd / 2 + .018, top = cy + hh / 2, fr = fox ? .016 : .020;
+    box(backG, p.strap, 0, cy, cz + .009, w * .46, hh * .42, dd - .020);
+    box(backG, p.iron, 0, top - .013, gz, w, .026, .030);
+    box(backG, p.iron, 0, cy - hh / 2 + .013, gz, w, .026, .030);
+    const bars = dragon || fox ? 2 : 4;
+    for (let i = 0; i <= bars; i++) {
+      const x = -w / 2 + w * i / bars, edge = i === 0 || i === bars;
+      drum(backG, p.iron, x, cy, gz, edge ? .017 : .012, edge ? .017 : .012, hh, 6);
+      if (edge) ball(backG, tier >= 3 ? p.gold : p.iron, x, top + fr * .7, gz, fr);
+    }
+    if (tier >= 2) {
+      const ar = Math.min(w * .25, fox ? .040 : .062);
+      if (!fox) ring(backG, p.iron, 0, top - .004, gz, ar, .012, Math.PI, 0, 0, 0);
+      box(backG, tier >= 3 ? p.gold : p.plank, 0, cy, gz - .017, fox ? .040 : .052, fox ? .034 : .044, .014);
+    }
+    if (tier >= 3) {
+      if (fox) ball(backG, p.gold, 0, cy, gz - .026, .014); else ball(backG, p.gold, 0, top + Math.min(w * .25, .062) + .012, gz, .020);
+      for (const sx of [-1, 1]) box(backG, p.plank, sx * w * .30, cy, gz + .016, .030, hh * .5, .016);
+    }
+  }
+  return true;
+}
+
+/* bossgear native glass 2026-12-22 */
+/* Glass gear: faceted lamp on a cracked violet band, stained-glass shirt, gold sand shorts,
+ * crystal shoes, an hourglass carried on the back and a crystal-faceted racket.
+ * All native pieces are chunky, attached to their parent space and tagged by slot. No glow effects. */
+function bossGearGlassNative(ids, rig) {
+  const items = {};
+  for (const id of ids || []) {
+    const item = S.gearById(id);
+    if (item && item.boss === 'glass') items[item.slot] = item;
+  }
+  if (!Object.keys(items).length) return false;
+  const { P, c, tx, ty, tz, tc, surfZ, headGear, wrist, frame, paint, throat, collar2, strings, up, upH, backG, feet, shoulders } = rig;
+  const tau = Math.PI * 2;
+  let slot = '';
+  const palette = () => {
+    const it = items[slot];
+    const base = new THREE.Color(it.col), dull = it.tier === 1 ? .22 : 0;
+    const tint = (hex, weight) => toon(new THREE.Color(hex).lerp(base, weight).lerp(new THREE.Color(0x8c8680), dull).getHex());
+    const T = it.tier, pick = (a, b, c) => T === 1 ? a : T === 2 ? b : c;
+    return {
+      violet: tint(0x3d5fa6, .06),
+      deep: tint(0x1f2f57, .04),
+      cyan: tint(pick(0x9fe0ff, 0x5fe3f0, 0xdff8ff), .04),
+      pink: tint(pick(0x79c3ea, 0xf47fe0, 0xff8fe6), .04),
+      lamp: tint(pick(0xbfeaff, 0xf3d35a, 0xffe14a), .03),
+      gem: tint(pick(0x9fe0ff, 0xc79bff, 0xf1fcff), .03),
+      core: toon(pick(0xe9f8ff, 0xfff6c8, 0xffd84a)),
+      gold: tint(pick(0xaeb9c8, 0xe2a62a, 0xffc21a), .04),
+      sand: tint(0xe6bf5e, .06),
+      glass: tint(0xd9f4fb, .04),
+      white: toon(0xfaf7f0),
+    };
+  };
+  const add = (parent, geo, mat, x, y, z) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(x, y, z);
+    mesh.userData.bossGearSlot = slot;
+    mesh.userData.noOutline = true;
+    parent.add(mesh);
+    return mesh;
+  };
+  const plate = (parent, mat, x, y, z, sx, sy, sz, rotY = 0) => {
+    const m = add(parent, new THREE.DodecahedronGeometry(1, 0), mat, x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.y = rotY;
+    return m;
+  };
+  const box = (parent, mat, x, y, z, sx, sy, sz, rotZ = 0) => {
+    const m = add(parent, new THREE.BoxGeometry(1, 1, 1), mat, x, y, z);
+    m.scale.set(sx, sy, sz);
+    m.rotation.z = rotZ;
+    return m;
+  };
+  const ball = (parent, mat, x, y, z, r) => add(parent, new THREE.SphereGeometry(r, 8, 6), mat, x, y, z);
+  const drum = (parent, mat, x, y, z, r0, r1, h, seg = 10) => add(parent, new THREE.CylinderGeometry(r0, r1, h, seg), mat, x, y, z);
+  const ring = (parent, mat, x, y, z, radius, tube, arc = tau, rotX = 0, rotY = 0, rotZ = 0) => {
+    const m = add(parent, new THREE.TorusGeometry(radius, Math.max(.012, tube), 6, 12, arc), mat, x, y, z);
+    m.rotation.set(rotX, rotY, rotZ);
+    return m;
+  };
+  const select = name => { slot = name; return palette(); };
+
+  if (items.head) {
+    const p = select('head'), tier = items.head.tier;
+    const hat = new THREE.Group(), wool = P.wool ? 1.28 : 1;
+    hat.scale.set(...P.sq.map(axis => axis * .34 * wool));
+    hat.rotation.x = -.19;
+    if (P.wool) hat.position.y = .041;
+    headGear.add(hat);
+    const back = c.id === 'unicorn' ? -.34 : c.id === 'bunny' ? .22 : 0;
+    const k = c.id === 'frog' ? .80 : 1;
+    const g = new THREE.Group();
+    g.position.set(0, P.wool ? -.05 : 0, back);
+    g.rotation.x = back < 0 ? -.12 : back > 0 ? .20 : 0;
+    hat.add(g);
+    drum(g, p.violet, 0, .945, 0, .50 * k, .55 * k, .13, 8);
+    drum(g, p.deep, 0, 1.04, 0, .42 * k, .47 * k, .07, 8);
+    for (let i = 0; i < 4; i++) { const a = i * tau / 4 + tau / 8; box(g, p.cyan, Math.sin(a) * .50 * k, .945, Math.cos(a) * .50 * k, .05, .11, .05).rotation.y = a; }
+    const r = (.30 + .05 * tier) * k, by = 1.075 + r * .86;
+    drum(g, p.gold, 0, 1.085, 0, .22 * k, .26 * k, .06, 8);
+    add(g, new THREE.IcosahedronGeometry(r, 0), p.gem, 0, by, 0);
+    box(g, p.deep, -.05, by + r * .30, r * .74, .04, r * .50, .05, .5);
+    box(g, p.deep, .03, by - r * .05, r * .80, .04, r * .42, .05, -.6);
+    box(g, p.deep, -.02, by - r * .38, r * .72, .04, r * .36, .05, .4);
+    if (tier >= 2) {
+      for (let i = 0; i < 4; i++) { const a = i * tau / 4; ball(g, p.gold, Math.sin(a) * .245 * k, 1.085, Math.cos(a) * .245 * k, .045); }
+    }
+    if (tier >= 3) {
+      add(g, new THREE.OctahedronGeometry(.11 * k, 0), p.pink, 0, by + r * .85 + .07, 0);
+      for (const side of [-1, 1]) add(g, new THREE.OctahedronGeometry(.10, 0), p.cyan, side * .42 * k, 1.10, 0);
+    }
+  }
+
+  if (items.racket) {
+    const p = select('racket'), tier = items.racket.tier;
+    frame.material = p.glass; paint.material = p.violet; throat.material = p.violet; collar2.material = p.gold; strings.material.color.setHex(0xf4e9fb);
+    for (const m of wrist.children) if (m.isMesh) m.userData.bossGearSlot = slot;
+    const center = frame.position;
+    const rx = frame.geometry.parameters.radius * frame.scale.x;
+    const ry = frame.geometry.parameters.radius * frame.scale.y;
+    const tube = frame.geometry.parameters.tube * Math.max(frame.scale.x, frame.scale.z || 1);
+    const n = 4 + 2 * tier, len = tau / n - .14;
+    for (let i = 0; i < n; i++) {
+      const at = Math.PI / 2 + (i + .5) * tau / n - len / 2;
+      ring(wrist, tier === 3 && i % 3 === 0 ? p.lamp : i % 2 ? p.pink : p.cyan, center.x, center.y, center.z, rx, tube + .005, len, 0, 0, at).scale.y = ry / rx;
+    }
+    const ty0 = throat.position.y;
+    add(wrist, new THREE.OctahedronGeometry(.040, 0), p.cyan, center.x, ty0, center.z).scale.set(1, 1.15, .8);
+    drum(wrist, p.gold, center.x, ty0 - .044, center.z, .036, .036, .016, 8);
+    if (tier >= 2) drum(wrist, p.gold, center.x, ty0 + .044, center.z, .032, .032, .014, 8);
+    if (tier >= 2) add(wrist, new THREE.OctahedronGeometry(.026, 0), p.pink, center.x, center.y - ry - .03, center.z);
+    if (tier >= 3) for (const side of [-1, 1]) add(wrist, new THREE.OctahedronGeometry(.020, 0), p.lamp, center.x + side * (rx + .012), center.y, center.z);
+  }
+
+  if (items.shirt) {
+    const p = select('shirt'), tier = items.shirt.tier;
+    const otherBossPants = ids.some(id => { const g = S.gearById(id); return g && g.boss && g.slot === 'shorts' && g.boss !== 'glass'; });
+    const otherBack = ids.some(id => { const g = S.gearById(id); return g && g.slot === 'back' && g.boss !== 'glass'; });
+    const y = tc + .015, k = otherBossPants ? .6 : 1, deep = otherBossPants ? .014 : .022;
+    const pane = (by, n, w, mats) => {
+      for (let i = 0; i < n; i++) {
+        const x = (i - (n - 1) / 2) * w * tx * k, z = surfZ(by) - .010 - Math.abs(i - (n - 1) / 2) * .006;
+        box(up, mats[i % mats.length], x, by, z, w * .86 * tx * k, .056 * ty * k, deep, (i % 2 ? -1 : 1) * .10);
+        if (i < n - 1) box(up, p.deep, x + w * tx * k / 2, by, z + .002, .010, .060 * ty * k, deep);
+      }
+    };
+    pane(y + .025 * ty * k, 5, .058, [p.cyan, p.pink, p.lamp, p.pink, p.cyan]);
+    if (tier >= 2 && !otherBossPants) pane(y - .125 * ty, 5, .060, [p.pink, p.lamp, p.cyan, p.lamp, p.pink]);
+    if (!otherBossPants) {
+      const by = y - (tier >= 2 ? .060 : .110) * ty;
+      box(up, p.gold, 0, by, surfZ(by) - .004, .070 * tx, .046 * ty, .026, Math.PI / 4);
+      box(up, tier >= 3 ? p.lamp : p.violet, 0, by, surfZ(by) + .004, .040 * tx, .026 * ty, .020, Math.PI / 4);
+    }
+    for (const side of [-1, 1]) {
+      const sh = !otherBack && shoulders && shoulders[side < 0 ? 0 : 1];
+      if (sh) {
+        sh.updateMatrix();
+        const at = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(sh.matrix);
+        const a = at(side * .012, 0, .02), b = at(side * .015, .02, .05);
+        plate(up, p.violet, a.x, a.y, a.z, .095, .07, .07, side * .25);
+        if (tier >= 3) ball(up, p.gold, b.x, b.y, b.z, .028);
+      }
+    }
+    if (tier >= 3 && !otherBossPants) for (const side of [-1, 1]) plate(up, p.lamp, side * .155 * tx, y + .075 * ty, surfZ(y + .075 * ty) - .016, .030, .030, .016);
+  }
+
+  if (items.shorts) {
+    const p = select('shorts'), tier = items.shorts.tier;
+    const y = (c.id === 'frog' && items.shirt) ? .341 : .373;
+    const tail = !!c.tail || ['dragon', 'otter', 'duck', 'penguin'].includes(c.id);
+    const slim = c.id === 'hamster', hipX = slim ? .16 : .215, hipW = slim ? .040 : .060;
+    for (const side of [-1, 1]) {
+      plate(upH, p.gold, side * hipX * tx, y - .045, .010 * tz, hipW * tx, .060 * ty, .070, side * .18);
+      box(upH, p.sand, side * hipX * tx, y - .012, .010 * tz, (hipW + .015) * tx * (slim ? .9 : 1), .020 * ty, .090);
+      if (tier >= 2) { if (slim) ball(upH, p.lamp, side * hipX * tx, y - .012, .010 * tz + .050, .020); else ball(upH, p.lamp, side * .262 * tx, y - .012, .010 * tz, .020); }
+    }
+    box(upH, p.gold, -.085 * tx, y - .085, .150 * tz, .080 * tx, .022 * ty, .026, .22);
+    box(upH, p.sand, -.085 * tx, y - .060, .150 * tz, .070 * tx, .018 * ty, .026, .22);
+    if (tier >= 2) { box(upH, p.gold, .090 * tx, y - .085, .150 * tz, .080 * tx, .022 * ty, .026, -.22); box(upH, p.sand, .090 * tx, y - .060, .150 * tz, .070 * tx, .018 * ty, .026, -.22); }
+    if (tier >= 3) for (const sx of [-1, 1]) box(upH, p.lamp, (sx < 0 ? -.085 : .090) * tx, y - .072, .160 * tz, .028 * tx, .024 * ty, .016, Math.PI / 4);
+    if (!tail) ring(upH, p.gold, 0, y + .01, 0, .22, .014, tau, Math.PI / 2, 0, 0).scale.set(tx, tz, 1);
+  }
+
+  if (items.shoes) {
+    const p = select('shoes'), tier = items.shoes.tier;
+    const low = c.id === 'penguin' || c.id === 'hamster', d = low ? -.06 : 0;
+    for (const ankle of feet || []) {
+      for (const mesh of [...ankle.children]) if (mesh.isMesh) ankle.remove(mesh);
+      plate(ankle, p.cyan, 0, -.055 + d, .09, .105, .068, .11);
+      plate(ankle, p.pink, 0, -.050 + d, .150, .085, .050, .070, .5);
+      if (low) plate(ankle, p.violet, 0, -.035, .02, .04, .045, .04);
+      box(ankle, p.violet, 0, -.114 + d, .100, .16, .020, .19);
+      if (tier >= 2) for (const side of [-1, 1]) plate(ankle, p.pink, side * .070, -.070 + d, .060, .040, .040, .050, side * .4);
+      if (tier >= 3) { box(ankle, p.lamp, 0, -.058 + d, .196, .07, .030, .022); plate(ankle, p.lamp, 0, -.030 + d, .110, .030, .026, .030); }
+    }
+  }
+
+  if (items.back) {
+    const p = select('back'), tier = items.back.tier;
+    const dragon = c.id === 'dragon', unicorn = c.id === 'unicorn', fox = c.id === 'fox';
+    const lowBack = c.id === 'bear' || c.id === 'panda';
+    const baseY = tc + (dragon ? -.075 : unicorn ? -.015 : lowBack ? -.095 : fox ? .12 : .005) * ty;
+    const z = -.20 * tz, w = (dragon ? .15 : fox ? .20 : .26) * Math.min(1.15, tx), hh = fox ? .09 : .21, dd = fox ? .07 : (c.id === 'cat' || c.id === 'tiger') ? .09 : .13;
+    const mount = plate(backG, p.deep, 0, baseY, z + .035, .10 * tx, .085 * ty, .04);
+    mount.userData.bossRearPlate = true;
+    const cz = z - dd / 2 + .01, cy = baseY + (fox ? .015 : .035), top = cy + hh / 2, rr = Math.min(dd / 2 - .006, w * .24), cap = fox ? Math.min(w * .62, dd * 1.9) : w * .9;
+    box(backG, p.gold, 0, top - .014, cz, cap, .028, dd);
+    box(backG, p.gold, 0, cy - hh / 2 + .014, cz, cap, .028, dd);
+    const bulb = hh / 2 - .028;
+    drum(backG, p.glass, 0, cy + bulb / 2, cz, rr, .014, bulb, 8);
+    drum(backG, p.glass, 0, cy - bulb / 2, cz, .014, rr, bulb, 8);
+    drum(backG, p.sand, 0, cy - bulb * .72, cz, rr * .50, rr * .92, bulb * .5, 8);
+    for (const sx of [-1, 1]) { drum(backG, p.violet, sx * (cap / 2 - .014), cy, cz - dd / 2 + .014, .012, .012, hh - .04, 6); if (!fox) drum(backG, p.violet, sx * (cap / 2 - .014), cy, cz + dd / 2 - .014, .012, .012, hh - .04, 6); }
+    if (tier >= 2) {
+      drum(backG, p.sand, 0, cy + bulb * .80, cz, rr * .80, rr * .40, bulb * .3, 8);
+      add(backG, new THREE.OctahedronGeometry(fox ? .016 : .022, 0), p.gold, 0, cy, cz - Math.min(rr, .03) - .004);
+    }
+    if (tier >= 3) {
+      drum(backG, p.gold, 0, cy, cz, .024, .024, .020, 8);
+      for (const sx of [-1, 1]) add(backG, new THREE.OctahedronGeometry(.018, 0), p.pink, sx * (cap / 2 - .014), fox ? cy : top - .030, cz - dd / 2 - .004);
+    }
+  }
+  return true;
+}
+
 function bossGearNative(ids, rig) {
+  bossGearGlassNative(ids, rig);
+  bossGearWallNative(ids, rig);
   bossGearCannonNative(ids, rig);
   bossGearBlurNative(ids, rig);
   bossGearSpringNative(ids, rig);
@@ -11251,7 +11676,7 @@ function bossDress(mdl, id, tier) {
 function bossWorn(ids) {
   if (!ids || !ids.length) return ids;
   const noShape = { racket: 1, head: 1, back: 1 };   // (inside the function: buildCharacter may run before this block is reached)
-  return ids.filter((id) => { const g = S.gearById(id); return !(g && g.boss && g.boss !== 'giant' && g.boss !== 'spring' && g.boss !== 'blur' && g.boss !== 'cannon' && noShape[g.slot]); });
+  return ids.filter((id) => { const g = S.gearById(id); return !(g && g.boss && g.boss !== 'giant' && g.boss !== 'spring' && g.boss !== 'blur' && g.boss !== 'cannon' && g.boss !== 'wall' && g.boss !== 'glass' && noShape[g.slot]); });
 }
 // icon of a boss item: its colour and the glyph of its slot (no model to photograph yet); pips = the tier that drops it
 const BOSS_GLYPH = {
@@ -11275,7 +11700,7 @@ function bossGearIcon(id) {
   }
   return `<img class="gi-ic boss-gi" data-bgi="${it.id}" alt="" src="${url}">`;
 }
-const bossShapeTag = (it) => (it && it.boss && it.boss !== 'giant' && it.boss !== 'spring' && it.boss !== 'blur' && it.boss !== 'cannon' ? '<span class="boss-soon" title="Món này đang được cộng chỉ số đầy đủ; hình 3D riêng của nó sẽ có sau">Hình dáng sắp có</span>' : '');
+const bossShapeTag = (it) => (it && it.boss && it.boss !== 'giant' && it.boss !== 'spring' && it.boss !== 'blur' && it.boss !== 'cannon' && it.boss !== 'wall' && it.boss !== 'glass' ? '<span class="boss-soon" title="Món này đang được cộng chỉ số đầy đủ; hình 3D riêng của nó sẽ có sau">Hình dáng sắp có</span>' : '');
 // where the shards of a boss piece come from (shown instead of the "buy shards" boxes)
 function bossSourceHtml(item) {
   const B = bossById(item.boss); return `<div class="up-sources boss-src"><b>Cách kiếm mảnh</b><p>Món của bộ boss: mảnh và nguyên món chỉ rơi từ rương boss khi thắng <b>${esc(B ? B.name : 'boss')} cấp ${BOSS_TN[(item.tier || 1) - 1]}</b>. Không bán trong cửa hàng, không có trong rương thường.</p><button type="button" class="pill" data-boss-nav="${esc(item.boss)}">Đến Đấu Boss</button></div>`;
