@@ -171,15 +171,15 @@ function capped(e, wantGold, wantXp) {
 }
 // online match finished on this server: always trusted. info.hits = shots this player made; info.vsBots = the other team had no human at the start
 function grantOnline(p, win, now, info) {
-  const e = ensure(p, now), I = info || {};
+  const e = ensure(p, now), I = info || {}, SP = module.exports.SERIES_PAY, sm = I.series ? (win ? SP.win : SP.lose) : 1, sx = I.series ? SP.elim * (I.series.elim | 0) : 0;   // I.series: a 3v3 series, elim = characters beaten
   if (I.hits !== undefined && I.hits <= 1) return { gold: 0, gems: 0, xp: 0, levelUp: 0, levelGold: 0, levelChests: [], why: 'Không đánh quả nào, không tính thưởng' };
   if (I.vsBots) {   // nobody to beat but the server's bots: same pay and the same daily allowance as a local bot match, no diamond for the win
     progress(e, win, true, false);
-    const want = win ? LOCAL_WIN[BOT_ROOM_DIFF] : LOCAL_LOSS, c = capped(e, want, win ? XP_LOCAL_WIN[BOT_ROOM_DIFF] : XP_LOCAL_LOSS);
+    const want = Math.round((win ? LOCAL_WIN[BOT_ROOM_DIFF] : LOCAL_LOSS) * sm) + sx, c = capped(e, want, Math.round((win ? XP_LOCAL_WIN[BOT_ROOM_DIFF] : XP_LOCAL_LOSS) * sm));
     return { gold: c.gold, gems: c.x.levelGems, xp: c.x.xp, levelUp: c.x.levelUp, levelGems: c.x.levelGems, levelGold: c.x.levelGold, levelChests: c.x.levelChests, why: c.gold < want ? 'Đã chạm trần vàng đấu bot hôm nay' : win ? 'Thắng trận với bot' : 'Hoàn thành trận với bot' };
   }
-  const gold = win ? ONLINE_WIN : ONLINE_LOSS;
-  e.gold += gold; progress(e, win, true, true); const x = addXp(e, XP_ONLINE[win ? 1 : 0]);
+  const gold = Math.round((win ? ONLINE_WIN : ONLINE_LOSS) * sm) + sx;
+  e.gold += gold; progress(e, win, true, true); const x = addXp(e, Math.round(XP_ONLINE[win ? 1 : 0] * sm));
   if (!e.onl || e.onl.day !== dayOf(now)) e.onl = { day: dayOf(now), wins: 0 };
   const winGems = win && e.onl.wins < GEM_ONLINE_WINS_A_DAY ? GEM_ONLINE_WIN : 0; if (win) e.onl.wins++; e.gems += winGems; const gems = winGems + x.levelGems;
   return { gold, gems, xp: x.xp, levelUp: x.levelUp, levelGems: x.levelGems, levelGold: x.levelGold, levelChests: x.levelChests, why: win ? 'Thắng trận online' : 'Hoàn thành trận online' };
@@ -757,3 +757,40 @@ function grantTour(p, id, place, now) {
   return { ok: true, tour: id, place: n, gold: r.gold, gems: r.gems, chest: r.chest || null, why: 'Thưởng hạng ' + n + ' · ' + t.name };
 }
 Object.assign(module.exports, { TOURS, TOUR_FIX, TOUR_FMT_NAME, tourStandings, tourChance, TOUR_RANKS, tourTitle, SEASON_REWARDS, seasonReward, SEASON_MONTHS, tourSeason, tourSeasonPts, TOUR_NEED_PLACE, TOUR_OPEN_ALL: false, tourById, tourState, tourView, tourUnlocked, tourPlace, grantTour });
+// ------------------------------------------------------------------ ranked (apply-economy.py). Rules and tables: rank.js
+// e.rank = { s: season id, name, q: { s, d, t: one record per ladder (rank.js fresh) }, first: { ladder: best band already paid }, past: finished
+// seasons, newest first ({ id, name, q: { ladder: { r, hi, n, w, pay: { gold, gems, chest } | null } } }), told, leave: { d, n, until } }
+// Same calendar as the tournaments (tourSeason). No timer: the first touch in a new month pays the season reward of every ladder and starts its
+// new season (rank.js softReset: placement again, never back to the start) in ONE step, so both are saved together or not at all - never twice.
+const Rank = require('./rank.js');
+const SERIES_PAY = { win: 2, lose: 1.5, elim: 5 };   // 3v3 against a person: times the gold and experience of an ordinary online match, + gold per beaten character (approved proposal 2026-11-25)
+function rankState(e, now) {
+  const S = tourSeason(now);
+  if (!plain(e.rank)) e.rank = { s: S.id, name: S.name, q: {}, first: {}, past: [] };
+  const K = e.rank;
+  for (const k of ['q', 'first']) if (!plain(K[k])) K[k] = {};
+  if (!Array.isArray(K.past)) K.past = [];
+  if (typeof K.s !== 'string') { K.s = S.id; K.name = S.name; }
+  for (const l of Rank.RANK.ladders) { const p = K.q[l], f = Rank.fresh(); if (!plain(p) || !Number.isFinite(p.r)) K.q[l] = f; else for (const k in f) if (p[k] === undefined) p[k] = f[k]; }
+  if (S.id > K.s) {
+    const rec = { id: K.s, name: K.name || K.s, q: {} };
+    for (const l of Rank.RANK.ladders) {
+      const p = K.q[l];
+      if (p.n > 0) {
+        const w = p.n >= Rank.RANK.season.rewardMin ? Rank.REWARD[l][Rank.bandNo(Rank.RANK.season.payBy === 'r' ? p.r : p.hi)] : null, pay = w ? { gold: w[0], gems: w[1], chest: w[2] || null } : null;
+        if (pay) { e.gold += pay.gold; e.gems += pay.gems; if (pay.chest) { e.free = e.free || {}; e.free[pay.chest] = (e.free[pay.chest] || 0) + 1; } }
+        rec.q[l] = { r: p.r, hi: p.hi, n: p.n, w: p.w, pay, b: Rank.placing(p) ? null : Rank.bandNo(p.r) };   // b: the band it ended in, null while the placement was not finished
+      }
+      K.q[l] = Rank.softReset(p);
+    }
+    if (Object.keys(rec.q).length) K.past = [rec].concat(K.past).slice(0, SEASON_KEEP);
+    K.s = S.id; K.name = S.name;
+  }
+  return K;
+}
+// the three ratings of a record that may not have been touched since last month (friends, leaderboard): nothing is written
+function rankPeek(p, now) {
+  const K = p && p.eco && p.eco.rank, old = plain(K) && typeof K.s === 'string' && K.s < tourSeason(now).id;
+  return Rank.RANK.ladders.map((l) => { const x = plain(K) && plain(K.q) && plain(K.q[l]) && Number.isFinite(K.q[l].r) ? K.q[l] : null; return !x ? { r: Rank.RANK.start, n: 0, last: [], str: 0 } : old ? Rank.softReset(x) : x; });
+}
+Object.assign(module.exports, { Rank, SERIES_PAY, rankState, rankPeek });

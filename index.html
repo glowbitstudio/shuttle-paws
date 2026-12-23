@@ -66,6 +66,7 @@
     <symbol id="i-uadd" viewBox="0 0 24 24"><circle class="f2" cx="9.5" cy="8" r="3.9"/><circle cx="9.5" cy="8" r="3.9"/><path d="M2.5 20.5c0-4 3.1-6.8 7-6.8 1.6 0 3 .4 4.2 1.2M18.5 14.5v7M15 18h7"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path class="f2" d="M3.5 4.5l17.5 7.5-17.5 7.5 2.7-7.5z"/><path d="M3.5 4.5l17.5 7.5-17.5 7.5 2.7-7.5zM6.2 12H13"/></symbol>
     <symbol id="i-find" viewBox="0 0 24 24"><circle class="f2" cx="10.5" cy="10.5" r="6.5"/><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></symbol>
+    <symbol id="i-chest" viewBox="0 0 24 24"><path class="f2" d="M4 11V8.500A3.500 3.500 0 0 1 7.500 5h9A3.500 3.500 0 0 1 20 8.500V11z"/><path d="M4 11V8.500A3.500 3.500 0 0 1 7.500 5h9A3.500 3.500 0 0 1 20 8.500V11M4 11h16v7.500a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zM10 11v3h4v-3"/></symbol>
     <symbol id="i-court" viewBox="0 0 24 24"><rect class="f2" x="4" y="2.5" width="16" height="19" rx="2"/><rect x="4" y="2.5" width="16" height="19" rx="2"/><path d="M4 12h16M12 2.5v6.5M12 15v6.5"/></symbol>
   </defs>
 </svg>
@@ -138,7 +139,8 @@
     </div>
     <div class="lobby-play">
       <button class="big-btn orange" data-go="bot"><i><svg class="ico" aria-hidden="true"><use href="#i-bot"/></svg></i>Đấu với Bot<small>1v1 hoặc 2v2</small></button>
-      <button class="big-btn blue" data-go="online"><i><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg></i>Chơi Online<small>Ghép trận, phòng, xem trận</small></button>
+      <button class="big-btn blue" data-go="online"><i><svg class="ico" aria-hidden="true"><use href="#i-globe"/></svg></i>Chơi Online<small>Không tính hạng</small></button>
+      <button class="big-btn rose" data-go="rank"><i><svg class="ico" aria-hidden="true"><use href="#i-medal"/></svg></i>Xếp hạng<small>Đơn · Đôi · 3v3</small></button>
       <button class="big-btn gold" data-go="tour"><i><svg class="ico" aria-hidden="true"><use href="#i-cup"/></svg></i>Giải đấu<small id="homeTour">5 giải từ phường tới thế giới</small></button>
       <button class="big-btn purple" data-go="boss"><i><svg class="ico" aria-hidden="true"><use href="#i-crown"/></svg></i>Đấu Boss<small id="homeBoss">6 boss · rơi bộ đồ riêng</small></button>
       <p class="tiny" id="homeStats"></p>
@@ -270,7 +272,7 @@
       </div>
       <div class="set-group">
         <div class="label">Điều khiển</div>
-        <div class="set">Góc nhìn <small id="camNote">Phím C để đổi nhanh trong trận</small><div class="seg sm" id="setCam"><button data-v="high">Trên cao</button><button data-v="mid">Vừa</button><button data-v="low">Thấp</button><button data-v="close">Sau lưng</button><button data-v="full">Toàn sân</button></div></div>
+        <div class="set">Góc nhìn <small id="camNote">Phím C để đổi nhanh trong trận</small><div class="seg sm" id="setCam"><button data-v="high">Trên cao</button><button data-v="mid">Vừa</button><button data-v="low">Thấp</button><button data-v="close">Sau lưng</button><button data-v="full">Toàn sân</button><button data-v="cine">Điện ảnh</button><button data-v="cinex">Điện ảnh mạnh</button></div></div>
         <div class="set">Tay thuận <small>Tay cầm vợt của nhân vật bạn</small><div class="seg sm" id="setHand"><button data-v="R">Tay phải</button><button data-v="L">Tay trái</button></div></div>
         <div class="set">Kiểu đánh <small>3 nút: mỗi cú một nút · Nạp lực: một nút, giữ càng lâu càng mạnh</small><div class="seg sm" id="setCtrl"><button data-v="simple">3 nút</button><button data-v="charge">Nạp lực</button></div></div>
         <div class="set">Hỗ trợ đánh <small>Dễ: máy tự đánh, bạn chỉ chọn hướng · Thường: tự chạy tới cầu, bấm sớm vẫn tính · Chuyên: tự làm hết. <b>Chỉ có tác dụng khi đấu bot.</b></small><div class="seg sm" id="setAssist"><button data-v="0">Chuyên</button><button data-v="1">Thường</button><button data-v="2">Dễ</button></div></div>
@@ -321,7 +323,7 @@
   <section id="s-online" class="screen hidden">
     <div class="panel wide">
       <header><button class="back" data-go="home">‹</button><h2>Chơi Online</h2><span id="netStatus" class="net-status">Đang kết nối…</span></header>
-      <div class="tabs" id="onTabs"><button data-tab="play" class="on">Chơi</button><button data-tab="rooms">Phòng &amp; trận</button><button data-tab="board">Bảng xếp hạng</button></div>
+      <div class="tabs" id="onTabs"><button data-tab="play" class="on">Chơi</button><button data-tab="rooms">Phòng &amp; trận</button><button data-tab="board">Thắng nhiều</button></div>
       <div class="tab" id="tab-play">
         <button class="profile-chip pick wide-chip gone" id="onChar"><span class="pf"></span><span><b class="pn"></b><small class="pk"></small></span><em>Đổi nhân vật ›</em></button>
         <button class="big-btn orange full" id="quickBtn"><i><svg class="ico" aria-hidden="true"><use href="#i-bolt"/></svg></i>Ghép trận nhanh<small>Đối thủ ngẫu nhiên · sân ngẫu nhiên · tới 11</small></button>
@@ -348,7 +350,7 @@
         <div id="matchList" class="list"></div>
       </div>
       <div class="tab hidden" id="tab-board">
-        <div class="label">Xếp hạng theo số trận thắng online</div>
+        <div class="label">Người thắng nhiều trận online nhất (bảng Elo ở nút Xếp hạng ngoài sảnh)</div>
         <div id="board" class="list"></div>
       </div>
     </div>
@@ -361,6 +363,10 @@
       <div id="bossBody"></div>
     </div>
   </section>
+  <!-- Ranked: three ladders, leaderboard, rewards; the pair room (drawn by rank-client.js) -->
+  <section id="s-rank" class="screen rk hidden"></section>
+  <section id="s-rparty" class="screen rk hidden"></section>
+
   <section id="s-bossroom" class="screen hidden">
     <div class="panel wide boss-panel">
       <header><button class="back" id="bossLeave">‹</button><h2>Phòng boss <span id="bossCode" class="code"></span></h2><button class="pill" id="bossCopy"><svg class="ico" aria-hidden="true"><use href="#i-link"/></svg>Sao chép link</button></header>
@@ -445,6 +451,7 @@
     <h2 id="overTitle">Bạn thắng!</h2>
     <div class="over-body">
     <p id="overScore" class="big-score">11 – 7</p>
+    <div id="overRank"></div>
     <div id="overStats" class="over-stats"></div>
     <div id="overRewards" class="over-rewards" aria-live="polite"></div>
     <div id="overLevel" class="over-level"></div>
@@ -478,6 +485,12 @@
     <div id="tclBody"></div>
   </div>
 </div>
+
+<!-- Ranked: searching, choosing three characters, both sides, new band / end of season -->
+<div id="rkFind" class="rk rk-ov hidden"></div>
+<div id="rkPick" class="rk rk-ov hidden"></div>
+<div id="rkVs" class="rk rk-ov hidden"></div>
+<div id="rkUp" class="rk rk-ov hidden"></div>
 
 <!-- Searching -->
 <div id="searching" class="panel-wrap hidden">

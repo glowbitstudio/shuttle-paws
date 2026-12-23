@@ -264,7 +264,7 @@ function onlineCount() { return clients.size; }
 function roomView(r) {
   return {
     code: r.code, mode: r.mode, points: r.points, games: r.games || 1, venue: r.venue, open: r.open, host: r.host,
-    state: r.match ? 'playing' : 'lobby', boss: r.mode === 'boss' ? bossRoomInfo(r) : undefined,
+    state: r.match ? 'playing' : 'lobby', boss: r.mode === 'boss' ? bossRoomInfo(r) : undefined, rank: r.mode === 'rank' ? rankRoomInfo(r) : undefined,
     slots: r.slots.map((c) => (c ? { id: c.id, name: c.name, char: c.char, power: Sim.powerOf(c.char, Eco.equipped(data.players[c.id], Date.now(), c.char)) } : null)),
     bench: r.bench.map((c) => ({ id: c.id, name: c.name, char: c.char })),
   };
@@ -290,6 +290,7 @@ function roomChat(r, from, text) {
 
 // ------------------------------------------------------------------ rooms
 function leaveRoom(c) {
+  rankOut(c);   // leaving a room, or turning to anything that starts with leaving it, also ends the ranked search
   const r = c.room && rooms.get(c.room);
   c.room = null;
   if (!r) return;
@@ -346,11 +347,14 @@ function startMatch(players, opts, room) {
   // PvP is level: everyone gets the same hit help (press early is fine) and nobody gets auto-movement
   if (opts.boss) bossAddSlot(slots, opts);
   if (opts.tour) tourAddSlots(slots, opts);
-  const sim = Sim.createMatch({ mode: opts.mode, points: opts.points, games: opts.games === 3 ? 3 : 1, venue: opts.venue, slots, hitStop: true, moveAssist: false, autoSave: false });
+  if (opts.rank) rankSlots(slots, opts);
+  if (opts.fit) slots.forEach((s) => { if (s.ctrl === 'bot') rankBotDress(s, opts.fit); });
+  const sim = Sim.createMatch({ mode: opts.mode, points: opts.points, games: opts.games === 3 ? 3 : 1, venue: opts.venue, slots, series: opts.series, hitStop: true, moveAssist: false, autoSave: false });
   const m = { id: 'm' + matchSeq++, sim, players: players.slice(), spectators: new Set(), left: players.map(() => null), room: room ? room.code : null, tick: 0, ended: false, humanTeams: [teamHasHuman(0), teamHasHuman(1)], rematch: new Set(), lastIn: players.map(() => ({ h: 0, j: 0, d: 0, e: 0 })) };
   matches.set(m.id, m);
   if (opts.boss) bossInit(m, opts, players);
   if (opts.tour) tourInit(m, opts);
+  if (opts.rank) rankInit(m, opts);
   if (room) room.match = m;
   players.forEach((c, i) => {
     if (!c) return;
@@ -361,7 +365,7 @@ function startMatch(players, opts, room) {
   m.timer = setInterval(() => tickMatch(m), 1000 / 60);
   return m;
 }
-function startMsg(m, you) { return tourStartMsg(m, bossStartMsg(m, startMsg0(m, you))); }
+function startMsg(m, you) { return rankStartMsg(m, tourStartMsg(m, bossStartMsg(m, startMsg0(m, you)))); }
 function startMsg0(m, you) {
   return { t: 'start', id: m.id, mode: m.sim.opts.mode, points: m.sim.opts.points, games: m.sim.opts.games, venue: m.sim.opts.venue, you,
     // diff (bots only) lets clients predict when a server bot will hit; optional field, older clients ignore it
@@ -371,6 +375,7 @@ function tickMatch(m) {
   if (m.ended) return;
   Sim.step(m.sim); Sim.step(m.sim);
   if (m.tour) tourTick(m);
+  if (m.rank) rankTick(m);
   if (m.boss) {
     bossTrack(m);
     for (let i = 0; i < m.players.length; i++) {
@@ -393,6 +398,7 @@ function stripEv(e) { return e.type === 'hit' ? Object.assign({ c: Math.round(th
 function endMatch(m) {
   m.ended = true; clearInterval(m.timer); clearTimeout(m.graceTimer);
   for (const l of m.left) if (l) for (const o of clients) if (o.id === l.id && !o.match) send(o, { t: 'rejoinOffer', id: null });   // too late to rejoin
+  if (m.rank) { rankFix(m); rankEnd(m); }
   const w = m.sim.winner;
   const bossReport = m.boss ? bossLearnCopyDelta(m) : null;
   if (bossReport) bossLearnAccept(m, bossReport);
@@ -405,13 +411,13 @@ function endMatch(m) {
     if (!m.boss && a.team === w) p.wins = (p.wins || 0) + 1;
     p.name = c.name;
     const side = Math.floor(i / (m.sim.athletes.length / 2));
-    const grant = m.boss ? bossGrant(m, i, a, c, p) : Eco.grantOnline(p, a.team === w, Date.now(), { hits: a.stats.hits, vsBots: !m.humanTeams[1 - side] });   // gold + quest progress for a finished online match
+    const grant = m.boss ? bossGrant(m, i, a, c, p) : Eco.grantOnline(p, a.team === w, Date.now(), { hits: a.stats.hits, vsBots: !m.humanTeams[1 - side], series: rankPay(m, i) });   // gold + quest progress for a finished online match
     Eco.matchUnlocks(p, { win: a.team === w, diff: -1, perfect: a.stats.perfect, smash: a.stats.smash, dives: a.stats.diveSaves, longest: m.sim.longest }, Date.now());
     if (c.match === m.id) send(c, Object.assign(Eco.view(p, Date.now(), c.char), { grant }));
   });
   save();
   const summary = { t: 'over', tour: tourNote || undefined, boss: m.boss || undefined, bossLearn: m.boss ? { match: m.id, accepted: !!m.bossLearnAccepted } : undefined, id: m.id, winner: w, score: m.sim.score, games: m.sim.games, gameScores: m.sim.gameScores, stats: m.sim.athletes.map((a) => ({ name: a.name, ...a.stats })), longest: m.sim.longest };
-  for (const c of m.players) if (c && c.match === m.id) send(c, summary);
+  m.players.forEach((c, i) => { if (c && c.match === m.id) send(c, m.rank && m.rank.res[i] ? Object.assign({ rank: m.rank.res[i] }, summary) : summary); });
   for (const c of m.spectators) { send(c, summary); c.spectating = null; }
   m.spectators.clear();
   const room = m.room && rooms.get(m.room);
@@ -440,10 +446,11 @@ function leaveMatch(c, reason, grace) {
     // the seat stays theirs: a bot plays it until they come back (rejoin) or the match ends
     m.left[i] = { id: c.id, name: a.name, diff: a.diff };
     a.ctrl = 'bot'; a.diff = 3; a.name = 'Bot'; a.input = { x: 0, y: 0, hit: false, jump: false, dive: false, emote: 0 };
+    if (m.rank) rankLeft(m, i, grace);
     if (!m.players.some(Boolean)) {
       // nobody left. After a lost connection the match keeps running for a while so the player can get back in;
       // after a deliberate exit it stops at once (as before), so a room is not blocked by a match nobody is in.
-      const stop = () => { if (m.ended || m.players.some(Boolean)) return; m.ended = true; clearInterval(m.timer); matches.delete(m.id); if (m.tour) tourAbort(m); const r = m.room && rooms.get(m.room); if (r) { r.match = null; broadcastRoom(r); } };
+      const stop = () => { if (m.ended || m.players.some(Boolean)) return; m.ended = true; clearInterval(m.timer); matches.delete(m.id); if (m.tour) tourAbort(m); if (m.rank) rankAbort(m); const r = m.room && rooms.get(m.room); if (r) { r.match = null; broadcastRoom(r); } };
       if (grace) { clearTimeout(m.graceTimer); m.graceTimer = setTimeout(stop, REJOIN_GRACE_MS); } else stop();
       return;
     }
@@ -473,13 +480,13 @@ function matchQuick() {
   for (const a of quickQueue.slice()) if (now - a.qAt >= QUICK_BOT_MS) {   // no other player for this long (two waiting players were paired above)
     quickQueue = quickQueue.filter((q) => q !== a);
     send(a, { t: 'found', bot: true });
-    startMatch([a, null], { mode: '1v1', points: 11, games: 1, venue: Math.floor(Math.random() * Sim.VENUES.length) }, null);
+    startMatch([a, null], { mode: '1v1', points: 11, games: 1, venue: Math.floor(Math.random() * Sim.VENUES.length), fit: quickFit(a) }, null);
   }
 }
 setInterval(() => { if (quickQueue.length) matchQuick(); }, 1000).unref();
 const handlers = {
   hello(c, msg) {
-    if (c.id && (c.match || c.room || quickQueue.includes(c))) return;   // no change of account while in a room, a match or the queue
+    if (c.id && (c.match || c.room || c.rk || quickQueue.includes(c))) return;   // no change of account while in a room, a match or the queue
     let id = clean(msg.id, 40), secret = clean(msg.secret, 80);
     if (id && !data.players[id]) { const old = readBackup(msg.backup, id, secret); if (old) { data.players[id] = old; console.log('restored player from backup', id.slice(0, 8)); } }
     restoreDare(msg.dareT);   // older clients hand their copy over at once; newer ones only say which version they hold and are asked when it is needed
@@ -588,7 +595,7 @@ const handlers = {
     send(c, { t: 'leaderboard', top });
   },
   quick(c) {
-    if (c.match) return;
+    if (c.match || (c.rk && !c.rk.cs)) return;
     leaveRoom(c);
     quickQueue = quickQueue.filter((q) => q !== c && q.ws.readyState === 1 && !q.match && !q.room && !q.spectating);
     c.qPower = Sim.powerOf(c.char, Eco.equipped(data.players[c.id], Date.now(), c.char)); c.qAt = Date.now();
@@ -597,7 +604,7 @@ const handlers = {
   },
   unquick(c) { quickQueue = quickQueue.filter((q) => q !== c); send(c, { t: 'unqueued' }); },
   createRoom(c, msg) {
-    if (c.match) return;
+    if (c.match || (c.rk && !c.rk.cs)) return;
     quickQueue = quickQueue.filter((q) => q !== c);
     leaveRoom(c);
     const mode = msg.mode === '2v2' ? '2v2' : '1v1';
@@ -607,10 +614,11 @@ const handlers = {
     broadcastRoom(r);
   },
   joinRoom(c, msg) {
-    if (c.match) return;
+    if (c.match || (c.rk && !c.rk.cs)) return;
     const r = rooms.get(clean(msg.code, 8).toUpperCase());
     if (!r) { send(c, { t: 'error', text: 'Không tìm thấy phòng này.' }); return; }
     if (members(r).includes(c)) { quickQueue = quickQueue.filter((q) => q !== c); broadcastRoom(r); return; }
+    if (r.mode === 'rank' && !r.slots.some((x) => x && x.id === c.id)) { const why = rankRoomBlock(r, c.id); if (why) { send(c, { t: 'error', text: why }); return; } }
     // a free seat if the room is waiting; otherwise (full, or a match is on) the bench, from where one can watch and swap in later
     // the same account from another tab or after a dropped connection: before a match the new connection takes over the old one's place,
     // during a match it can only watch
@@ -641,6 +649,7 @@ const handlers = {
     const r = c.room && rooms.get(c.room);
     if (!r || r.host !== c.id || r.match) return;
     if (r.mode === 'boss') return handlers.bossSet(c, msg);
+    if (r.mode === 'rank') return;
     if (msg.mode && msg.mode !== r.mode) { r.mode = msg.mode === '2v2' ? '2v2' : '1v1'; resizeSlots(r); }
     if (msg.points) r.points = msg.points === 21 ? 21 : 11;
     if (msg.games) r.games = msg.games === 3 ? 3 : 1;
@@ -650,7 +659,7 @@ const handlers = {
   },
   swap(c, msg) {
     const r = c.room && rooms.get(c.room);
-    if (!r || r.match) return;
+    if (!r || r.match || r.mode === 'rank') return;
     const to = +msg.slot, from = r.slots.indexOf(c);
     if (!Number.isInteger(to)) return;   // seat 0.5 passed the range check below and stored the player under a key no seat list ever reads: gone from the room
     if (to === -1) {   // step down to the bench
@@ -679,7 +688,7 @@ const handlers = {
   },
   start(c) {
     const r = c.room && rooms.get(c.room);
-    if (!r || r.host !== c.id || r.match) return;
+    if (!r || r.host !== c.id || r.match || r.mode === 'rank') return;
     if (seatedTwice(r.slots)) { send(c, { t: 'error', text: TWO_SEATS }); return; }
     const venue = r.venue < 0 ? Math.floor(Math.random() * Sim.VENUES.length) : r.venue;
     if (r.mode === 'boss') return bossStart(c, r, venue);
@@ -726,14 +735,14 @@ const handlers = {
   },
   rematch(c) {
     const m = c.match && matches.get(c.match);
-    if (!m || !m.ended || m.tour) return;
+    if (!m || !m.ended || m.tour || m.rank) return;
     m.rematch.add(c);
     const humans = m.players.filter((p) => p && p.match === m.id && p.ws.readyState === 1);
     for (const h of humans) send(h, { t: 'rematchVote', n: m.rematch.size, of: humans.length });
     if (humans.every((h) => m.rematch.has(h))) {
       m.restarted = true; matches.delete(m.id);
       const room = m.room && rooms.get(m.room);
-      startMatch(m.players.map((p) => (p && p.match === m.id ? p : null)), { mode: m.sim.opts.mode, points: m.sim.opts.points, games: m.sim.opts.games, venue: m.sim.opts.venue, boss: m.boss ? { id: m.boss.id, tier: m.boss.tier } : undefined }, room);
+      startMatch(m.players.map((p) => (p && p.match === m.id ? p : null)), { mode: m.sim.opts.mode, points: m.sim.opts.points, games: m.sim.opts.games, venue: m.sim.opts.venue, boss: m.boss ? { id: m.boss.id, tier: m.boss.tier } : undefined, fit: quickRefit(m) }, room);
     }
   },
   exitMatch(c) { // after match over: back to room/lobby
@@ -1168,7 +1177,7 @@ const socConns = (id) => [...clients].filter((c) => c.id === id && c.soc && c.ws
 const socSend = (id, msg) => { for (const c of socConns(id)) send(c, Object.assign({ t: 'soc' }, msg)); };
 // what anybody may see of a player; friends also get the presence
 function socPerson(id) {
-  const p = data.players[id], e = p.eco || {}, o = { id, name: p.name || 'Khách', char: validChar(e.char), lv: Eco.levelOf(e.xp) };
+  const p = data.players[id], e = p.eco || {}, o = { id, name: p.name || 'Khách', char: validChar(e.char), lv: Eco.levelOf(e.xp), rk: Eco.rankPeek(p, Date.now()).map((x) => { const y = rankPub(x); return { n: x.n, elo: y.elo, pl: y.pl, b: y.b, lb: y.lb }; }) };
   if (typeof Eco.tourTitle === 'function' && socPlain(e.tour)) o.title = Eco.tourTitle(typeof Eco.tourSeasonPts === 'function' ? Eco.tourSeasonPts(e.tour, Date.now()) : +e.tour.pts || 0);   // when the tournaments are part of the build
   return o;
 }
@@ -1223,13 +1232,14 @@ function socTrim() {
 }
 // ---- room invitations
 const socInvites = new Map(), socNoAt = new Map(); let socInvSeq = 1;
-const socRoomFull = (r) => (r.match || r.slots.indexOf(null) < 0) && r.bench.length >= BENCH_MAX;
+const socRoomFull = (r) => (r.match || r.slots.indexOf(null) < 0) && (r.bench.length >= BENCH_MAX || r.mode === 'rank');
 const socInvView = (v, r) => ({ k: 'inv', id: v.id, from: Object.assign(socPerson(v.from), { st: 'room' }), left: v.exp - Date.now(), room: { mode: r.mode, points: r.points, games: r.games || 1, venue: r.venue, boss: r.mode === 'boss' ? bossRoomInfo(r).name : undefined, tier: r.boss ? r.boss.tier : undefined, watch: !!r.match || r.slots.indexOf(null) < 0 } });
 function socDropInvite(v, why) {
   socInvites.delete(v.id); socSend(v.to, { k: 'invGone', id: v.id, why }); socSend(v.from, { k: 'invDone', to: v.to, why });
   if (why === 'late' || why === 'gone') socNote(v.to, { k: 'miss', id: v.from });
 }
 function socSeason(id) {
+  rankNotes(id);
   const p = data.players[id], T = p && p.eco && p.eco.tour, s = socPlain(T) && Array.isArray(T.past) ? T.past[0] : null;
   if (!s || !s.reward || T.told === s.id) return;
   T.told = s.id;
@@ -1317,6 +1327,7 @@ const socActs = {
   invite(c, msg) {
     const id = socId(msg.id), r = c.room && rooms.get(c.room), no = (text) => socErr(c, text, { inv: msg.id }); if (!id || !socFriends(c.id, id)) return no('Chỉ mời được bạn bè.');
     if (!r) return no('Bạn chưa ở trong phòng nào.');
+    { const why = !members(r).some((x) => x.id === id) && rankRoomBlock(r, id, socPerson(id).name); if (why) return no(why); }
     const who = socPerson(id).name, w = socPresence().get(id), now = Date.now();
     if (!w || !socConns(id).length) return no(who + ' đang ngoại tuyến.');
     if (w.st === 'match' || w.st === 'watch') return no(who + (w.st === 'match' ? ' đang đấu, chờ xong trận nhé.' : ' đang xem một trận.'));
@@ -1353,7 +1364,7 @@ handlers.soc = (c, msg) => {
 let socLast = new Map();
 setInterval(() => {
   const now = Date.now(), pres = socPresence(), next = new Map(), changed = [];
-  for (const [id, w] of pres) { if (!socHas(data.players, id)) continue; socSeason(id); const p = socPerson(id), sig = [w.st, w.mode, w.code, p.name, p.char, p.lv].join('|'); next.set(id, sig); if (socLast.get(id) !== sig) changed.push(id); }
+  for (const [id, w] of pres) { if (!socHas(data.players, id)) continue; socSeason(id); const p = socPerson(id), sig = [w.st, w.mode, w.code, p.name, p.char, p.lv, p.rk.map((x) => [x.elo, x.pl, x.b]).join()].join('|'); next.set(id, sig); if (socLast.get(id) !== sig) changed.push(id); }
   for (const id of socLast.keys()) if (!next.has(id) && socHas(data.players, id)) { changed.push(id); if (socHas(socRoot().p, id)) { socRec(id).seen = now; save(); } }
   socLast = next;
   for (const id of changed) { if (!socHas(socRoot().p, id)) continue; let msg = null; for (const f in socRec(id).f) if (pres.has(f) && socFriends(id, f)) socSend(f, msg || (msg = { k: 'pres', who: socFriend(id, pres) })); }
@@ -1361,6 +1372,271 @@ setInterval(() => {
   if (socBuckets.size > 500) for (const [k, b] of socBuckets) if (now > b.full) socBuckets.delete(k);
   if (socNoAt.size > 500) for (const [k, at] of socNoAt) if (now - at > SOC.inviteAgainMs) socNoAt.delete(k);
 }, 1000).unref();
+
+// ------------------------------------------------------------------ ranked + 3v3 (apply-server.py, block rank-server.js)
+// Three Elo ladders: s (1v1), d (2v2, alone or with an invited friend), t (3v3 loại dần: two players, three characters each). Rules: rank.js,
+// records and season change: economy.js (rankState). client -> server { t: 'rank', a: ... }, server -> client { t: 'rank', k: ... }.
+//   a: info | find { q } | stop | bot | party | pick { chars } | board { q, friends } | seen
+//   k: info | wait { q, wait, step, bot, size } | idle { text? } | vs { q, ms, you, sides, win, lose, note } | pick { ms, foe, own } | lock | board
+// c.rk = what a connection is doing: a queue unit { cs, q, ... } or a stage F (both sides found; picking or on the versus card).
+// Tests only, never set on a public server: PAW_RANK_TIME = how many times faster the waiting clock runs, PAW_SERIES_PICK_MS / PAW_SERIES_AWAY_MS,
+// PAW_RANK_SPEED = how many times faster ranked matches run; it also opens { a: 'test', lv }: a bot of that level plays the tester's seat.
+const Rank = require('./rank.js');
+const RK_FAST = +process.env.PAW_RANK_TIME || 1, RK_VS_MS = 4500, SERIES_PICK_MS = +process.env.PAW_SERIES_PICK_MS || 30000, SERIES_AWAY_MS = +process.env.PAW_SERIES_AWAY_MS || 90000, RK_SPEED = +process.env.PAW_RANK_SPEED || 0;
+const RK_NAME = { s: 'Đơn', d: 'Đôi', t: '3v3' }, RK_MODE = { s: '1v1', d: '2v2', t: '3v3' };
+let rankQueue = [];
+const rankDay = (now) => Math.floor((now + 7 * 3600000) / 86400000);
+const rankK = (id) => { const now = Date.now(); return Eco.rankState(Eco.ensure(data.players[id], now), now); };
+const rankR = (id, q) => rankK(id).q[q];
+const rankBand = (r) => Rank.RANK.bands[Rank.bandNo(r)][1], rankBandName = (b) => Rank.RANK.bands[b][1];
+// what players may see of a ladder: while the five placement matches run the Elo stays on the server, only how far they are, the band last season ended in (lb, null for a new account) and the band that counts for a team (b)
+const rankPub = (p) => (Rank.placing(p) ? { pl: p.n, lb: p.lb === undefined ? null : p.lb, b: Rank.bandOf(p), last: p.last, str: p.str } : { elo: p.r, lb: p.lb === undefined ? null : p.lb, b: Rank.bandNo(p.r), last: p.last, str: p.str });
+const rankFloor = (lb) => (lb === null || lb === undefined ? null : Rank.bandNo(Rank.RANK.place.floor[lb]));   // the lowest band the placement can end in
+const rankOwn = (c) => Sim.CHARS.map((x) => x.id).filter((id) => Eco.canUse(data.players[c.id], id, Date.now()));
+const rankGear = (c, char) => Eco.equipped(data.players[c.id], Date.now(), char);
+function rankPower(c, q) {   // 3v3: the mean of the three strongest characters, the line-up is not known yet
+  if (q !== 't') return Sim.powerOf(c.char, rankGear(c, c.char));
+  const l = rankOwn(c).map((id) => Sim.powerOf(id, rankGear(c, id))).sort((a, b) => b - a).slice(0, 3); return l.reduce((a, b) => a + b, 0) / Math.max(1, l.length);
+}
+const rankSay = (c, k, o) => send(c, Object.assign({ t: 'rank', k }, o));
+const rankSecs = (u) => (Date.now() - u.t0) / 1000 * RK_FAST;
+
+// ---- the bots: strength by Elo and gear group, gear by the player's power
+let rankKits = null;
+function rankKit(power) {   // items (no boss gear) whose power on a bare character comes closest to `power`; gaps between two neighbours are at most 90
+  if (!rankKits) {
+    rankKits = []; const slots = Sim.GEAR_SLOTS.map((x) => x[0]), sets = Sim.GEAR_SETS.filter((x) => !x.boss && Sim.setSize(x.id) === 6);
+    for (let rar = 0; rar < 4; rar++) for (const st of sets.filter((x) => Sim.GEAR.find((g) => g.set === x.id).rar === rar)) {
+      const worn = Sim.GEAR.filter((g) => g.set === st.id), rest = slots.filter((s) => !worn.some((g) => g.slot === s)).map((s) => Sim.GEAR.find((g) => !g.boss && g.slot === s && g.rar === rar && !g.set) || Sim.GEAR.find((g) => !g.boss && g.slot === s && g.rar === rar)).filter(Boolean), all = worn.concat(rest);
+      for (let lv = 0; lv <= Sim.GEAR_MAX_LV; lv++) for (let k = 0; k <= all.length; k++) { const ids = all.slice(0, k).map((g) => (lv ? g.id + '+' + lv : g.id)); rankKits.push({ p: Sim.powerOf('cat', ids), ids }); }
+    }
+  }
+  let d = Infinity; for (const x of rankKits) d = Math.min(d, Math.abs(x.p - power));
+  const l = rankKits.filter((x) => Math.abs(x.p - power) <= d + 1); return l[Math.floor(Math.random() * l.length)].ids;
+}
+const rankBotR = (q, g) => { const b = data.rankBots && data.rankBots[q]; return b && Array.isArray(b[g]) && b[g].length === Rank.BOT.lv.length ? b[g] : null; };
+function rankBot(q, elo, power) { const g = Rank.botGroup(power), i = Rank.botStep(elo, rankBotR(q, g), g); return { q, g, i, power, lv: Rank.BOT.lv[i], elo: Rank.botElo(rankBotR(q, g), g, i) }; }
+function rankBotDress(slot, B) { slot.ctrl = 'bot'; slot.diff = Math.floor(B.lv); slot.row = Number.isInteger(B.lv) ? undefined : Sim.botRow(B.lv); slot.gear = rankKit(B.power); return slot; }
+// casual quick match without anybody else: a bot that fits the player. Elo of the 1v1 ladder once it means something, else a guess from the account level
+function quickFit(c) {
+  const p = data.players[c.id], r = Eco.rankPeek(p, Date.now())[0], elo = r.n >= Rank.RANK.place.n || Number.isInteger(r.lb) ? r.r : Sim.clamp(880 + 20 * Eco.levelOf(Eco.ensure(p, Date.now()).xp), 900, 1300);
+  return rankBot('s', elo, Sim.powerOf(c.char, rankGear(c, c.char)));
+}
+const quickRefit = (m) => { const h = m.players.filter((c) => c && c.match === m.id); return !m.room && !m.boss && m.sim.opts.mode === '1v1' && h.length === 1 ? quickFit(h[0]) : undefined; };
+
+// ---- waiting
+function rankWhy(c, q) {   // may this connection look for a ranked match now?
+  const K = rankK(c.id), left = (K.leave && K.leave.until || 0) - Date.now();
+  if (left > 0) return 'Bạn vừa rời trận xếp hạng. Chờ ' + Math.ceil(left / 60000) + ' phút nữa nhé.';
+  for (const m of matches.values()) if (!m.ended && ((m.players.some((x) => x && x !== c && x.id === c.id)) || (m.rank && m.left.some((l, i) => l && l.id === c.id && !m.players[i])))) return 'Tài khoản này còn một trận chưa xong.';
+  if (rankQueue.some((u) => u.cs.some((x) => x !== c && x.id === c.id)) || [...clients].some((x) => x !== c && x.id === c.id && x.rk)) return 'Tài khoản này đang tìm trận ở nơi khác.';
+  if (q === 't' && rankOwn(c).length < Sim.SERIES.size) return 'Cần ít nhất 3 nhân vật để đấu 3v3.';
+  return null;
+}
+const rankPair = (a, b) => { const x = Rank.bandOf(rankR(a, 'd')), y = Rank.bandOf(rankR(b, 'd')), why = Rank.partyBlock(x, y); return !why ? null : why === 'high' ? 'Cao thủ và Thách đấu chỉ đi với nhau.' : 'Hai người lệch quá một bậc (' + rankBandName(x) + ', ' + rankBandName(y) + ').'; };   // while placing the band of last season counts
+function rankEnter(cs, q, room, t0) {
+  const u = { cs, q, room: room || null, size: cs.length, t0: t0 || Date.now(), at: 0, step: -1, offer: false };
+  u.elo = cs.reduce((s, c) => s + rankR(c.id, q).r, 0) / cs.length; u.band = Rank.bandOf(rankR(cs[0].id, q)); u.pow = cs.reduce((s, c) => s + rankPower(c, q), 0) / cs.length;
+  for (const c of cs) { c.rk = u; quickQueue = quickQueue.filter((x) => x !== c); if (c.spectating) handlers.unspectate(c); }
+  rankQueue.push(u); if (room) { room.finding = true; broadcastRoom(room); }
+  rankPump();
+}
+function rankLeaveQueue(u, text, but) {   // the whole unit stops looking
+  rankQueue = rankQueue.filter((x) => x !== u); for (const c of u.cs) if (c.rk === u) { c.rk = null; if (c !== but) rankSay(c, 'idle', { text }); }
+  if (u.room && rooms.get(u.room.code) === u.room) { u.room.finding = false; broadcastRoom(u.room); }
+}
+function rankOffer(u) {   // what a match with a bot would change, and how many still count today
+  const day = rankDay(Date.now()), l = u.cs.map((c) => { const p = rankR(c.id, u.q), B = rankBot(u.q, u.elo, u.pow), theirs = B.elo, mine = u.q === 'd' && u.size === 1 ? (p.r + B.elo) / 2 : u.elo, o = { bots: true, day, k: rankSideK(u.cs, u.q) };
+    const left = Math.max(0, Rank.RANK.bot.aDay - (p.bot.d === day ? p.bot.n : 0)); if (Rank.placing(p)) return { place: p.n + 1, left };
+    return { band: rankBand(p.r), win: Rank.change(p, mine, theirs, Object.assign({ win: true }, o)), lose: Rank.change(p, mine, theirs, o), left }; }); return l;
+}
+const rankSideK = (cs, q) => (cs.some((c) => Rank.placing(rankR(c.id, q))) ? 0 : cs.reduce((s, c) => s + Rank.kOf(rankR(c.id, q)), 0) / cs.length);   // 0 = everybody his own K: the big one of a placement must not swing the partner
+function rankWaitMsg(u) { const of = u.offer ? rankOffer(u) : null; u.cs.forEach((c, i) => rankSay(c, 'wait', { q: u.q, wait: Math.floor(rankSecs(u)), fast: RK_FAST === 1 ? undefined : RK_FAST, step: u.step, size: u.size, bot: of ? of[i] : null })); }
+function rankPump() {
+  for (const u of rankQueue.slice()) if (u.cs.some((c) => c.ws.readyState !== 1 || c.rk !== u || c.match)) rankLeaveQueue(u, 'Đã dừng tìm trận.');
+  for (const q of Rank.RANK.ladders) {
+    let S; const mine = () => rankQueue.filter((u) => u.q === q); for (const u of mine()) u.at = -rankSecs(u);
+    while ((S = Rank.find(q, mine(), 0))) { const all = S[0].concat(S[1]); rankQueue = rankQueue.filter((u) => !all.includes(u)); rankFound(q, S); }
+    for (const u of mine()) {
+      const w = rankSecs(u), M = Rank.MM[q], step = w >= M.any ? 3 : M.mix !== undefined && w >= M.mix ? 2 : w >= M.step ? 1 : 0, offer = w >= M.bot;
+      if (step !== u.step || (offer && !u.offer)) { u.step = step; u.offer = u.offer || offer; rankWaitMsg(u); }
+    }
+  }
+}
+setInterval(rankPump, Math.max(100, 1000 / RK_FAST)).unref();
+// a connection turns to something else, or is gone
+function rankOut(c) {
+  const u = c.rk; if (!u) return;
+  if (u.cs) { rankLeaveQueue(u, c.name + ' đã rời đi. Đã dừng tìm trận.', c); return; }
+  if (u.stage === 'pick') rankDodge(u, c);   // on the versus card the match starts anyway; a bot stands in until the player is back
+}
+// ---- two sides found
+function rankFound(q, S) {   // S: [units, units]; seats nobody fills go to bots
+  const flip = Math.random() < 0.5 ? 1 : 0, per = q === 'd' ? 2 : 1, sides = [S[flip], S[1 - flip]];
+  const teams = sides.map((us) => { const l = us.reduce((a, u) => a.concat(u.cs), []); while (l.length < per) l.push(null); return Math.random() < 0.5 ? l.reverse() : l; });
+  const seats = teams[0].concat(teams[1]), humans = seats.filter(Boolean), elo = humans.reduce((s, c) => s + rankR(c.id, q).r, 0) / humans.length, pow = S[0].concat(S[1]).reduce((s, u) => s + u.pow * u.size, 0) / humans.length;
+  const F = { q, per, seats, ids: seats.map((c) => (c ? c.id : null)), stage: '', timer: null, units: S[0].concat(S[1]), bot: humans.length < seats.length ? rankBot(q, elo, pow) : null, picks: [null, null] };
+  const pre = sides.map((us) => us.length === 1 && us[0].size === 2);
+  const r = seats.map((c) => (c ? rankR(c.id, q).r : F.bot.elo)), avg = (t) => r.slice(t * per, t * per + per).reduce((a, b) => a + b, 0) / per;
+  F.elo = [0, 1].map((t) => avg(t) + (q === 'd' && !F.bot && pre[t] && !pre[1 - t] ? Rank.RANK.party.premade : 0));
+  F.pl = seats.map((c) => !!c && Rank.placing(rankR(c.id, q)));   // whose Elo is still a secret
+  F.k = [0, 1].map((t) => { const cs = seats.slice(t * per, t * per + per).filter(Boolean); return cs.length ? rankSideK(cs, q) : Rank.RANK.k; });
+  for (const u of F.units) for (const c of u.cs) { c.rk = F; if (u.room) u.room.finding = false; if (c.room && rooms.get(c.room) !== u.room) { const keep = c.rk; c.rk = null; leaveRoom(c); c.rk = keep; } }
+  const pool = ['Bánh Bao', 'Su Su', 'Kẹo Dẻo', 'Bi Bo', 'Mít', 'Xoài', 'Đậu Phộng', 'Cốm', 'Bơ', 'Tí Nị', 'Chè', 'Hạt Tiêu', 'Bông Gòn', 'Na Na'].sort(() => Math.random() - 0.5);
+  F.slots = seats.map((c, i) => (c ? null : rankBotDress({ name: pool[i] + ' (bot)', char: Sim.CHARS[Math.floor(Math.random() * Sim.CHARS.length)].id, hand: Math.random() < 0.18 ? 'L' : 'R' }, F.bot)));
+  if (q === 't') rankPickStage(F); else rankVersus(F);
+}
+const rankCard = (F, i) => { const c = F.seats[i]; if (!c) return Object.assign({ name: F.slots[i].name, char: F.slots[i].char, bot: true }, F.seats.some((x) => x && Rank.placing(rankR(x.id, F.q))) ? {} : { elo: Math.round(F.bot.elo), b: Rank.bandNo(F.bot.elo) }); return Object.assign({ name: c.name, char: c.char }, rankPub(rankR(c.id, F.q))); };   // a bot's Elo would give away the hidden one
+const rankTerms = (F, i, more) => { const t = Math.floor(i / F.per); return Object.assign({ k: F.k[t], bots: !!F.bot, day: rankDay(Date.now()), foes: F.ids.filter((id, j) => id && Math.floor(j / F.per) !== t) }, more); };
+function rankForecast(F, i) {
+  const p = rankR(F.ids[i], F.q), t = Math.floor(i / F.per), f = (win) => Rank.change(p, F.elo[t], F.elo[1 - t], rankTerms(F, i, { win })), o = rankTerms(F, i);
+  const pl = Rank.placing(p) && !Rank.foeDone(p, o) && !Rank.botDone(p, o);
+  return { place: pl ? p.n + 1 : undefined, win: pl ? undefined : f(true), lose: pl ? undefined : f(false), note: Rank.foeDone(p, o) ? 'Hôm nay đã gặp nhau ' + Rank.RANK.sameFoe + ' trận, trận này không tính' : Rank.botDone(p, o) ? 'Hết ' + Rank.RANK.bot.aDay + ' trận bot tính điểm hôm nay, trận này không tính' : F.bot ? 'Trận có bot, đổi nửa điểm' : F.elo[t] - (F.seats.slice(t * F.per, t * F.per + F.per).reduce((s, c) => s + (c ? rankR(c.id, F.q).r : F.bot.elo), 0) / F.per) > 1 ? 'Cặp bạn bè gặp cặp ngẫu nhiên: tính cao hơn ' + Rank.RANK.party.premade + ' Elo' : undefined };
+}
+function rankVersus(F) {
+  F.stage = 'vs'; const cards = F.seats.map((c, i) => Object.assign(rankCard(F, i), F.q === 't' ? { trio: F.squads[i].map((s) => ({ char: s.char, hand: s.hand, gear: s.gear || [] })), char: F.squads[i][0].char } : {}));
+  F.seats.forEach((c, i) => { if (c) rankSay(c, 'vs', Object.assign({ q: F.q, ms: RK_VS_MS, you: i, per: F.per, cards }, rankForecast(F, i))); });
+  F.timer = setTimeout(() => rankStart(F), RK_VS_MS);
+}
+function rankStart(F) {
+  if (F.stage !== 'vs') return; F.stage = 'on';
+  for (const c of F.seats) if (c) { if (c.rk === F) c.rk = null; if (c.match) { const o = matches.get(c.match); if (o && !o.ended) leaveMatch(c); else handlers.exitMatch(c); } quickQueue = quickQueue.filter((x) => x !== c); }
+  const m = startMatch(F.seats, { mode: RK_MODE[F.q], points: 11, games: 1, venue: Math.floor(Math.random() * Sim.VENUES.length), rank: F, series: F.squads ? { squads: F.squads } : undefined }, null);
+  for (const c of F.seats) if (c && c.ws.readyState !== 1) leaveMatch(c, c.name + ' mất kết nối. Bot đánh thay.', true);   // dropped out while the card was up
+}
+// ---- 3v3: both choose three characters at the same time, blind; locked is locked
+function rankPickStage(F) {
+  F.stage = 'pick';
+  F.seats.forEach((c, i) => { if (c) { rankSay(c, 'pick', { ms: SERIES_PICK_MS, foe: rankCard(F, 1 - i), foeReady: !F.seats[1 - i], own: rankOwn(c) }); } });
+  F.timer = setTimeout(() => rankPicked(F), SERIES_PICK_MS + 400);
+}
+function rankPicked(F) {
+  if (F.stage !== 'pick') return; clearTimeout(F.timer);
+  F.squads = F.seats.map((c, i) => {
+    if (c) { const own = rankOwn(c), out = (F.picks[i] || []).slice(); for (const id of [c.char].concat(own)) if (out.length < Sim.SERIES.size && own.includes(id) && !out.includes(id)) out.push(id); return out.map((id) => ({ name: c.name, char: id, hand: c.hand || 'R', ctrl: 'human', assist: 1, gear: rankGear(c, id) })); }
+    return Sim.CHARS.map((x) => x.id).sort(() => Math.random() - 0.5).slice(0, Sim.SERIES.size).map((id) => rankBotDress({ name: F.slots[i].name, char: id, hand: Math.random() < 0.18 ? 'L' : 'R' }, F.bot));
+  });
+  rankVersus(F);
+}
+function rankDodge(F, c) {   // somebody left while characters were being chosen: no match, no Elo, but the lock of a leaver; the other one goes back to the front of the queue
+  clearTimeout(F.timer); F.stage = 'off'; rankLock(c.id); c.rk = null;
+  for (const u of F.units) { if (u.cs.includes(c)) continue; for (const o of u.cs) { if (o.rk === F) o.rk = null; rankSay(o, 'idle', { text: c.name + ' đã rời đi. Đang tìm đối thủ khác.' }); } if (u.cs.every((o) => o.ws.readyState === 1 && !o.match)) rankEnter(u.cs, F.q, u.room, u.t0); }
+}
+function rankLock(id) { const K = rankK(id), now = Date.now(), d = rankDay(now), L = K.leave && K.leave.d === d ? K.leave : { d, n: 0, until: 0 }; L.n++; L.until = now + Rank.RANK.leaver.lock[Math.min(L.n, Rank.RANK.leaver.lock.length) - 1] * 60000; K.leave = L; save(); return Rank.RANK.leaver.lock[Math.min(L.n, Rank.RANK.leaver.lock.length) - 1]; }
+
+// ---- hooks of the match itself (startMatch, startMsg, tickMatch, endMatch, leaveMatch)
+function rankSlots(slots, opts) { opts.rank.slots.forEach((s, i) => { if (s) slots[i] = s; }); if (opts.series) opts.series.squads.forEach((q, i) => { slots[i] = q[0]; }); }
+function rankInit(m, opts) { m.rank = opts.rank; m.rank.away = m.players.map(() => null); }
+const seriesPublic = (S) => (S ? { at: S.at.slice(), squads: S.squads.map((q) => q.map((s) => ({ char: s.char, hand: s.hand || 'R', gear: s.gear || [] }))) } : undefined);
+function rankStartMsg(m, msg) { msg.series = seriesPublic(m.sim.series); if (m.rank) msg.rank = { q: m.rank.q, bots: !!m.rank.bot }; msg.slots.forEach((s, i) => { const a = m.sim.athletes[i]; if (a.ctrl === 'bot' && a.d && !a.boss) s.lv = a.d.level; }); return msg; }
+const rankTeam = (F, t) => F.ids.map((id, i) => i).filter((i) => Math.floor(i / F.per) === t && F.ids[i]);
+function rankLeft(m, i, grace) {   // seat i has just been vacated (leaveMatch)
+  const F = m.rank, t = Math.floor(i / F.per); F.away[i] = { at: Date.now(), game: m.sim.gameNo, quit: !grace }; m.sim.athletes[i].diff = 1;   // the stand-in is a weak bot: dropping out must never help
+  if (!grace && rankTeam(F, t).every((j) => !m.players[j] && F.away[j] && F.away[j].quit) && m.players.some(Boolean)) Sim.concede(m.sim, t);   // left on purpose, nobody of the side is left: over at once
+}
+function rankTick(m) {   // dropped out: a bot plays on for SERIES_AWAY_MS; after that a side without anybody loses (3v3: once the game in which it happened is over)
+  const F = m.rank, now = Date.now(); if (m.sim.state === 'over') return;
+  F.away.forEach((a, i) => { if (a && m.players[i]) F.away[i] = null; });
+  if (RK_SPEED) { m.players.forEach((c, i) => { const s = m.sim.athletes[i]; if (c && c.rkTest >= 0) { s.ctrl = 'bot'; s.diff = c.rkTest; } }); for (let k = 2; k < RK_SPEED * 2 && m.sim.state !== 'over'; k++) Sim.step(m.sim); }
+  if (!m.players.some(Boolean)) return;   // everybody is gone: the timer in leaveMatch ends the match (rankAbort)
+  for (const t of [0, 1]) { const l = rankTeam(F, t); if (!l.length || l.some((i) => !F.away[i] || now - F.away[i].at < SERIES_AWAY_MS)) continue; if (F.q === 't' && m.sim.gameNo === F.away[l[0]].game && m.sim.state !== 'gameBreak') continue; Sim.concede(m.sim, t); }
+}
+function rankWrite(m, i, o) {   // one player's result into his record; returns what his screen shows
+  const F = m.rank, id = F.ids[i], K = rankK(id), p = K.q[F.q], t = Math.floor(i / F.per), T = rankTerms(F, i, o), e = data.players[id].eco, from = p.r, str0 = p.str, was = Rank.placing(p);
+  const base = o.left ? 0 : Math.round((T.k || Rank.kOf(p)) * ((o.win ? 1 : 0) - Rank.expected(F.elo[t], F.elo[1 - t])) * (T.bots ? Rank.RANK.bot.k : 1)), note = !o.left && (Rank.foeDone(p, T) || Rank.botDone(p, T)) ? rankForecast(F, i).note : undefined;
+  const d = Rank.change(p, F.elo[t], F.elo[1 - t], T), b = Rank.apply(p, d, T); let first = 0;
+  if (!Rank.placing(p)) { first = Rank.firstPay(K.first[F.q], p.hi); if (first) { e.gems += first; K.first[F.q] = Rank.bandNo(p.hi); } }
+  const more = { q: F.q, str: p.str, last: p.last.slice(), bots: T.bots, first, note, n: p.n, lb: p.lb };
+  if (was && !b.reveal) return Object.assign(more, { place: p.n, win: !!(o.win && !o.left), idle: b.idle });   // placement goes on: no numbers
+  if (b.reveal) return Object.assign(more, { reveal: true, to: p.r, b1: b.to, w: p.w, l: p.l, floor: b.lift > 0, hi: p.hi });
+  return { q: F.q, d: p.r - from, base, from, to: p.r, b0: b.from, b1: b.to, str: p.str, str0, last: p.last.slice(), foe: rankTeam(F, 1 - t).some((j) => F.pl[j]) ? undefined : Math.round(F.elo[1 - t]), bots: T.bots, mateLeft: !!o.mateLeft, first, note, n: p.n, hi: p.hi };
+}
+function rankFix(m) { const F = m.rank; if (F.q !== 'd') for (const t of [0, 1]) if (rankTeam(F, t).length && rankTeam(F, t).every((i) => !m.players[i]) && rankTeam(F, 1 - t).some((i) => m.players[i])) m.sim.winner = 1 - t; }   // in 1v1 and 3v3 a side that is not there at the end has lost, whatever its stand-in did
+function rankGone(m, i, res) { const lock = rankLock(m.rank.ids[i]); socNote(m.rank.ids[i], { k: 'sys', icon: 'clock', title: 'Rời trận xếp hạng ' + RK_NAME[m.rank.q] + (res.d === undefined ? '' : ': ' + res.d + ' Elo'), text: (res.d === undefined ? 'Tính là thua một trận đặt hạng.' : 'Tính là thua.') + ' Xếp hạng mở lại sau ' + lock + ' phút' }); }
+function rankEnd(m) {   // the match has a winner: every seat of a person gets his result, also those who are gone
+  const F = m.rank, w = m.sim.winner; F.res = F.ids.map(() => null);
+  F.ids.forEach((id, i) => { if (!id || !data.players[id]) return; const t = Math.floor(i / F.per), left = !m.players[i], mateLeft = !left && rankTeam(F, t).some((j) => j !== i && !m.players[j]); F.res[i] = rankWrite(m, i, { win: t === w, left, mateLeft }); if (left) rankGone(m, i, F.res[i]); });
+  if (F.bot && !F.res.some((r, i) => r && !m.players[i])) {   // people on one side, bots on the other: the step of the bots moves too
+    const t = [0, 1].find((x) => rankTeam(F, x).length === F.per && !rankTeam(F, 1 - x).length);
+    if (t !== undefined) { const B = data.rankBots || (data.rankBots = {}), L = B[F.q] || (B[F.q] = []); L[F.bot.g] = Rank.botMoves(rankBotR(F.q, F.bot.g), F.bot.g, F.bot.i, F.elo[t], w === t); }
+  }
+}
+function rankAbort(m) {   // nobody came back. Whoever left on purpose or first has lost; people who dropped out within 5 s of the last one (a break of the line or of the server) lose nothing
+  const F = m.rank, seats = F.ids.map((id, i) => i).filter((i) => F.ids[i] && F.away[i]), lastAt = Math.max(...seats.map((i) => F.away[i].at)); F.res = F.ids.map(() => null);
+  for (const i of seats) if (F.away[i].quit || seats.length === 1 || F.away[i].at < lastAt - 5000) { F.res[i] = rankWrite(m, i, { left: true }); rankGone(m, i, F.res[i]); }
+  save();
+}
+const rankPay = (m, i) => (m.sim.series ? { elim: m.sim.games[Math.floor(i / (m.sim.athletes.length / 2))] } : undefined);
+
+// ---- season notices, one per ladder that paid (beside the one of the tournaments)
+function rankNotes(id) {
+  const p = data.players[id], e = p && p.eco; if (!e || !socPlain(e.rank)) return;
+  const K = Eco.rankState(e, Date.now()), s = K.past[0]; if (!s || K.told === s.id) return;
+  K.told = s.id;
+  const l = Rank.RANK.ladders.filter((q) => s.q[q] && Number.isInteger(K.q[q].lb) && Rank.placing(K.q[q]));   // where the new season starts, below the rewards of the old one
+  if (l.length) socNote(id, { k: 'sys', icon: 'medal', title: K.name + ' bắt đầu: ' + Rank.RANK.place.n + ' trận đặt hạng', text: l.map((q) => RK_NAME[q] + ': mùa trước ' + rankBandName(K.q[q].lb) + (rankFloor(K.q[q].lb) ? ', đánh xong thấp nhất vẫn là ' + rankBandName(rankFloor(K.q[q].lb)) : '')).join(' · ') });
+  for (const q of Rank.RANK.ladders.slice().reverse()) { const x = s.q[q]; if (!x || !x.pay) continue; const ch = Eco.CHESTS.find((c) => c.id === x.pay.chest); socNote(id, { k: 'sys', icon: 'medal', title: s.name + ' · Xếp hạng ' + RK_NAME[q] + ': ' + rankBand(Rank.RANK.season.payBy === 'r' ? x.r : x.hi), text: 'Đã vào túi: ' + [x.pay.gold.toLocaleString('vi-VN') + ' vàng', x.pay.gems + ' kim cương', ch ? '1 ' + ch.name : ''].filter(Boolean).join(', ') }); }
+  save();
+}
+// ---- the pair room: a room of two seats, mode 'rank', only reached by invitation
+const rankRoomInfo = (r) => ({ finding: !!r.finding, seats: r.slots.map((c) => { if (!c) return null; const p = rankR(c.id, 'd'); return Object.assign(rankPub(p), { busy: !!(c.match && matches.get(c.match) && !matches.get(c.match).ended), away: !!c.match }); }) });
+function rankRoomBlock(r, id, who) {   // may this account come in? null or the reason
+  if (r.mode !== 'rank') return null;
+  if (r.finding || r.slots.some((c) => c && c.rk)) return 'Đang tìm trận. Dừng tìm rồi mời nhé.';
+  if (r.slots.indexOf(null) < 0) return 'Phòng đôi đã đủ hai người.';
+  const host = r.slots.find(Boolean), why = host && rankPair(host.id, id); return why ? (who ? who + ': ' : '') + why : null;
+}
+const rankActs = {
+  info(c) {
+    const now = Date.now(), K = rankK(c.id), S = Eco.tourSeason(now), day = rankDay(now); rankNotes(c.id);
+    const q = {}; for (const l of Rank.RANK.ladders) { const p = K.q[l]; q[l] = Object.assign(rankPub(p), { n: p.n, w: p.w, l: p.l, hi: p.hi, floor: rankFloor(p.lb), bots: Math.max(0, Rank.RANK.bot.aDay - (p.bot.d === day ? p.bot.n : 0)) }); }
+    const sum = K.past[0] && K.shown !== K.past[0].id ? K.past[0] : null;
+    rankSay(c, 'info', { season: { id: S.id, name: S.name, daysLeft: S.daysLeft }, q, lock: Math.max(0, Math.ceil(((K.leave && K.leave.until) || 0) - now)), own: rankOwn(c).length, bands: Rank.RANK.bands.map((b) => [b[1], b[2]]), reward: Rank.REWARD, first: Rank.FIRST, paid: K.first, need: Rank.RANK.season.rewardMin, place: Rank.RANK.place.n, keep: Rank.RANK.season.keep, payBy: Rank.RANK.season.payBy, boardMin: Rank.RANK.season.boardMin, chests: Object.fromEntries(Eco.CHESTS.map((x) => [x.id, x.name])), past: K.past.slice(0, 4), sum });
+  },
+  seen(c) { const K = rankK(c.id); if (K.past[0]) { K.shown = K.past[0].id; save(); } },
+  find(c, msg) {
+    const q = Rank.RANK.ladders.includes(msg.q) ? msg.q : null; if (!q || c.rk) return; const no = (text) => rankSay(c, 'idle', { text });
+    if (c.match) { const m = matches.get(c.match); if (m && !m.ended) return; handlers.exitMatch(c); }
+    const why = rankWhy(c, q); if (why) return no(why);
+    const r = c.room && rooms.get(c.room);
+    if (q === 'd' && r && r.mode === 'rank') {
+      const two = r.slots.filter(Boolean), o = two.find((x) => x !== c);
+      if (o) { const om = o.match && matches.get(o.match); if (om && !om.ended) return no(o.name + ' còn đang trong trận.'); if (om) return no(o.name + ' chưa về phòng.'); const w2 = rankWhy(o, q); if (w2) return no(o.name + ': ' + w2); const w3 = rankPair(c.id, o.id); if (w3) return no(w3 + ' Vẫn chơi chung ở Chơi Online được.'); }
+      return rankEnter(two, q, r);
+    }
+    leaveRoom(c); rankEnter([c], q, null);
+  },
+  stop(c) { const u = c.rk; if (u && u.cs) { rankLeaveQueue(u, u.size > 1 ? c.name + ' đã dừng tìm trận.' : undefined); } else if (u && u.stage === 'pick') { rankDodge(u, c); rankSay(c, 'idle', { text: 'Bạn đã rời lượt chọn. Xếp hạng tạm khoá ít phút.' }); } },
+  bot(c) {
+    const u = c.rk; if (!u || !u.cs || !u.offer) return;
+    rankQueue = rankQueue.filter((x) => x !== u); rankFound(u.q, [[u], []]);
+  },
+  party(c) {
+    if (c.match || c.rk) return; const old = c.room && rooms.get(c.room); if (old && old.mode === 'rank') { broadcastRoom(old); return; }
+    quickQueue = quickQueue.filter((x) => x !== c); if (c.spectating) handlers.unspectate(c); leaveRoom(c);
+    const r = { code: code5(), host: c.id, mode: 'rank', points: 11, games: 1, venue: -1, open: false, slots: [c, null], bench: [], asks: new Map(), match: null, finding: false };
+    c.room = r.code; rooms.set(r.code, r); broadcastRoom(r);
+  },
+  pick(c, msg) {
+    const F = c.rk, i = F && F.stage === 'pick' ? F.seats.indexOf(c) : -1; if (i < 0 || F.picks[i]) return;
+    const own = rankOwn(c), L = Array.isArray(msg.chars) ? msg.chars.slice(0, 4) : [];
+    if (L.length !== Sim.SERIES.size || new Set(L).size !== L.length || !L.every((x) => typeof x === 'string' && own.includes(x))) { send(c, { t: 'error', text: 'Chọn 3 nhân vật khác nhau mà bạn đang có.' }); return; }
+    F.picks[i] = L; F.seats.forEach((o, k) => { if (o) rankSay(o, 'lock', { you: !!F.picks[k], foe: !F.seats[1 - k] || !!F.picks[1 - k] }); });   // never says WHAT was chosen
+    if (F.seats.every((o, k) => !o || F.picks[k])) rankPicked(F);
+  },
+  board(c, msg) {
+    const li = Math.max(0, Rank.RANK.ladders.indexOf(msg.q)), now = Date.now(), fr = msg.friends ? new Set(Object.keys(socRec(c.id).f).concat(c.id)) : null, all = [];
+    for (const id in data.players) { if (fr ? !fr.has(id) : false) continue; const p = data.players[id], x = Eco.rankPeek(p, now)[li]; if (x.n >= (fr ? Rank.RANK.place.n : Rank.RANK.season.boardMin)) all.push([x.r, x, id, p]); }
+    all.sort((a, b) => b[0] - a[0] || b[1].w - a[1].w); const row = ([r, x, id, p], i) => ({ no: i + 1, name: p.name || 'Khách', char: validChar(p.eco && p.eco.char), elo: r, last: x.last, me: id === c.id || undefined }), at = all.findIndex((x) => x[2] === c.id);
+    rankSay(c, 'board', { q: Rank.RANK.ladders[li], friends: !!fr, top: all.slice(0, 50).map(row), me: at >= 50 ? row(all[at], at) : null, mine: at >= 0, n: Eco.rankPeek(data.players[c.id], now)[li].n, need: Rank.RANK.season.boardMin });
+  },
+};
+if (RK_SPEED) rankActs.test = (c, msg) => { c.rkTest = Number.isInteger(msg.lv) ? msg.lv : -1; };
+handlers.rank = (c, msg) => {
+  if (typeof msg.a !== 'string' || !Object.prototype.hasOwnProperty.call(rankActs, msg.a) || !data.players[c.id]) return;
+  if (!socAllow(c.id, 'rank', 20, 4)) return;
+  rankActs[msg.a](c, msg);
+};
 
 wss.on('error', (e) => { console.error('wss error', e && e.message); });
 // ------------------------------------------------------------------ tournaments (apply-tour-server.py)
@@ -1582,7 +1858,7 @@ function tourPump(pid) {
 }
 function tourStartMine(c, run) {
   const i = tourMine(run), q = i >= 0 ? tourPair(run, i) : null, t = Eco.tourById(run.k);
-  if (!q || !t || c.match || c.room || quickQueue.includes(c) || c.ws.readyState !== 1 || !data.players[c.id]) return;
+  if (!q || !t || c.match || c.room || c.rk || quickQueue.includes(c) || c.ws.readyState !== 1 || !data.players[c.id]) return;
   if (c.spectating) { const o = matches.get(c.spectating); if (o) o.spectators.delete(c); c.spectating = null; }
   run.ents[0] = { n: c.name, c: c.char, h: c.hand || 'R', me: 1 };
   const o = tourSimOpts(t, run, i, []); delete o.slots;

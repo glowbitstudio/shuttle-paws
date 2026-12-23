@@ -686,6 +686,36 @@ function bossRecPower(char, tier) {
 // which team a slot plays for: slot.team when given, otherwise the old index rule (first half of the slots = team 0)
 const slotTeam = (s, i, mode) => (s && (s.team === 0 || s.team === 1) ? s.team : i < (mode === '2v2' ? 2 : 1) ? 0 : 1);
 
+// ------------------------------------------------------------------ series (3v3 team elimination)
+// Two players, three characters each, one against one. A game is an ordinary singles game (11, win by 2, cap 15). The character that loses
+// it is out; the next one of that side comes in fresh and serves. The one that stays keeps its stamina and gets only `rest` (an ordinary
+// break between games gives 0.28; 0.28 / 3 as first planned made the one that stays lose 7 of 10 next games against Kho bots, tools/series.js). Whoever has nobody left loses: "first to three games" with a change of character after each game.
+// opts.series = { squads: [[slot, slot, slot], [slot, slot, slot]] }; opts.slots = the first slot of each squad.
+const SERIES = { size: 3, rest: 0.19, breakT: 4.5 };
+// a bot between two levels of DIFF (2.4 = 40% of the way from Kho to Cao thu): ranked needs finer steps than the five of the bot menu
+function botRow(level) {
+  const lv = clamp(level, 0, DIFF.length - 1), i = Math.min(DIFF.length - 2, Math.floor(lv)), k = lv - i, A = DIFF[i], B = DIFF[i + 1], row = { name: (k < 0.5 ? A : B).name, jump: k < 0.5 ? A.jump : B.jump, attack: k < 0.5 ? A.attack : B.attack, level: lv };
+  for (const f of ['speed', 'react', 'skill', 'smash', 'judge', 'miss']) row[f] = lerp(A[f], B[f], k);
+  row.reach = lerp(BOT_REACH[i], BOT_REACH[i + 1], k); row.pow = lerp(BOT_POW[i], BOT_POW[i + 1], k); row.edge = lerp(BOT_EDGE[i], BOT_EDGE[i + 1], k);
+  return row;
+}
+function seriesNext(m) {   // after the break: the beaten side's next character takes over the seat
+  const Q = m.series, L = Q.loser, a = m.athletes.find((x) => x.team === L), stay = m.athletes.find((x) => x.team !== L), s = Q.squads[L][++Q.at[L]];
+  a.char = s.char; a.hand = s.hand === 'L' ? 'L' : 'R'; a.gear = Object.values(gearSet(s.gear)).map((g) => (g.lv ? g.id + '+' + g.lv : g.id)); a.st = slotStats(s);
+  a.perks = setBonus(s.gear || []).filter((b) => b.n === b.size).map(perkOf); a.sta = 1; a.mood = 0; a.reachT0 = -1;
+  stay.sta = clamp(stay.sta + Q.rest / stay.st.endurance, 0, 1);
+  m.score = [0, 0]; m.gameNo++; m.intervalDone = false; m.serverTeam = L;
+  startServe(m);
+  emit(m, { type: 'sub', i: a.i, team: L, n: Q.at[L], char: a.char, hand: a.hand, gear: a.gear });
+  emit(m, { type: 'gameStart', gameNo: m.gameNo });
+}
+// a side gives up (left and did not come back): the match ends at once
+function concede(m, team) {
+  if (m.state === 'over') return;
+  m.toss = null; m.state = 'over'; m.winner = 1 - team;
+  emit(m, { type: 'over', winner: m.winner, score: m.score.slice(), games: m.games.slice(), gameScores: m.gameScores.slice(), why: 'forfeit' });
+}
+
 // ------------------------------------------------------------------ match
 /*
  opts: { mode:'1v1'|'2v2', points:11|21, games:1|3 (best of), venue:index, hitStop:bool,
@@ -722,7 +752,9 @@ function createMatch(opts) {
       stats: { hits: 0, perfect: 0, smash: 0, dives: 0, diveSaves: 0, winners: 0, errors: 0 },
     });
     bossApply(m.athletes[i], s.boss);
+    if (s.row && !s.boss) m.athletes[i].d = s.row;   // a bot of a fractional level (botRow)
   });
+  if (opts.series) { m.series = { squads: opts.series.squads, at: [0, 0], out: [], loser: -1, rest: opts.series.rest === undefined ? SERIES.rest : opts.series.rest }; m.gamesToWin = opts.series.squads[0].length; }
   for (let t = 0; t < 2; t++) {
     const mem = m.athletes.filter((a) => a.team === t);
     if (doubles && mem.length === 1) mem[0].solo = true;   // one against two on the doubles court
@@ -1608,6 +1640,7 @@ function awardPoint(m, winner, why) {
   if (over) {
     m.games[winner]++;
     m.gameScores.push(m.score.slice());
+    if (m.series) { const Q = m.series, L = Q.loser = 1 - winner; Q.out.push({ team: L, n: Q.at[L], by: Q.at[winner], score: m.score.slice(), sta: m.athletes.map((a) => a.sta) }); emit(m, { type: 'elim', team: L, n: Q.at[L], left: Q.squads[L].length - Q.at[L] - 1 }); }
     if (m.games[winner] >= m.gamesToWin) { m.state = 'overPending'; m.winner = winner; }
     else { m.state = 'gameBreak'; m.stateT = 0; emit(m, { type: 'game', team: winner, games: m.games.slice(), score: m.score.slice(), gameNo: m.gameNo }); }
   }
@@ -1629,7 +1662,8 @@ function step(m, dt) {
     if (srv.ctrl !== 'bot' && m.stateT > SERVE_CLOCK) serve(m, srv, false, 0);
   }
   if (m.state === 'point' && m.stateT > 1.8) startServe(m);
-  if (m.state === 'gameBreak' && m.stateT > 3.2) { m.score = [0, 0]; m.gameNo++; m.intervalDone = false; restAll(m, 0.28); changeEnds(m); startServe(m); emit(m, { type: 'gameStart', gameNo: m.gameNo }); }
+  if (m.series && m.state === 'gameBreak') { if (m.stateT > SERIES.breakT) seriesNext(m); }
+  else if (m.state === 'gameBreak' && m.stateT > 3.2) { m.score = [0, 0]; m.gameNo++; m.intervalDone = false; restAll(m, 0.28); changeEnds(m); startServe(m); emit(m, { type: 'gameStart', gameNo: m.gameNo }); }
   if (m.state === 'overPending' && m.stateT > 2.0) { m.state = 'over'; emit(m, { type: 'over', winner: m.winner, score: m.score.slice(), games: m.games.slice(), gameScores: m.gameScores.slice() }); }
 }
 
@@ -1682,7 +1716,7 @@ return {
   botLearn, botLesson, dareAim, dareSide, dareCtx, dareNear, dareCompact, botChooseShot, dareKey, dareZone, DARE_SHOTS,
   GEAR, GEAR_SLOTS, GEAR_SETS, SET_PERKS, perkOf, setBonus, setTiers, setSize, GEAR_MAX_LV, UPGRADE_COST, UPGRADE_RATE, ITEM_SHARD_PRICE, ITEM_SHARD_GOLD, CRAFT_SHARDS, upgradeCost, gearBase, gearLv, gearAtLv, GEAR_RARITY, gearById, gearSet, gearMods, effStats, powerOf,
   stepShuttle, simLand, solveShot, inReachAt, sgn,
-  createMatch, step, snapshot, applyAthleteSnap,
+  createMatch, step, snapshot, applyAthleteSnap, SERIES, botRow, concede,
   clamp, lerp, damp, rand, randn, predictSelf, moveAthlete,
 };
 });
